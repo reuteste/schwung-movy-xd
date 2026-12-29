@@ -1,4 +1,4 @@
-## Movy XD v0.40.0: easier to read, and drums fixed
+## Movy XD v0.40.0: easier to read, with chord pads and drums fixed
 
 **Movy XD** is a fork of megadake's Movy: a 16-track groovebox for Schwung with parameter locks, audio tracks, macros and stems.
 
