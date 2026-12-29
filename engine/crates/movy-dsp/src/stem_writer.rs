@@ -1,0 +1,336 @@
+//! The stem writer (F1): the thread that turns the stem ring into WAVs.
+//!
+//! Off the audio core (`threads::leave_audio_core`), and the only place stem
+//! I/O happens. On an arm it checks the free space, makes the take's folder
+//! and allocates the ring; it then drains the ring every few ms into one WAV
+//! per channel that made a sound (created at its first sound, padded with
+//! the silence before it, so every file starts at the same sample), and at the
+//! end patches the headers, fsyncs, and writes `export.json`. A block the ring
+//! dropped is written as silence to keep the stems aligned, and is listed in
+//! `export.json` and counted for the user: it is never passed off as audio.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TryRecvError};
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::chain_slots::MOVY_CHAINS;
+use crate::stem_ring::{Block, StemRing, CH_MASTER, CH_RETURN0, RING_BLOCKS, STEM_CHANNELS};
+use crate::stem_wav::StemWav;
+
+/// Arming is refused with less than this free.
+pub const MIN_FREE_ARM: u64 = 1 << 30;
+/// A take stops itself when the disk gets this full.
+pub const MIN_FREE_FLOOR: u64 = 256 << 20;
+/// Free space is looked at again after this much has been written.
+const SPACE_CHECK_EVERY: u64 = 32 << 20;
+const POLL: Duration = Duration::from_millis(8);
+
+/// What the UI knows and the files need.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Arm {
+    pub dir: PathBuf,
+    pub master: bool,
+    pub set: String,
+    /// Per channel (tracks then returns): its name and colour, as the UI shows them.
+    pub names: Vec<String>,
+    pub colors: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Done {
+    /// `done`, `full` (the disk reached its floor), `empty` (nothing played),
+    /// `io` (a write failed; what was written is kept).
+    pub code: &'static str,
+    pub stems: u32,
+    pub drops: u64,
+}
+
+pub enum Reply {
+    Ready(Arc<StemRing>),
+    Refused(&'static str),
+    Done(Done),
+}
+
+/// Free bytes on the filesystem holding `p` (`None`: unknown, not refused).
+pub type FreeFn = fn(&Path) -> Option<u64>;
+
+pub struct Writer {
+    tx: SyncSender<Arm>,
+    rx: Receiver<Reply>,
+}
+
+impl Writer {
+    /// Spawns the thread (named, off the audio core, like the saver's).
+    pub fn spawn(rate: u32, free: FreeFn) -> Self {
+        let (tx, jobs) = sync_channel::<Arm>(1);
+        let (out, rx) = sync_channel::<Reply>(4);
+        std::thread::Builder::new()
+            .name("movy-stems".into())
+            .spawn(move || {
+                crate::threads::leave_audio_core();
+                while let Ok(arm) = jobs.recv() {
+                    take(&arm, rate, free, &out);
+                }
+            })
+            .expect("stem writer thread");
+        Writer { tx, rx }
+    }
+
+    /// `false` when a take is already being set up (the channel holds one).
+    pub fn arm(&self, a: Arm) -> bool {
+        self.tx.try_send(a).is_ok()
+    }
+
+    pub fn poll(&self) -> Option<Reply> {
+        match self.rx.try_recv() {
+            Ok(r) => Some(r),
+            Err(TryRecvError::Empty | TryRecvError::Disconnected) => None,
+        }
+    }
+}
+
+/// `statvfs`'s free bytes for an unprivileged writer.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+pub fn free_bytes(p: &Path) -> Option<u64> {
+    #[repr(C)]
+    struct StatVfs {
+        f_bsize: u64, f_frsize: u64, f_blocks: u64, f_bfree: u64, f_bavail: u64,
+        f_files: u64, f_ffree: u64, f_favail: u64, f_fsid: u64, f_flag: u64, f_namemax: u64,
+        spare: [i32; 6],
+    }
+    extern "C" {
+        fn statvfs(path: *const std::ffi::c_char, buf: *mut StatVfs) -> i32;
+    }
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(p.as_os_str().as_bytes()).ok()?;
+    let mut s: StatVfs = unsafe { std::mem::zeroed() };
+    (unsafe { statvfs(c.as_ptr(), &mut s) } == 0).then(|| s.f_bavail.saturating_mul(s.f_frsize))
+}
+
+#[cfg(not(all(target_os = "linux", target_pointer_width = "64")))]
+pub fn free_bytes(_p: &Path) -> Option<u64> {
+    None
+}
+
+/// A track name safe as a file name: no separators, no control characters.
+pub fn file_name(prefix: &str, name: &str, fallback: &str) -> String {
+    let clean: String = name.chars()
+        .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c })
+        .take(40).collect();
+    let clean = clean.trim().trim_start_matches('.');
+    format!("{prefix} {}.wav", if clean.is_empty() { fallback } else { clean })
+}
+
+fn channel_file(a: &Arm, c: usize) -> String {
+    let name = a.names.get(c).map(String::as_str).unwrap_or("");
+    if c == CH_MASTER {
+        "master.wav".to_string()
+    } else if c >= CH_RETURN0 {
+        let n = c - CH_RETURN0 + 1;
+        file_name(&format!("R{n}"), name, &format!("Return {n}"))
+    } else {
+        file_name(&format!("{:02}", c + 1), name, &format!("Track {}", c + 1))
+    }
+}
+
+/// One take, from arm to `export.json`.
+fn take(a: &Arm, rate: u32, free: FreeFn, out: &SyncSender<Reply>) {
+    let root = a.dir.parent().unwrap_or(&a.dir);
+    if crate::set_store::ensure_dir(root).is_err() || crate::set_store::ensure_dir(&a.dir).is_err() {
+        let _ = out.send(Reply::Refused("io"));
+        return;
+    }
+    if free(&a.dir).is_some_and(|f| f < MIN_FREE_ARM) {
+        let _ = std::fs::remove_dir(&a.dir);
+        let _ = out.send(Reply::Refused("space"));
+        return;
+    }
+    let ring = Arc::new(StemRing::new(RING_BLOCKS));
+    if out.send(Reply::Ready(ring.clone())).is_err() {
+        return;
+    }
+    let mut t = Take::new(a, rate);
+    loop {
+        let mut drained = false;
+        while let Some(b) = ring.peek() {
+            t.block(b);
+            ring.release();
+            drained = true;
+        }
+        if t.err {
+            ring.ask_stop();
+        }
+        if t.written >= t.next_check {
+            t.next_check = t.written + SPACE_CHECK_EVERY;
+            if free(&a.dir).is_some_and(|f| f < MIN_FREE_FLOOR) {
+                t.full = true;
+                ring.ask_stop();
+            }
+        }
+        if ring.is_closed() && ring.peek().is_none() {
+            break;
+        }
+        if !drained {
+            std::thread::sleep(POLL);
+        }
+    }
+    let done = t.finish(ring.drops());
+    /* The audio thread lets its handle go right after closing; wait for it,
+     * so the ring's memory is freed here and never there. */
+    while Arc::strong_count(&ring) > 1 {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    drop(ring);
+    let _ = out.send(Reply::Done(done));
+}
+
+pub(crate) struct Take<'a> {
+    a: &'a Arm,
+    rate: u32,
+    files: Vec<Option<StemWav>>,
+    /// Frames of the take so far (every file is this long).
+    frames: u64,
+    next_seq: u64,
+    /// (frame, frames) of each run of dropped blocks.
+    gaps: Vec<(u64, u64)>,
+    first: Option<(f64, u32, u32)>,
+    written: u64,
+    next_check: u64,
+    err: bool,
+    full: bool,
+}
+
+impl<'a> Take<'a> {
+    pub(crate) fn new(a: &'a Arm, rate: u32) -> Self {
+        Take { a, rate, files: (0..STEM_CHANNELS).map(|_| None).collect(), frames: 0, next_seq: 0, gaps: Vec::new(),
+               first: None, written: 0, next_check: SPACE_CHECK_EVERY, err: false, full: false }
+    }
+
+    fn io<T>(&mut self, r: std::io::Result<T>) {
+        if r.is_err() {
+            self.err = true;
+        }
+    }
+
+    pub(crate) fn block(&mut self, b: &Block) {
+        let frames = b.h.frames as u64;
+        if self.first.is_none() {
+            self.first = Some((b.h.tick, b.h.bpm_x100, b.h.pre_roll));
+        }
+        /* Blocks the ring dropped: silence in every open file, so the stems
+         * stay aligned, and a gap on the record. */
+        if b.h.seq > self.next_seq {
+            let lost = (b.h.seq - self.next_seq) * frames;
+            self.gaps.push((self.frames, lost));
+            self.pad_all(lost);
+            self.frames += lost;
+        }
+        self.next_seq = b.h.seq + 1;
+        for c in 0..STEM_CHANNELS {
+            if c == CH_MASTER && !self.a.master {
+                continue;
+            }
+            let src = b.channel(c);
+            if self.files[c].is_none() {
+                if self.err || !src.is_some_and(|s| s.iter().any(|&v| v != 0)) {
+                    continue;
+                }
+                self.open(c);
+            }
+            let rate = self.rate;
+            let r = match (self.files[c].as_mut(), src) {
+                (Some(f), Some(s)) => f.push(s, rate),
+                (Some(f), None) => f.silence(frames as usize, rate),
+                (None, _) => Ok(()),
+            };
+            self.io(r);
+        }
+        self.frames += frames;
+        self.written += frames * 4 * self.files.iter().filter(|f| f.is_some()).count() as u64;
+    }
+
+    fn open(&mut self, c: usize) {
+        let path = self.a.dir.join(channel_file(self.a, c));
+        match StemWav::create(&path, self.rate) {
+            Ok(mut f) => {
+                let mut left = self.frames;
+                while left > 0 && !self.err {
+                    let n = left.min(16384);
+                    let r = f.silence(n as usize, self.rate);
+                    self.io(r);
+                    left -= n;
+                }
+                self.files[c] = Some(f);
+            }
+            Err(_) => self.err = true,
+        }
+    }
+
+    fn pad_all(&mut self, frames: u64) {
+        let rate = self.rate;
+        for c in 0..STEM_CHANNELS {
+            let mut left = frames;
+            while left > 0 {
+                let n = left.min(16384);
+                let r = match self.files[c].as_mut() {
+                    Some(f) => f.silence(n as usize, rate),
+                    None => Ok(()),
+                };
+                self.io(r);
+                left -= n;
+            }
+        }
+    }
+
+    pub(crate) fn finish(mut self, drops: u64) -> Done {
+        let mut stems = Vec::new();
+        for c in 0..STEM_CHANNELS {
+            if let Some(f) = self.files[c].take() {
+                let (heard, path) = (f.heard, f.path.clone());
+                let r = f.close(self.rate);
+                self.io(r);
+                if heard {
+                    stems.push((c, path));
+                } else {
+                    let _ = std::fs::remove_file(&path);
+                }
+            }
+        }
+        if self.first.is_none() {
+            let _ = std::fs::remove_dir(&self.a.dir);
+            return Done { code: "empty", stems: 0, drops };
+        }
+        let json = self.json(&stems, drops);
+        let r = std::fs::write(self.a.dir.join("export.json"), json);
+        self.io(r);
+        let code = if self.err { "io" } else if self.full { "full" } else { "done" };
+        Done { code, stems: stems.iter().filter(|(c, _)| *c != CH_MASTER).count() as u32, drops }
+    }
+
+    fn json(&self, stems: &[(usize, PathBuf)], drops: u64) -> String {
+        use crate::mini_json::esc;
+        let (tick, bpm, pre) = self.first.unwrap_or((0.0, 12000, 0));
+        let bar = (tick / seq_core::TICKS_PER_BAR as f64).ceil() as u64 + 1;
+        let mut items = Vec::new();
+        for (c, p) in stems {
+            let file = p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            let (kind, n) = if *c == CH_MASTER { ("master", 0) } else if *c >= CH_RETURN0 { ("return", c - CH_RETURN0 + 1) } else { ("track", c + 1) };
+            let name = self.a.names.get(*c).cloned().unwrap_or_default();
+            let color = self.a.colors.get(*c).cloned().unwrap_or_default();
+            items.push(format!("{{\"file\":{},\"kind\":\"{kind}\",\"number\":{n},\"name\":{},\"color\":{}}}",
+                               esc(&file), esc(&name), esc(&color)));
+        }
+        let gaps: Vec<String> = self.gaps.iter().map(|(at, n)| format!("[{at},{n}]")).collect();
+        format!("{{\"format\":\"movy-stems 1\",\"set\":{},\"tempo\":{},\"time_signature\":\"4/4\",\"sample_rate\":{},\
+                 \"start_bar\":{bar},\"pre_roll_samples\":{pre},\"length_samples\":{},\"dropped_blocks\":{drops},\
+                 \"gaps\":[{}],\"stems\":[{}]}}\n",
+                esc(&self.a.set), bpm as f64 / 100.0, self.rate, self.frames, gaps.join(","), items.join(","))
+    }
+}
+
+const _TRACKS_FIRST: () = assert!(CH_RETURN0 == MOVY_CHAINS);
+
+#[cfg(test)]
+#[path = "stem_writer_tests.rs"]
+mod tests;

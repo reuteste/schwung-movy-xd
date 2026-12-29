@@ -1,0 +1,102 @@
+use super::HitSlices;
+use crate::command::apply_batch;
+use crate::engine::Engine;
+use crate::{TICKS_PER_BAR, TICKS_PER_STEP};
+
+const TPS: f64 = TICKS_PER_STEP as f64;
+
+/// Track 1, slot 0: a 1-bar clip on take 5, made a HITS clip.
+fn hits_clip() -> Engine {
+    let mut e = Engine::new(44100, 12000);
+    let mut out = Vec::new();
+    apply_batch(&mut e, "taud 1 1;watch 1", &mut out);
+    e.audio_set_clip(1, 0, 5, TICKS_PER_BAR);
+    apply_batch(&mut e, "aclip 1 3 3", &mut out);
+    e
+}
+
+/// Pad `n` on track 1, then where it plays: (start, length) in clip ticks.
+fn pad(e: &mut Engine, n: u8) -> Option<(f64, f64)> {
+    let mut out = Vec::new();
+    apply_batch(e, &format!("ahit 1 {n} 127"), &mut out);
+    e.advance_block(128, &mut out);
+    e.audio_position(1).map(|a| (a.at.win_start, a.at.win_len))
+}
+
+fn slices(e: &Engine) -> String {
+    let s = e.status();
+    let acl = s.split(' ').find(|x| x.starts_with("acl=")).unwrap().to_string();
+    acl.split(',').nth(11).unwrap().to_string()
+}
+
+#[test]
+fn the_slices_start_at_the_hits_in_the_region() {
+    let t = TICKS_PER_STEP as f32;
+    let h = HitSlices::build(0, 16, &[5.0, 4.2 * t, 9.0 * t, 20.0 * t]);
+    assert_eq!(h.n, 3, "the start's hit moves slice 0; one hit past the region");
+    assert!((h.starts[0] - 5.0 / t).abs() < 1e-6, "on the hit near the start");
+    assert_eq!((h.starts[1], h.starts[2], h.starts[3]), (4.2, 9.0, 16.0));
+    let many: Vec<f32> = (1..40).map(|i| i as f32 * t / 2.0).collect();
+    let h = HitSlices::build(4, 8, &many);
+    assert_eq!((h.n, h.starts[0], h.starts[1], h.starts[16]), (16, 4.0, 4.5, 12.0), "the first 16 from the start");
+}
+
+#[test]
+fn a_hits_clip_plays_its_hit_slices_and_none_past_them() {
+    let mut e = hits_clip();
+    assert_eq!(e.tracks[1].active().audio.mode(), 3);
+    assert_eq!(e.audio_hits_take(1), Some((5, 5)), "the take, at SENS 5");
+    assert_eq!(pad(&mut e, 3), Some((3.0 * TPS, TPS)), "the grid until the hits are in");
+    assert_eq!(slices(&e), "16");
+
+    e.audio_hits_feed(1, 5, 7, &[4.25 * TICKS_PER_STEP as f32, 10.0 * TICKS_PER_STEP as f32]);
+    assert_eq!(slices(&e), "3");
+    let st = e.status();
+    assert!(st.contains(" ahs=0000004400a0"), "the slice starts for the screen (X15): {st}");
+    assert_eq!(pad(&mut e, 1), Some((4.25 * TPS, 5.75 * TPS)), "from a hit to the next");
+    assert_eq!(pad(&mut e, 2), Some((10.0 * TPS, 6.0 * TPS)), "the last to the region's end");
+    let before = e.audio_position(1).map(|a| a.at.win_start);
+    assert_eq!(pad(&mut e, 3).map(|p| p.0), before, "past the last slice: silent, the last plays on");
+
+    let mut out = Vec::new();
+    apply_batch(&mut e, "aclip 1 9 8", &mut out);
+    assert_eq!(slices(&e), "16", "another region: the grid until it is cut again");
+    e.audio_hits_feed(1, 5, 7, &[4.25 * TICKS_PER_STEP as f32, 10.0 * TICKS_PER_STEP as f32]);
+    assert_eq!(slices(&e), "2");
+    apply_batch(&mut e, "aclip 1 3 2", &mut out);
+    assert_eq!((slices(&e), e.audio_hits_take(1)), ("16".to_string(), None), "STEPS slices on the grid");
+}
+
+#[test]
+fn sens_is_per_clip_and_saved() {
+    let mut e = hits_clip();
+    let mut out = Vec::new();
+    apply_batch(&mut e, "aclip 1 10 8", &mut out);
+    assert_eq!(e.audio_hits_take(1), Some((5, 8)), "X17: the clip's SENS picks the hit list");
+    apply_batch(&mut e, "aclip 1 10 99", &mut out);
+    assert_eq!(e.tracks[1].active().audio.sens, 9, "clamped");
+    assert!(e.status().split(' ').any(|x| x.starts_with("acl=") && x.ends_with(",9")), "in acl");
+    let s = crate::persist::serialize(&e);
+    let mut back = Engine::new(44100, 12000);
+    crate::persist::load(&mut back, &s);
+    assert_eq!(back.tracks[1].clips[0].audio.sens, 9, "saved with the Set: {s}");
+}
+
+#[test]
+fn hits_mode_is_saved() {
+    let e = hits_clip();
+    let s = crate::persist::serialize(&e);
+    assert!(s.lines().any(|l| l.starts_with("at 1 0 5 0 0 0 3 ")), "{s}");
+}
+
+#[test]
+fn the_status_shows_every_events_steps_while_the_row_shows_one_lane() {
+    let mut e = hits_clip();
+    let mut out = Vec::new();
+    apply_batch(&mut e, "ltog 1 0 36 100;ltog 1 4 38 100", &mut out);
+    assert!(!e.status().contains("aocc="), "no lane: the row shows every note");
+    apply_batch(&mut e, "wlane 36", &mut out);
+    let s = e.status();
+    assert!(s.contains("occ=8000"), "the lane's own step: {s}");
+    assert!(s.contains("aocc=8800"), "and every event's: {s}");
+}

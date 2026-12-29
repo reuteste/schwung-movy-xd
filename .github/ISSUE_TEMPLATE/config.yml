@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 📖 Manual
+    url: https://reuteste.github.io/schwung-movy-xd/manual/
+    about: How to use Movy XD — check here before filing a "how do I…" issue.
+  - name: 🛠️ Contributing
+    url: https://github.com/reuteste/schwung-movy-xd/blob/main/CONTRIBUTING.md
+    about: Build, test, and how to add a module layout template.

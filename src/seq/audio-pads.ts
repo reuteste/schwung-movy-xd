@@ -1,0 +1,162 @@
+/* audio-pads.ts — an AUDIO track's pads: a loop controller for the selected
+ * clip (R5), laid out as two 4×4 blocks (X10, audio-pad-grid.ts).
+ *
+ *   left 4×4       16 slices of the take. Press: the region starts there and
+ *                  keeps its length. Hold one, press another: it runs from
+ *                  the first to the second.
+ *   right, top     MODE: LOOP, ONE-SHOT, STEPS, HITS, each its own colour,
+ *                  bright on the clip's mode.
+ *   right, 2nd     ÷2 ×2 the region's length (Shift: ÷4 ×4), WHOLE (the
+ *                  whole take), REVERSE.
+ *   right, bottom  the lane pads: hold one, the clip loops that eighth of
+ *                  the region, and plays on where it would have been when let
+ *                  go (audio-jump-pads.ts, recorded with Rec, R5 G2).
+ *
+ * STEPS (R5 F) and ONE-SHOT (G1) clips: the slices and the lane pads are
+ * audio-steps-pads.ts's (slices or keys, note repeat). LOOP (G2): a slice
+ * pad is a jump note while notes are entered (audio-jump-pads.ts).
+ *
+ * A press goes to the engine at once, to land on the next 1/16 of the master
+ * clock (`aq` … `aqe`, seq-core engine/audio_quant.rs), on the beat the loop
+ * would have been on. Region edits are one undo step a press. */
+
+import { appState } from '../app/state.js';
+import { trackIsAudio } from '../track/track-type.js';
+import { undoableEdit } from '../undo/edit.js';
+import { audioTakeSteps } from './audio-clip-page.js';
+import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, audioSetField, audioSetRegion, MODES } from './audio-clip-state.js';
+import { FN_LONGER, FN_REVERSE, FN_SHORTER, FN_WHOLE, fnOf, laneOf, modeOf, sliceOf } from './audio-pad-grid.js';
+import { audioJumpHeld, audioJumpPadEvent, resetAudioJumpPads } from './audio-jump-pads.js';
+import { audioStepsHolds, audioStepsPadColor, audioStepsPadEvent, resetAudioStepsPads } from './audio-steps-pads.js';
+import { audioTakePos, setAudioRepeat } from './audio-view.js';
+import { C_WHITE, trackColor, trackColorDim } from './colors.js';
+import { seqCmd } from './engine.js';
+import { seqState } from './state.js';
+
+const TICKS_PER_STEP = 24; // mirror of seq-core
+const SLICES = 16;
+
+let heldSlice = -1;
+/* The region a press asked for, until the engine has it: a second press in
+ * the same 1/16 builds on it, not on the mirror the status still reports. */
+let planned: { start: number; len: number; step: number } | null = null;
+
+/* Pad colours (the pads' palette, not the buttons' brightness). One colour
+ * a job (X10): a mode its own, length orange, a switch bright when on. */
+export const PAD = {
+    /* [selected, not]: LOOP Neon Green, ONE-SHOT Bright Yellow, STEPS Azure
+     * Blue, HITS Pure Red (X16), each with its very dark partner. */
+    mode: [[11, 86], [8, 80], [16, 96], [127, 66]],
+    length: 3,            // Bright Orange: ÷2, ×2, WHOLE
+    reverse: [115, 26],   // Light Magenta, dim when off
+    repeat: 93,           // Teal-Cyan dim; held: white
+};
+
+/** The pads are this module's: an audio track, its pads playing notes. */
+export function audioPadsActive(track: number): boolean {
+    return trackIsAudio(track) && !seqState.sessionMode;
+}
+
+/* The master clock's 1/16, not the clip's: a loop one 1/16 long never
+ * leaves its step. */
+function stepNow(): number { return Math.floor(seqState.engineTick / TICKS_PER_STEP); }
+
+/** `fn`'s engine ops, to land on the next 1/16 while the transport runs; true
+ *  when they wait. Stopped, they apply at once. */
+function onNextStep(t: number, fn: (waits: boolean) => void): boolean {
+    if (!seqState.playing) { fn(false); return false; }
+    seqCmd('aq ' + t);
+    try { fn(true); } finally { seqCmd('aqe'); }
+    return true;
+}
+
+/** The region now, or the one a press in this 1/16 already asked for. */
+function current(): { start: number; len: number } {
+    if (planned && seqState.playing && planned.step === stepNow()) return planned;
+    planned = null;
+    return { start: audioRegionStart(), len: audioRegionLen() };
+}
+
+function region(t: number, label: string, start: number, len: number, take: number): void {
+    const waits = onNextStep(t, (w) => undoableEdit(label, 'T' + (t + 1), () => audioSetRegion(t, start, len, take, Date.now(), w)));
+    if (waits) {
+        const s = Math.max(0, Math.min(take - 1, start));
+        planned = { start: s, len: Math.max(1, Math.min(take - s, len)), step: stepNow() };
+    }
+}
+
+/** A pad press (`on`) or release, pad index 0-31 from the bottom left.
+ *  False when the pads are not this module's. */
+export function audioPadEvent(i: number, on: boolean, vel = 100): boolean {
+    const t = appState.activeTrack.index;
+    if (!audioPadsActive(t)) return false;
+    const slice = sliceOf(i);
+    /* A release goes to whichever module took the press: a MODE pad between
+     * the two would otherwise strand it (a slice left held, a key sounding). */
+    if (!on) {
+        if (slice >= 0 && slice === heldSlice) heldSlice = -1;
+        if (audioStepsHolds(i)) audioStepsPadEvent(t, i, false, vel);
+        if (audioJumpHeld(i)) audioJumpPadEvent(t, i, false, vel);
+        return true;
+    }
+    const take = audioTakeSteps(t);
+    const { steps, oneshot } = audioClipSettings();
+    if ((steps || oneshot) && take > 0 && audioStepsPadEvent(t, i, on, vel)) return true;
+    if (!steps && !oneshot && take > 0 && audioJumpPadEvent(t, i, on, vel)) return true;
+    if (take <= 0) return true;
+    const size = take / SLICES;
+    const { start, len } = current();
+    const mode = modeOf(i), fn = fnOf(i);
+    if (slice >= 0) {
+        if (steps || oneshot) return true;
+        if (heldSlice >= 0 && heldSlice !== slice) {
+            const a = Math.min(heldSlice, slice);
+            region(t, 'SLICES', Math.round(a * size), Math.round((Math.abs(slice - heldSlice) + 1) * size), take);
+        } else {
+            heldSlice = slice;
+            region(t, 'SLICE', Math.round(slice * size), len, take);
+        }
+    } else if (mode >= 0) {
+        if (mode !== audioClipMode()) onNextStep(t, () => undoableEdit(MODES[mode], 'T' + (t + 1), () => audioSetField(t, 3, mode)));
+    } else if (fn >= 0) {
+        const f = appState.shiftHeld ? 4 : 2;
+        if (fn === FN_SHORTER) region(t, 'LOOP /' + f, start, Math.max(1, Math.round(len / f)), take);
+        else if (fn === FN_LONGER) region(t, 'LOOP X' + f, start, len * f, take);
+        else if (fn === FN_WHOLE) region(t, 'WHOLE', 0, take, take);
+        else if (fn === FN_REVERSE) onNextStep(t, () => undoableEdit('REVERSE', 'T' + (t + 1), () => audioSetField(t, 2, +!audioClipSettings().reverse)));
+    }
+    return true;
+}
+
+/** Pad `i`'s colour on audio track `track` (0 = off). */
+export function audioPadColor(i: number, track: number): number {
+    const take = audioTakeSteps(track);
+    if (take <= 0) return 0;
+    const lit = trackColor(track), dim = trackColorDim(track);
+    const a = audioClipSettings();
+    const mode = modeOf(i), fn = fnOf(i);
+    if (mode >= 0) return PAD.mode[mode][mode === audioClipMode() ? 0 : 1];
+    if (fn >= 0) return fn === FN_REVERSE ? PAD.reverse[+a.reverse] : PAD.length;
+    if (a.steps || a.oneshot) return audioStepsPadColor(track, i);
+    const slice = sliceOf(i);
+    if (slice >= 0) {
+        const size = take / SLICES;
+        const s0 = slice * size;
+        const at = audioTakePos(track);
+        if (at >= s0 && at < s0 + size) return C_WHITE;
+        const start = audioRegionStart();
+        return s0 + size > start && s0 < start + audioRegionLen() ? lit : dim;
+    }
+    return laneOf(i) >= 0 ? (audioJumpHeld(i) ? C_WHITE : PAD.repeat) : 0;
+}
+
+/** The slice of the region pad held last on a LOOP clip, or -1 (X9). */
+export function audioRegionHeldSlice(): number { return heldSlice; }
+
+export function resetAudioPads(): void {
+    heldSlice = -1;
+    planned = null;
+    setAudioRepeat(null);
+    resetAudioStepsPads();
+    resetAudioJumpPads();
+}
