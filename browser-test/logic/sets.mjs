@@ -235,6 +235,30 @@ export async function run() {
     tick();
     eq('focus follows the copy', lib.libState().rows[page.setsPageState.selected - 1].id, f.st.made);
 
+    /* The session reads the same answer on its own clock (set-session.ts,
+     * libraryIdentity). When its read comes first, the page must still act on
+     * what changed: [NEW] made a Set and never opened it (device, 2026-12-29). */
+    {
+        const open = f.st.sets.find((s) => s.id === 'a').id;
+        page.setsPageState.selected = 0;
+        page.setsPageClick(open);
+        lib.libRefresh();
+        tick();
+        eq('[NEW] opens its Set when the session read the answer first', src.wantedSet(), f.st.made);
+        eq('and closes the page', appState.currentView, VIEW_CHAIN);
+        page.openSetsPage('a');
+        page.setsPageButton('copy');
+        lib.libRefresh();
+        tick();
+        eq('focus follows a copy the session read first', lib.libState().rows[page.setsPageState.selected - 1].id, f.st.made);
+        page.setsPageTick();
+        ok('an answer already seen repaints nothing', !Array.from({ length: 40 }, () => page.setsPageTick()).some(Boolean));
+        f.st.sets = f.st.sets.filter((s) => s.id === 'b' || s.id === 'a' || !/_02( Copy)?$|^Alpha Copy$/.test(s.name));
+        f.publish();
+        tick();
+        page.setsPageState.selected = f.st.sets.findIndex((s) => s.name.endsWith(' Copy')) + 1;
+    }
+
     page.setsPageButton('capture');
     ok('capture opens the keyboard with the name', globalThis.__textEntryLast?.initialText?.endsWith(' Copy'));
     eq('the keyboard has no title to read as part of the name', globalThis.__textEntryLast?.title, '');

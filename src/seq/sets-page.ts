@@ -15,7 +15,7 @@
 
 import { appState, VIEW_SETS } from '../app/state.js';
 import { openParamPage, closeParamPage } from './param-page.js';
-import { defaultSetName, dupName, libRefresh, libSend, libState, type LibRow } from './sets-lib.js';
+import { defaultSetName, dupName, libRefresh, libSend, libState, type LibRow, type LibState } from './sets-lib.js';
 import { wantSet } from './set-source.js';
 import { deleteWhenLeft } from './set-lib-session.js';
 import { textEntry } from '../renderer/text-entry-lib.js';
@@ -36,6 +36,10 @@ let openMade = false;
 /* The open Set to delete once its replacement (being made now) exists. */
 let replaceThenDelete = '';
 let pollIn = 0;
+/* The answer this page last acted on. Its own, not libRefresh's "changed": the
+ * session reads the same answer on its own clock (libraryIdentity), and when
+ * that read came first, [NEW] made a Set and never opened it. */
+let seen: LibState | null = null;
 
 export function setsPageActive(): boolean { return appState.currentView === VIEW_SETS; }
 
@@ -52,6 +56,7 @@ export function resetSetsPage(): void {
 export function openSetsPage(openId: string): void {
     resetSetsPage();
     libRefresh();
+    seen = libState();
     /* Open on the Set that is open — it is what you came to act on. */
     const i = rows().findIndex((r) => r.id === openId);
     setsPageState.selected = i >= 0 ? i + 1 : 0;
@@ -63,8 +68,10 @@ export function openSetsPage(openId: string): void {
 export function setsPageTick(): boolean {
     if (--pollIn > 0) return false;
     pollIn = madeBefore !== null ? 4 : 16;
-    if (!libRefresh()) return false;
+    libRefresh();
     const st = libState();
+    if (st === seen) return false;
+    seen = st;
     if (st && madeBefore !== null && st.made && st.made !== madeBefore) {
         madeBefore = null;
         const i = st.rows.findIndex((r) => r.id === st.made);
