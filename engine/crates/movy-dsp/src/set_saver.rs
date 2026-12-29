@@ -27,7 +27,8 @@ use crate::set_envelope::BLANK_STATE;
 use crate::set_store::SetStore;
 use crate::version_index::Why;
 use crate::version_store::{read_index, wire_rows, write_version, Capture};
-use std::sync::mpsc::{channel, Sender};
+use seq_core::snap::Snap;
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -39,11 +40,44 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
+/// The sequencer's half of a save: its pieces from the audio thread, which
+/// this thread turns into text (seq-core snap.rs), or text already.
+pub enum Payload {
+    Snap(Snap),
+    Text(String),
+}
+
+impl Payload {
+    fn into_text(self) -> String {
+        match self {
+            Payload::Snap(s) => seq_core::persist::text(&s),
+            Payload::Text(s) => s,
+        }
+    }
+}
+
+impl From<&str> for Payload {
+    fn from(s: &str) -> Self {
+        Payload::Text(s.to_string())
+    }
+}
+
+/// A save whose write failed (a full disk): kept, and written again every
+/// `RETRY`, until it lands or a newer one of the same Set replaces it.
+struct Owed {
+    uuid: String,
+    payload: String,
+    gen: u32,
+    chains: String,
+}
+
+const RETRY: std::time::Duration = std::time::Duration::from_secs(5);
+
 pub enum Job {
     Open { uuid: String, seed: Option<String> },
     Rename { from: String, to: String },
     Blank { uuid: String },
-    Save { uuid: String, payload: String, gen: u32, chains: String },
+    Save { uuid: String, payload: Payload, gen: u32, chains: String },
     /// The one capture that is a command: a teardown or a Set switch, where
     /// the UI knows a boundary has been reached and the engine does not.
     Keep { uuid: String, why: Why },
@@ -107,6 +141,8 @@ struct Shared {
     reason: String,
     /// Outstanding saves. The UI's `flush` waits for this to reach zero.
     dirty: u32,
+    /// A save is owed (`Owed`): the Set on disk is older than the one played.
+    unsaved: bool,
     /// Bytes for the audio thread to apply: (payload, chains, gen).
     loaded: Option<(String, String, u32)>,
     /// An open whose files exist but do not parse, for the audio thread to
@@ -324,6 +360,44 @@ fn do_open(store: &SetStore, shared: &Arc<Mutex<Shared>>, uuid: &str, seed: Opti
     }
 }
 
+/// Write one save, with what rides on it. `false`: nothing was written.
+fn write_save(store: &SetStore, shared: &Arc<Mutex<Shared>>, lib: &mut Option<crate::set_lib_jobs::LibState>,
+              last_auto_ms: &mut u64, s: &Owed) -> bool {
+    let res = store.write(&s.uuid, &s.payload, s.gen, &s.chains);
+    /* Scoped so the lock is released before the capture below: the mutex is
+     * never held across file I/O, or an audio-thread `status()` would wait on
+     * a write. */
+    {
+        let mut sh = shared.lock().unwrap();
+        match &res {
+            Ok(()) => {
+                sh.gen = s.gen;
+                sh.reason.clear();
+            }
+            Err(e) => {
+                crate::host::log(&format!("set: save failed: {e}"));
+                sh.reason = "save-failed".to_string();
+            }
+        }
+    }
+    if res.is_err() {
+        return false;
+    }
+    if let Some(w) = lib.as_mut().and_then(|l| l.on_save(&s.uuid, &s.payload)) {
+        shared.lock().unwrap().lib = w;
+    }
+    /* Rides the save that just landed, so the history costs no extra read —
+     * and is rate-limited here, because this runs every few seconds for as
+     * long as movy is open. */
+    if *last_auto_ms == 0 || now_ms() - *last_auto_ms >= VERSION_MIN_MS {
+        capture(store, shared, &s.uuid, Why::Auto, &s.payload, s.gen, Some(&s.chains));
+        /* Set even when the capture was dropped: the interval is about how
+         * often we ASK, not how often we succeed. */
+        *last_auto_ms = now_ms();
+    }
+    true
+}
+
 fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receiver<Msg>) {
     let store = SetStore::new(&root);
     /* The `auto` cadence, owned by the thread that captures. It starts at the
@@ -332,7 +406,33 @@ fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receive
      * version within seconds of its first — the rotation's job, not history's. */
     let mut last_auto_ms = 0u64;
     let mut lib: Option<crate::set_lib_jobs::LibState> = None;
-    while let Ok(msg) = rx.recv() {
+    let mut owed: Vec<Owed> = Vec::new();
+    loop {
+        let msg = if owed.is_empty() {
+            match rx.recv() {
+                Ok(m) => Some(m),
+                Err(_) => break,
+            }
+        } else {
+            match rx.recv_timeout(RETRY) {
+                Ok(m) => Some(m),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+        };
+        /* Ahead of any other job too: what it reads, copies or moves must be
+         * the Set as the user left it. */
+        if !owed.is_empty() && !matches!(msg, Some(Msg::Work(Job::Save { .. }))) {
+            owed.retain(|o| !write_save(&store, &shared, &mut lib, &mut last_auto_ms, o));
+            // Never into a Set that is about to go: it would come back.
+            match &msg {
+                Some(Msg::Work(Job::Rename { from: id, .. } | Job::Blank { uuid: id }
+                    | Job::Lib(crate::set_lib_jobs::LibCmd::Del(id)))) => owed.retain(|o| o.uuid != *id),
+                _ => {}
+            }
+            shared.lock().unwrap().unsaved = !owed.is_empty();
+        }
+        let Some(msg) = msg else { continue };
         match msg {
             Msg::Sync(ack) => {
                 let _ = ack.send(());
@@ -398,43 +498,18 @@ fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receive
                 sh.loaded = Some((BLANK_STATE.to_string(), "0\n".to_string(), 0));
             }
             Msg::Work(Job::Save { uuid, payload, gen, chains }) => {
-                let res = store.write(&uuid, &payload, gen, &chains);
-                /* Scoped so the lock is released before the capture below: the
-                 * mutex is never held across file I/O, or an audio-thread
-                 * `status()` would wait on a write. */
-                let saved = {
-                    let mut sh = shared.lock().unwrap();
-                    sh.dirty = sh.dirty.saturating_sub(1);
-                    match &res {
-                        Ok(()) => {
-                            sh.gen = gen;
-                            sh.reason.clear();
-                        }
-                        /* Left for the next save to retry. The engine keeps the
-                         * bytes — unlike the old path, where reading `state` out
-                         * of the engine cleared its dirty flag and a failed write
-                         * was then lost for good. */
-                        Err(e) => {
-                            crate::host::log(&format!("set: save failed: {e}"));
-                            sh.reason = "save-failed".to_string();
-                        }
-                    }
-                    res.is_ok()
-                };
-                if saved {
-                    if let Some(w) = lib.as_mut().and_then(|l| l.on_save(&uuid, &payload)) {
-                        shared.lock().unwrap().lib = w;
-                    }
+                owed.retain(|o| o.uuid != uuid);
+                let save = Owed { uuid, payload: payload.into_text(), gen, chains };
+                if write_save(&store, &shared, &mut lib, &mut last_auto_ms, &save) {
+                    shared.lock().unwrap().unsaved = !owed.is_empty();
+                } else {
+                    owed.push(save);
+                    shared.lock().unwrap().unsaved = true;
                 }
-                /* Rides the save that just landed, so the history costs no
-                 * extra read — and is rate-limited here, because this arm runs
-                 * every few seconds for as long as movy is open. */
-                if saved && (last_auto_ms == 0 || now_ms() - last_auto_ms >= VERSION_MIN_MS) {
-                    capture(&store, &shared, &uuid, Why::Auto, &payload, gen, Some(&chains));
-                    /* Set even when the capture was dropped: the interval is
-                     * about how often we ASK, not how often we succeed. */
-                    last_auto_ms = now_ms();
-                }
+                /* Counted down either way: a close waits for this, and a disk
+                 * that stays full must not keep the user inside. */
+                let mut sh = shared.lock().unwrap();
+                sh.dirty = sh.dirty.saturating_sub(1);
             }
             Msg::Work(Job::Restore { uuid, n }) => {
                 let Some(src) = crate::version_store::read_state(&store, &uuid, n) else {
@@ -612,6 +687,7 @@ impl Saver {
             gen: 0,
             reason: String::new(),
             dirty: 0,
+            unsaved: false,
             loaded: None,
             failed_open: None,
             versions: String::new(),
@@ -677,6 +753,11 @@ impl Saver {
             s.push_str(&format!(" reason={}", sh.reason));
         }
         s
+    }
+
+    /// Whether the last save of a Set is still not on disk.
+    pub fn unsaved(&self) -> bool {
+        self.shared.lock().unwrap().unsaved
     }
 
     pub fn lib(&self) -> String {
@@ -908,6 +989,50 @@ mod tests {
                    "adoption is a no-op after the first open");
     }
 
+    /// A write that failed used to count as done: the engine compared the next
+    /// save with it, found nothing new, and the edit was never on disk.
+    #[test]
+    fn a_failed_save_is_kept_until_it_lands() {
+        let root = tmp("owed");
+        let s = Saver::new(&root);
+        // A file where the Set's folder belongs: every write fails.
+        let dir = SetStore::new(&root).set_dir("u1");
+        std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+        std::fs::write(&dir, "x").unwrap();
+        s.submit(Job::Save { uuid: "u1".into(), payload: "movy1\ncl 0 0 16 0 a\n".into(), gen: 1, chains: "0\n".into() });
+        s.drain_for_test();
+        assert!(s.unsaved() && s.status().contains("dirty=0"), "said, and a close does not wait for it: {}", s.status());
+
+        std::fs::remove_file(&dir).unwrap();
+        s.submit(Job::Open { uuid: "u1".into(), seed: None });
+        s.drain_for_test();
+        assert!(!s.unsaved());
+        assert!(s.take_loaded().unwrap().0.contains("0 a"), "the next job already finds it");
+    }
+
+    #[test]
+    fn a_newer_save_replaces_the_one_owed_and_a_deleted_set_stays_gone() {
+        let root = tmp("owed2");
+        let s = Saver::new(&root);
+        let store = SetStore::new(&root);
+        for id in ["u1", "u2"] {
+            std::fs::create_dir_all(store.set_dir(id).parent().unwrap()).unwrap();
+            std::fs::write(store.set_dir(id), "x").unwrap();
+            s.submit(Job::Save { uuid: id.into(), payload: "movy1\ncl 0 0 16 0 old\n".into(), gen: 1, chains: "0\n".into() });
+        }
+        s.submit(Job::Blank { uuid: "u2".into() });
+        s.drain_for_test();
+        for id in ["u1", "u2"] {
+            std::fs::remove_file(store.set_dir(id)).unwrap();
+        }
+        s.submit(Job::Save { uuid: "u1".into(), payload: "movy1\ncl 0 0 16 0 new\n".into(), gen: 2, chains: "0\n".into() });
+        s.submit(Job::Flush);
+        s.drain_for_test();
+        assert!(!s.unsaved());
+        assert!(store.read_best("u1").unwrap().payload.contains("new"));
+        assert!(!store.has_state("u2"), "the save owed to a Set that was cleared is dropped");
+    }
+
     /* The autosave runs every few seconds forever. Without a floor the history
      * is just the rotation with extra steps. */
     #[test]
@@ -917,7 +1042,7 @@ mod tests {
         for i in 1..=5u32 {
             s.submit(Job::Save {
                 uuid: "u1".into(),
-                payload: format!("movy1\ncl 0 0 16 0 {i}\n"),
+                payload: format!("movy1\ncl 0 0 16 0 {i}\n").as_str().into(),
                 gen: i, chains: "0\n".into(),
             });
         }

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/* browser-test/held-input.mjs — what is held when something else changes.
+/* browser-test/held-input.mjs — what is held when something else changes, and
+ * what the engine reports back about undo and saving.
  *
  * The real app loop (init / onMidiMessageInternal / tick) against the mock
  * engine: a pad, step, track button or Delete is held, the view, the track or
@@ -27,7 +28,9 @@ const { heldChordPitches } = await import('../dist/esm/seq/router-pads.js');
 const { keyboardState, chordSlotAt } = await import('../dist/esm/keyboard/state.js');
 const { setChord } = await import('../dist/esm/keyboard/chords.js');
 const { chordPadHeld } = await import('../dist/esm/keyboard/chord-pads.js');
-const { undoOnce } = await import('../dist/esm/undo/apply.js');
+const { undoOnce, redoOnce } = await import('../dist/esm/undo/apply.js');
+const { undoToastVM } = await import('../dist/esm/undo/label.js');
+const { seqToastText } = await import('../dist/esm/seq/render.js');
 const { resetUndoState } = await import('../dist/esm/undo/state.js');
 const { resetUndoGroups } = await import('../dist/esm/undo/group.js');
 const { resetRecPass } = await import('../dist/esm/undo/rec-pass.js');
@@ -189,6 +192,40 @@ log('\nheld: a note played while the volume turns');
     eq('each end of the note has a snapshot right before it',
         ['non', 'nof'].map((v) => seq[seq.indexOf(v) - 1]), ['usnap', 'usnap']);
     tap(REC); engine.status.rec = 0; advance(6);
+}
+
+log('\nundo: a step the engine had no room for');
+{
+    melodic();
+    for (let i = 0; i < 3; i++) { step(i, 1); step(i, 0); advance(2); }
+    const ids = ops(/^usnap/).map((o) => +o.split(' ')[1]);
+    eq('three edits, three snapshots', ids.length, 3);
+    engine.status.ugone = ids[1]; advance(6);
+    engine.ops.length = 0;
+    eq('the newest is undone', undoOnce().ok, true); advance();
+    eq('from its own snapshot', ops(/^uswap/).map((o) => +o.split(' ')[1]), [ids[2]]);
+    const r = undoOnce();
+    eq('then the screen says the rest is gone', [undoToastVM(r, false).verb, undoToastVM(r, false).detail], ['NO OLDER STEPS', 'THE REST WAS DROPPED']);
+    engine.ops.length = 0;
+    eq('redo still works', redoOnce().ok, true); advance();
+    /* The redone step has the newest snapshot of all; one edit later the
+     * engine drops what was taken before it. */
+    const [, taken] = ops(/^uswap/)[0].split(' ').slice(1).map(Number);
+    step(9, 1); step(9, 0); advance(2);
+    engine.status.ugone = taken - 1; advance(6);
+    eq('a redone step is not taken for an old one', [undoOnce().ok, undoOnce().ok], [true, true]);
+    delete engine.status.ugone;
+    melodic();
+    eq('a fresh Set just has nothing to undo', undoToastVM(undoOnce(), false).verb, 'NOTHING TO UNDO');
+}
+
+log('\nsave: the Set cannot be written');
+{
+    melodic();
+    engine.status.unsaved = 1; advance(6);
+    eq('the screen says so', seqToastText(), 'SET NOT SAVED');
+    engine.status.unsaved = 0; advance(6);
+    eq('and when it is over', seqToastText(), 'SET SAVED');
 }
 
 if (failures === 0) log('\n\x1b[32m\x1b[1mALL HELD-INPUT CHECKS PASSED\x1b[0m');

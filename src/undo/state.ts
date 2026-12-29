@@ -12,6 +12,9 @@ import type { UndoEntry } from './types.js';
 export const MAX_ENTRIES = 64;
 
 const undoStack: UndoEntry[] = [];
+/* The oldest entries were dropped for room: said when an undo reaches the end
+ * of what is left. */
+let trimmed = false;
 const redoStack: UndoEntry[] = [];
 
 /* Snapshot ids whose engine-side slot is now unreachable (evicted or dropped
@@ -33,7 +36,24 @@ export function takeOrphanedSnaps(): number[] {
 export function pushEntry(e: UndoEntry): void {
     while (redoStack.length > 0) orphan(redoStack.pop()!);
     undoStack.push(e);
-    while (undoStack.length > MAX_ENTRIES) orphan(undoStack.shift()!);
+    while (undoStack.length > MAX_ENTRIES) { orphan(undoStack.shift()!); trimmed = true; }
+}
+
+export function undoTrimmed(): boolean { return trimmed; }
+
+/** The engine had no room for the snapshots up to `id`: the entries that need
+ *  one go, and the older ones under them, which an undo could only reach by
+ *  skipping those. */
+export function dropGone(id: number): void {
+    for (const stack of [undoStack, redoStack]) {
+        const need = (e: UndoEntry) => (stack === undoStack ? e.seqSnap?.before : e.seqSnap?.after) ?? Infinity;
+        let n = stack.length;
+        while (n > 0 && need(stack[n - 1]) > id) n--;
+        if (n === 0) continue;
+        for (const e of stack.splice(0, n)) orphan(e);
+        if (stack === undoStack) trimmed = true;
+        mlog('undo: ' + n + ' oldest steps dropped, no room');
+    }
 }
 
 export function popUndo(): UndoEntry | null {
@@ -89,6 +109,7 @@ export function retractEntry(snapId: number): boolean {
 }
 
 export function invalidateUndo(reason: string): void {
+    trimmed = false;
     if (undoStack.length === 0 && redoStack.length === 0) return;
     mlog('undo: cleared (' + reason + ')');
     while (undoStack.length > 0) orphan(undoStack.pop()!);
@@ -99,5 +120,6 @@ export function invalidateUndo(reason: string): void {
 export function resetUndoState(): void {
     undoStack.length = 0;
     redoStack.length = 0;
+    trimmed = false;
     orphanedSnaps.length = 0;
 }

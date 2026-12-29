@@ -34,6 +34,12 @@ far. Earlier work is summarised in the timeline below for context.
 
 ### Changed
 
+- **Undo keeps up to 64 steps however large the Set is.** It used to copy the whole
+  Set for every step, and a large Set had room for one to three. Now a step holds
+  only the clips it changed. On the Move an edit's share of an audio block went
+  from 12 ms to 0.2 ms in a Set with all 128 clips filled. When older steps had
+  to go, the screen says `NO OLDER STEPS`.
+- Saving no longer turns the whole Set into text on the audio thread.
 - A synth that listens to aftertouch now reacts when you press a pad harder. Set
   `PRESSURE` to `OFF` for the sound of before.
 
@@ -58,6 +64,9 @@ far. Earlier work is summarised in the timeline below for context.
   Volume, gave the new track the level, pan and sends of the old one.
 - Delete held while you change between Session and Track view stayed held, and the
   next pad press deleted a clip.
+- A save that failed, on a full disk for example, was never tried again and nothing
+  said so. Movy XD now keeps it, tries again every few seconds and shows
+  `SET NOT SAVED` until it worked.
 - Pressing one scene and then another before the bar could leave you editing, or
   recording into, an empty slot while another clip played.
 

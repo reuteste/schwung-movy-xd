@@ -17,6 +17,7 @@
 import { componentPort } from '../track/registry.js';
 import { mlog } from '../log.js';
 import { seqCmd, requestLabelSync } from '../seq/engine.js';
+import { newSnapId } from './group.js';
 import { beginModuleRestore, beginParamRestore } from './module-apply.js';
 import type { UndoEntry } from './types.js';
 import { writeUiField, type UiField } from './ui-fields.js';
@@ -24,11 +25,6 @@ import { refreshModels } from './param-sync.js';
 import { returnRestored } from '../mixer/return-cell.js';
 import { moduleReadKey } from '../chain/config.js';
 import { captureModuleState, dumpModuleParams, stateIsParsable } from './module-dump.js';
-
-/* Snapshot ids allocated for the redo side of a uswap. Shares the counter with
- * group.ts by staying above it — group ids are odd-free and monotonic, so a
- * separate high range keeps the two from ever colliding. */
-let nextRestoreId = 1_000_000;
 
 /* By COMPONENT, not by slot alone: a master FX or send write is recorded under
  * slot 0 / the root port's index, and `portFor(0)` would namespace it into
@@ -138,7 +134,7 @@ export function applyEntry(e: UndoEntry, undoing: boolean): void {
     }
     if (e.seqSnap) {
         const restore = undoing ? e.seqSnap.before : e.seqSnap.after;
-        const capture = nextRestoreId++;
+        const capture = newSnapId();
         seqCmd('uswap ' + restore + ' ' + capture);
         if (undoing) e.seqSnap.after = capture;
         else e.seqSnap.before = capture;
@@ -146,6 +142,3 @@ export function applyEntry(e: UndoEntry, undoing: boolean): void {
         requestLabelSync();
     }
 }
-
-/** Test hook. */
-export function resetRestoreIds(): void { nextRestoreId = 1_000_000; }

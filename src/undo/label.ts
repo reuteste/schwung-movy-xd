@@ -22,6 +22,7 @@ export const UNDO_TOAST_TICKS = 120;
 function failBody(reason: string | undefined, redo: boolean): string[] {
     if (reason === 'drift') return ['UNAVAILABLE', 'MODULE CHANGED'];
     if (reason === 'busy') return ['BUSY', 'RESTORE IN PROGRESS'];
+    if (reason === 'gone') return ['NO OLDER STEPS', 'THE REST WAS DROPPED'];
     return [redo ? 'NOTHING TO REDO' : 'NOTHING TO UNDO'];
 }
 

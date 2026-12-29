@@ -64,8 +64,11 @@ let open: OpenGroup | null = null;
  * released, so everything done while previewing is one undo with the AI change
  * itself — undo lands on the clip as it was before the AI ran. */
 let heldKey: string | null = null;
-/* Monotonic; never reused within a session, so a stale uswap can only miss. */
+/* Monotonic; never reused within a session, so a stale uswap can only miss.
+ * One sequence for every snapshot, an undo's own included: the engine drops the
+ * oldest first and names them as "this id and all below" (state.ts dropGone). */
 let nextSnapId = 1;
+export function newSnapId(): number { return nextSnapId++; }
 
 export function groupOpen(): boolean { return open !== null; }
 export function openGroupKey(): string | null { return open ? open.key : null; }
@@ -85,7 +88,7 @@ export function beginEdit(o: BeginOpts): void {
         }
         endEdit();              // a different gesture starts: close the old one
     }
-    const snapId = o.seq ? nextSnapId++ : -1;
+    const snapId = o.seq ? newSnapId() : -1;
     open = {
         key: o.key,
         verb: o.verb,

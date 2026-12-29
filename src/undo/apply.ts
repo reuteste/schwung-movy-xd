@@ -9,13 +9,13 @@ import { seqCmd, engineGeneration } from '../seq/engine.js';
 import { currentSetUuid } from '../seq/set-session.js';
 import {
     canRedo, canUndo, invalidateUndo, peekUndo, popRedo, popUndo, pushRedo, pushUndoBack,
-    retractEntry, takeOrphanedSnaps,
+    retractEntry, takeOrphanedSnaps, undoTrimmed,
 } from './state.js';
 import { abandonGroup, endEdit } from './group.js';
 import { moduleRestorePending } from './module-apply.js';
 import type { UndoEntry, UndoResult } from './types.js';
 import { changeDetail } from './label.js';
-import { applyEntry, moduleDrifted, resetRestoreIds } from './apply-entry.js';
+import { applyEntry, moduleDrifted } from './apply-entry.js';
 
 /** Free engine slots the stacks have let go of. Called from the app tick. */
 export function flushOrphanedSnaps(): void {
@@ -43,7 +43,7 @@ export function undoOnce(): UndoResult {
     /* A module swap is still settling: a second undo now would write params
      * into a module that is about to be replaced again. */
     if (moduleRestorePending()) return NOTHING('busy');
-    if (!canUndo()) return NOTHING('empty');
+    if (!canUndo()) return NOTHING(undoTrimmed() ? 'gone' : 'empty');
     const reopened = aiUndoTop(peekUndo());
     if (reopened) return reopened;
     const e = popUndo()!;
@@ -107,7 +107,6 @@ export function onEngineNoop(snapId: number): void {
 
 /** Test hook. */
 export function resetUndoApply(): void {
-    resetRestoreIds();
     lastUuid = null;
     lastGen = -1;
 }

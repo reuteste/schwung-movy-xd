@@ -815,8 +815,8 @@ fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
         // usnap <id> — store the current state under `id`.
         "usnap" => {
             if let Some(id) = next() {
-                let blob = engine.undo_snapshot();
-                engine.undo.snap(id as u32, blob);
+                let state = engine.undo_snapshot();
+                engine.undo.snap(id as u32, state);
             }
         }
         // uswap <restoreId> <captureId> — capture the current state into
@@ -825,10 +825,10 @@ fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
         // can never land between them and lose the state it is standing on.
         "uswap" => {
             if let (Some(restore), Some(capture)) = (next(), next()) {
-                if let Some(blob) = engine.undo.take(restore as u32) {
+                if let Some(state) = engine.undo.take(restore as u32) {
                     let cur = engine.undo_snapshot();
                     engine.undo.snap(capture as u32, cur);
-                    engine.undo_restore(&blob);
+                    engine.undo_restore(&state);
                 }
             }
         }
@@ -839,7 +839,8 @@ fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
         "ucommit" => {
             if let Some(id) = next() {
                 let id = id as u32;
-                if engine.undo.peek(id) == Some(engine.undo_snapshot().as_str()) {
+                let now = engine.undo_snapshot();
+                if engine.undo.peek(id) == Some(&now) {
                     engine.undo.drop_id(id);
                     engine.undo.note_noop(id);
                 }
@@ -1531,7 +1532,7 @@ mod tests {
 
     /// Change-and-revert inside one gesture — a knob turned up and back down
     /// before release. This is the case an edit counter cannot see, and the
-    /// reason ucommit compares serializations instead of counting.
+    /// reason ucommit compares states instead of counting.
     #[test]
     fn ucommit_treats_change_then_revert_as_a_noop() {
         let mut e = engine();

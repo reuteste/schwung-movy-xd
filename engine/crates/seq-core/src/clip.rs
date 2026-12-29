@@ -14,7 +14,7 @@ pub const MAX_NOTES: usize = 512;
 /// actually sounds for is shorter wherever playback cuts it (`max_gate_at`).
 pub const MAX_GATE: u32 = MAX_STEPS as u32 * TICKS_PER_STEP;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Note {
     /// Start tick within the clip, [0, length_ticks).
     pub tick: u32,
@@ -37,7 +37,7 @@ pub struct Note {
 /// Max automation locks per clip, shared by all lanes (32 lanes × 128 steps).
 pub const MAX_LOCKS: usize = 4096;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Lock {
     /// Automation lane 0..LANES; the engine writes it to the lane's bound param.
     pub lane: u8,
@@ -76,7 +76,7 @@ pub fn is_clip_lane(lane: usize) -> bool {
 pub const MAX_TRIGS: usize = 1024;
 
 /// Resolved per-trig properties (defaults when no row exists).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrigProps {
     pub prob: u8,   // 0..=100 (%)
     pub cond_a: u8, // A in A:B (>=1)
@@ -102,7 +102,7 @@ impl TrigProps {
 
 /// Sparse per-trig override, keyed (step, lane). lane = Some(pitch) for a drum
 /// lane, None for the whole (melodic) step — mirrors `Clip::note_matches`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Trig {
     pub step: u16,
     pub lane: Option<u8>,
@@ -117,7 +117,7 @@ pub fn condition_plays(a: u8, b: u8, invert: bool, cycle: u32) -> bool {
     plays ^ invert
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Clip {
     pub notes: Vec<Note>,
     /// Sparse parameter-automation locks (p-lock model); unlocked steps play

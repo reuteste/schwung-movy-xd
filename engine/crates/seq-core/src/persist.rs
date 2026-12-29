@@ -22,113 +22,115 @@
 
 use crate::clip::Clip;
 use crate::engine::Engine;
-use crate::track::LANES;
+use crate::snap::Snap;
+use crate::track::{CLIPS_PER_TRACK, LANES};
+use std::fmt::Write;
 
 pub const FORMAT_TAG: &str = "movy1";
 
+/// The engine's Set as text. Copies the whole Set; what runs on the audio
+/// thread takes an `Engine::snapshot` and leaves the text to the saver.
 pub fn serialize(engine: &Engine) -> String {
+    text(&Snap::take(engine, None))
+}
+
+pub fn text(snap: &Snap) -> String {
     let mut s = String::with_capacity(1024);
-    s.push_str(FORMAT_TAG);
-    s.push('\n');
-    s.push_str(&format!("bpm {}\n", engine.clock.bpm_x100()));
-    s.push_str(&format!("swing {}\n", engine.swing_pct));
+    // Writing to a String cannot fail.
+    let _ = write_set(&mut s, snap);
+    s
+}
+
+fn write_set(s: &mut String, snap: &Snap) -> std::fmt::Result {
+    let head = &snap.set;
+    writeln!(s, "{FORMAT_TAG}\nbpm {}\nswing {}", head.bpm_x100, head.swing_pct)?;
     // Omitted at the default (grow) so older Sets stay byte-identical.
-    if engine.rec_len_bars > 0 {
-        s.push_str(&format!("rlen {}\n", engine.rec_len_bars));
+    if head.rec_len_bars > 0 {
+        writeln!(s, "rlen {}", head.rec_len_bars)?;
     }
     /* The song is Set-level, like tempo — one line, omitted when there is no
      * song so older builds (and songless Sets) are byte-identical to before. */
-    if !engine.song.is_empty() {
+    if !head.song.is_empty() {
         s.push_str("sg");
-        for scene in &engine.song {
-            s.push(' ');
-            s.push_str(&scene.to_string());
+        for scene in &head.song {
+            write!(s, " {scene}")?;
         }
         s.push('\n');
     }
-    for (ti, t) in engine.tracks.iter().enumerate() {
-        s.push_str(&format!("tk {} {} {}\n", ti, t.active_clip, t.muted as u8));
+    for (ti, t) in snap.tracks.iter().enumerate() {
+        writeln!(s, "tk {} {} {}", ti, t.active_clip, t.muted as u8)?;
         /* One line per muted voice, omitted when there are none — so a Set that
          * never touched a pad mute is byte-identical to before this feature,
          * the same way `sg` and `au` are. */
-        for &note in &t.pad_mutes {
-            s.push_str(&format!("pm {} {}\n", ti, note));
+        for note in &t.pad_mutes {
+            writeln!(s, "pm {ti} {note}")?;
         }
         if let Some(note) = t.pad_solo {
-            s.push_str(&format!("ps {} {}\n", ti, note));
+            writeln!(s, "ps {ti} {note}")?;
         }
-        for lane in 0..LANES {
-            if t.lane_assigned[lane] {
-                s.push_str(&format!("au {} {} {} {}\n", ti, lane, t.lane_base[lane], t.lane_label[lane]));
-            }
+        for (lane, base, label) in &t.lanes {
+            writeln!(s, "au {ti} {lane} {base} {label}")?;
         }
-        for (ci, c) in t.clips.iter().enumerate() {
-            if c.exists() {
-                s.push_str(&format!("cl {} {} {} {} ", ti, ci, c.length_steps, c.loop_start_steps));
-                for (i, n) in c.notes.iter().enumerate() {
-                    if i > 0 {
-                        s.push(';');
-                    }
-                    s.push_str(&format!(
-                        "{}:{}:{}:{}:{}", n.tick, n.gate, n.pitch, n.vel, n.step));
-                }
-                s.push('\n');
-                // Clip params on their own line (after `cl`, since load_clip
-                // recreates the clip): omitted-on-legacy → defaults.
-                s.push_str(&format!(
-                    "cp {} {} {} {} {} {}\n",
-                    ti, ci, c.scale_num, c.scale_den, c.transpose, c.quant
-                ));
-                /* An audio take, only when there is one: a Set with no audio
-                 * track is byte-identical to before. */
-                if c.audio_take != 0 {
-                    let a = c.audio;
-                    s.push_str(&format!("at {} {} {}", ti, ci, c.audio_take));
-                    if a != crate::clip::AudioClip::default() {
-                        s.push_str(&format!(" {} {} {} {} {} {} {} {}", a.gain, a.cents, a.reverse as u8, a.mode(), a.offset, a.warp, a.grain, a.flux));
-                        if a.sl_len > 0 || a.sens != 5 {
-                            s.push_str(&format!(" {} {}", a.sl_start, a.sl_len));
-                        }
-                        if a.sens != 5 {
-                            s.push_str(&format!(" {}", a.sens));
-                        }
-                    }
-                    s.push('\n');
-                }
-            }
-            if !c.locks.is_empty() {
-                s.push_str(&format!("lk {} {} ", ti, ci));
-                for (i, l) in c.locks.iter().enumerate() {
-                    if i > 0 {
-                        s.push(';');
-                    }
-                    s.push_str(&format!("{}:{}:{}", l.lane, l.step, l.val));
-                }
-                s.push('\n');
-            }
-            if !c.trigs.is_empty() {
-                s.push_str(&format!("tg {} {} ", ti, ci));
-                for (i, tr) in c.trigs.iter().enumerate() {
-                    if i > 0 {
-                        s.push(';');
-                    }
-                    // step:lane:prob:a:b:inv[:leg]  (lane = pitch or -1 for
-                    // melodic). `leg` is written only when set, so a Set with
-                    // no ties or slides reads back in an older engine as is.
-                    let lane = tr.lane.map_or(-1i16, |p| p as i16);
-                    s.push_str(&format!(
-                        "{}:{}:{}:{}:{}:{}",
-                        tr.step, lane, tr.props.prob, tr.props.cond_a, tr.props.cond_b, tr.props.invert as u8
-                    ));
-                    if tr.props.leg != 0 {
-                        s.push_str(&format!(":{}", tr.props.leg));
-                    }
-                }
-                s.push('\n');
-            }
+        for (ci, c) in snap.clips.iter().skip(ti * CLIPS_PER_TRACK).take(CLIPS_PER_TRACK).enumerate() {
+            write_clip(s, ti, ci, c)?;
         }
     }
-    s
+    Ok(())
+}
+
+fn write_clip(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Result {
+    if c.exists() {
+        write!(s, "cl {} {} {} {} ", ti, ci, c.length_steps, c.loop_start_steps)?;
+        for (i, n) in c.notes.iter().enumerate() {
+            let sep = if i > 0 { ";" } else { "" };
+            write!(s, "{sep}{}:{}:{}:{}:{}", n.tick, n.gate, n.pitch, n.vel, n.step)?;
+        }
+        s.push('\n');
+        // Clip params on their own line (after `cl`, since load_clip
+        // recreates the clip): omitted-on-legacy → defaults.
+        writeln!(s, "cp {} {} {} {} {} {}", ti, ci, c.scale_num, c.scale_den, c.transpose, c.quant)?;
+        /* An audio take, only when there is one: a Set with no audio
+         * track is byte-identical to before. */
+        if c.audio_take != 0 {
+            let a = c.audio;
+            write!(s, "at {} {} {}", ti, ci, c.audio_take)?;
+            if a != crate::clip::AudioClip::default() {
+                write!(s, " {} {} {} {} {} {} {} {}", a.gain, a.cents, a.reverse as u8, a.mode(), a.offset, a.warp, a.grain, a.flux)?;
+                if a.sl_len > 0 || a.sens != 5 {
+                    write!(s, " {} {}", a.sl_start, a.sl_len)?;
+                }
+                if a.sens != 5 {
+                    write!(s, " {}", a.sens)?;
+                }
+            }
+            s.push('\n');
+        }
+    }
+    if !c.locks.is_empty() {
+        write!(s, "lk {ti} {ci} ")?;
+        for (i, l) in c.locks.iter().enumerate() {
+            let sep = if i > 0 { ";" } else { "" };
+            write!(s, "{sep}{}:{}:{}", l.lane, l.step, l.val)?;
+        }
+        s.push('\n');
+    }
+    if !c.trigs.is_empty() {
+        write!(s, "tg {ti} {ci} ")?;
+        for (i, tr) in c.trigs.iter().enumerate() {
+            // step:lane:prob:a:b:inv[:leg]  (lane = pitch or -1 for
+            // melodic). `leg` is written only when set, so a Set with
+            // no ties or slides reads back in an older engine as is.
+            let sep = if i > 0 { ";" } else { "" };
+            let lane = tr.lane.map_or(-1i16, |p| p as i16);
+            let p = tr.props;
+            write!(s, "{sep}{}:{}:{}:{}:{}:{}", tr.step, lane, p.prob, p.cond_a, p.cond_b, p.invert as u8)?;
+            if p.leg != 0 {
+                write!(s, ":{}", p.leg)?;
+            }
+        }
+        s.push('\n');
+    }
+    Ok(())
 }
 
 /// Replace the engine's persistent state from a serialized string. Returns
@@ -279,13 +281,21 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
             _ => {}
         }
     }
-    // A saved active_clip may name a slot that holds no clip — launching an
-    // empty Session cell selects it, and that selection persists. Restoring it
-    // verbatim strands the track: play() starts a track only if its selected
-    // clip exists, so a track with real clips stays silent and pressing Play
-    // again just repeats the same result. Fall back to its lowest real clip.
-    // A track with no clips at all keeps its selection (nothing to fall back
-    // to, and it is the right slot for the next recording).
+    settle_selection(engine);
+    // Slots that stayed empty must carry the current default so the next clip
+    // recorded into them is born with it. Loaded clips keep their own value.
+    engine.reseed_empty_clips();
+    true
+}
+
+/// A saved active_clip may name a slot that holds no clip — launching an
+/// empty Session cell selects it, and that selection persists. Restoring it
+/// verbatim strands the track: play() starts a track only if its selected
+/// clip exists, so a track with real clips stays silent and pressing Play
+/// again just repeats the same result. Fall back to its lowest real clip.
+/// A track with no clips at all keeps its selection (nothing to fall back
+/// to, and it is the right slot for the next recording).
+pub(crate) fn settle_selection(engine: &mut Engine) {
     for t in &mut engine.tracks {
         if !t.clips[t.active_clip].exists() {
             if let Some(first) = t.clips.iter().position(|c| c.exists()) {
@@ -293,10 +303,6 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
             }
         }
     }
-    // Slots that stayed empty must carry the current default so the next clip
-    // recorded into them is born with it. Loaded clips keep their own value.
-    engine.reseed_empty_clips();
-    true
 }
 
 fn load_locks<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) {

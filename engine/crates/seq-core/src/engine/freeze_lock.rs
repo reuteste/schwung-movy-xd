@@ -12,11 +12,10 @@
 //! What stays open on a frozen track: transport, launches and scenes (the loop
 //! then plays only while its own slot does — `loop_position`), mute, clip
 //! selection, copying FROM it. Undo keeps its clips as they are
-//! (`keep_clips` / `put_back`).
+//! (`Engine::undo_restore`).
 
 use super::{Engine, OutEvent};
-use crate::clip::Clip;
-use crate::track::{Track, CLIPS_PER_TRACK, NUM_TRACKS};
+use crate::track::{CLIPS_PER_TRACK, NUM_TRACKS};
 
 /// The stretch of a clip a loop was recorded over, in CLIP ticks: its loop
 /// window at freeze time. A frozen clip's window may shrink inside it (a
@@ -119,22 +118,6 @@ impl FreezeLock {
             return String::new();
         }
         format!(" frzr={}:{}", self.refused, self.refused_track)
-    }
-
-    /// Locked tracks' clips, taken before an undo restore.
-    pub fn keep_clips(&self, tracks: &[Track]) -> Vec<(usize, Vec<Clip>)> {
-        (0..NUM_TRACKS)
-            .filter(|&t| self.locked(t))
-            .filter_map(|t| tracks.get(t).map(|k| (t, k.clips.clone())))
-            .collect()
-    }
-
-    pub fn put_back(&self, tracks: &mut [Track], kept: Vec<(usize, Vec<Clip>)>) {
-        for (t, clips) in kept {
-            if let Some(k) = tracks.get_mut(t) {
-                k.clips = clips;
-            }
-        }
     }
 }
 
@@ -488,7 +471,7 @@ mod tests {
         apply_batch(&mut e, "tog 2 4 64 100;tog 1 4 64 100", &mut out);
         let frozen = format!("{:?}", e.tracks[2].clips);
         lock(&mut e, 2);
-        assert!(e.undo_restore(&snap));
+        e.undo_restore(&snap);
         assert_eq!(format!("{:?}", e.tracks[2].clips), frozen, "undo changed the frozen clip");
         assert!(!e.tracks[1].active().step_has_notes(4), "the other track was undone");
     }

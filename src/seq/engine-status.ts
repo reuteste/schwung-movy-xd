@@ -26,6 +26,7 @@ import { audioStatusBegin, audioStatusField } from './audio-track.js';
 import { audioClipStatus } from './audio-clip-page.js';
 import { audioLoadStatus } from './audio-browse.js';
 import { loadErrorField } from './load-errors.js';
+import { saveErrorField } from './save-error.js';
 import { linkStatusField } from './link-status.js';
 
 /* -1 until the first status: the opening value is not a change, and treating
@@ -40,10 +41,20 @@ let lastSetApplied = -1;
  * file keeps no import of undo/ — which imports the engine bridge. */
 let noopSnapId = -1;
 let lastNoop = -1;
+/* Undo steps the engine had no room for (`ugone`: this id and all below), held
+ * for the app tick like the no-op above. */
+let goneSnapId = -1;
+let lastGone = -1;
 
 export function takeNoopSnapId(): number {
     const id = noopSnapId;
     noopSnapId = -1;
+    return id;
+}
+
+export function takeGoneSnapId(): number {
+    const id = goneSnapId;
+    goneSnapId = -1;
     return id;
 }
 
@@ -135,6 +146,7 @@ export function parseStatus(s: string, served = Infinity): void {
         }
         else if (key === 'prq') noteProbeGen(Number(val) || 0);
         else if (key === 'chpend') seqState.chainPending = Number(val) || 0;
+        else if (key === 'unsaved') saveErrorField(val === '1');
         else if (key === 'sbad') seqState.setBad = val === '-' ? '' : val;
         else if (key === 'audp' || key === 'ain' || key === 'aerr') audioStatusField(key, val);
         else if (key === 'acl') audioClipStatus(val);
@@ -193,6 +205,10 @@ export function parseStatus(s: string, served = Infinity): void {
         else if (key === 'unop') {
             const id = Number(val);
             if (id !== lastNoop) { lastNoop = id; noopSnapId = id; }
+        }
+        else if (key === 'ugone') {
+            const id = Number(val);
+            if (id !== lastGone) { lastGone = id; goneSnapId = id; }
         }
         else if (key === 'alanes') seqState.autoAssigned = parseInt(val, 16) || 0;
         else if (key === 'aauto') seqState.autoActive = parseInt(val, 16) || 0;

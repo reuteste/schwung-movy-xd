@@ -105,7 +105,8 @@ import { moduleRestoreTick } from '../undo/module-apply.js';
 import { recPassTick } from '../undo/rec-pass.js';
 import { flushOrphanedSnaps, onEngineNoop, undoWatchContext } from '../undo/apply.js';
 import { undoToast, undoToastActive, undoToastTick } from '../undo/toast.js';
-import { takeNoopSnapId } from '../seq/engine.js';
+import { takeGoneSnapId, takeNoopSnapId } from '../seq/engine.js';
+import { dropGone } from '../undo/state.js';
 import { stepPageState, stepPageAvailable } from '../seq/step-page.js';
 import { buildStepPageVM } from '../seq/step-page-vm.js';
 import { activeHasNote, maxBarOffset, seqState } from '../seq/state.js';
@@ -566,6 +567,8 @@ function tickBody(): void {
     flushOrphanedSnaps();
     const noop = takeNoopSnapId();
     if (noop >= 0) onEngineNoop(noop);
+    const gone = takeGoneSnapId();
+    if (gone >= 0) dropGone(gone);
     if (undoToastTick()) appState.dirty = true;
     /* A freeze being recorded owns the LEDs and the screen (seq/freeze-busy.ts).
      * Its first tick still renders the view once, under the toast; after that

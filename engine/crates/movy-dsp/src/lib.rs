@@ -239,7 +239,7 @@ struct Instance {
     /// every open rewrote `seq-state.json` at a new generation — flash churn,
     /// and a version ladder whose generations climb while nothing changes.
     /// `persist-store.ts` made the same comparison with `lastGoodPayload`.
-    last_saved: Option<(String, String)>,
+    last_saved: Option<(seq_core::snap::Snap, String)>,
     set_uuid: String,
     /// The Set whose bytes the engine holds: `set_uuid` until an open lands,
     /// then that one. A freeze's files belong to the Set it was recorded in;
@@ -917,6 +917,11 @@ impl Instance {
                 if let Some(id) = self.engine.undo.last_noop() {
                     s.push_str(&format!(" unop={id}"));
                 }
+                // Undo steps the ring had no room for: this id and all below.
+                if let Some(id) = self.engine.undo.last_gone() {
+                    s.push_str(&format!(" ugone={id}"));
+                }
+                s.push_str(&format!(" unsaved={}", self.saver.as_ref().is_some_and(|s| s.unsaved()) as u8));
                 /* Rides the existing poll rather than costing its own IPC: the
                  * UI needs to notice a chain change to persist it, and status
                  * is the one thing it already reads every few ticks. */
@@ -1123,7 +1128,7 @@ impl Instance {
     /// The engine's own state as a save of `uuid`, ahead of a job that must
     /// see it on disk. `only_changed`: nothing when it matches the last save.
     fn save_in_hand(&mut self, uuid: String, only_changed: bool) -> Option<set_saver::Job> {
-        let payload = seq_core::persist::serialize(&self.engine);
+        let payload = self.engine.undo_snapshot();
         let chains = chain_state::serialize(&mut self.chains);
         if only_changed && self.last_saved.as_ref().is_some_and(|(p, c)| *p == payload && *c == chains) {
             return None;
@@ -1131,7 +1136,7 @@ impl Instance {
         self.set_gen += 1;
         self.last_saved = Some((payload.clone(), chains.clone()));
         self.engine.dirty = false;
-        Some(set_saver::Job::Save { uuid, payload, gen: self.set_gen, chains })
+        Some(set_saver::Job::Save { uuid, payload: set_saver::Payload::Snap(payload), gen: self.set_gen, chains })
     }
 
     /// A freeze or thaw since the last block: the Set's freeze files follow
@@ -1216,7 +1221,7 @@ impl Instance {
             /* Taken from the engine, not from the bytes that arrived: what
              * matters is what a save WOULD write now, and an older file may
              * spell the same Set differently. */
-            self.last_saved = Some((seq_core::persist::serialize(&self.engine),
+            self.last_saved = Some((self.engine.undo_snapshot(),
                                     chain_state::serialize(&mut self.chains)));
             self.save_at = self.blocks + SAVE_BLOCKS;
         }
@@ -1364,9 +1369,9 @@ impl Instance {
         let t_ser = std::time::Instant::now();
         let Some(chains) = job.step(&mut self.chains, SAVE_BUDGET) else { return };
         self.save_job = None;
-        let payload = seq_core::persist::serialize(&self.engine);
+        let payload = self.engine.undo_snapshot();
         /* What is left on the audio thread: the last slice of the chain read
-         * and the sequencer state. Logged when it still costs a block's worth. */
+         * and the clips that changed; the saver makes the text. Logged when it still costs a block's worth. */
         let us = t_ser.elapsed().as_micros();
         if us >= 1000 {
             host::log(&format!("save: final serialize step took {us} us on the audio thread"));
@@ -1380,7 +1385,7 @@ impl Instance {
             self.set_gen += 1;
             saver.submit(set_saver::Job::Save {
                 uuid: self.set_uuid.clone(),
-                payload: payload.clone(),
+                payload: set_saver::Payload::Snap(payload.clone()),
                 gen: self.set_gen,
                 chains: chains.clone(),
             });

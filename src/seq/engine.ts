@@ -32,7 +32,7 @@ import { resetNoteView } from './note-view.js';
 import { resetStepPiano } from './step-piano.js';
 import { requestLabelSync } from './label-sync.js';
 
-export { parseStatusForTest, takeNoopSnapId } from './engine-status.js';
+export { parseStatusForTest, takeGoneSnapId, takeNoopSnapId } from './engine-status.js';
 export { requestLabelSync, takeLabelSync } from './label-sync.js';
 
 /* Ticks between parses of a moved snapshot. The audio thread publishes ~344

@@ -8,6 +8,7 @@ use crate::capture::{
 };
 use crate::clip::{Clip, Lock, Trig, MAX_STEPS};
 use crate::clock::Clock;
+use crate::snap::Snap;
 use crate::track::{Track, CLIPS_PER_TRACK, LANES, NUM_TRACKS};
 use crate::{PPQN, STEPS_PER_BAR, TICKS_PER_BAR, TICKS_PER_STEP};
 
@@ -258,6 +259,7 @@ pub struct Engine {
     /// UI's stack is in-memory too, so persisting these would restore history
     /// for a stack that no longer exists.
     pub undo: crate::undo::UndoRing,
+    last_snap: Option<Snap>,
     /// AI MIDI preview: full copies of a clip per option (0 = ORIG), keyed
     /// (track, slot, option) because a generator session parked on one clip
     /// outlives work on others. Never saved (engine/ai_clip.rs).
@@ -345,6 +347,7 @@ impl Engine {
             was_following: false,
             resume_anchor_pending: false,
             undo: crate::undo::UndoRing::new(),
+            last_snap: None,
             ai_stash: std::collections::HashMap::new(),
         }
     }
@@ -2802,39 +2805,26 @@ impl Engine {
         }
     }
 
-    /// Serialize the whole persistent state for the undo ring. Same bytes the
-    /// autosave uses, so one format serves both and cannot drift.
-    pub fn undo_snapshot(&self) -> String {
-        crate::persist::serialize(self)
+    /// The Set as it is now, for the undo ring and for a save (snap.rs).
+    /// What did not change since the last one is shared with it.
+    pub fn undo_snapshot(&mut self) -> Snap {
+        let now = Snap::take(self, self.last_snap.as_ref());
+        self.last_snap = Some(now.clone());
+        now
     }
 
-    /// Restore a snapshot **without stopping the music**.
-    ///
-    /// Transport is deliberately absent from the serialized format (see
-    /// `persist.rs`), so `persist::load` clears the playing/queued slots on its
-    /// way through. That is right for a set load and wrong for an undo: fixing
-    /// a mistake mid-jam must not silence the tracks. So the fields `load`
-    /// clobbers are carried across it by hand.
-    pub fn undo_restore(&mut self, blob: &str) -> bool {
-        let transport: Vec<_> = self
-            .tracks
-            .iter()
-            .map(|t| (t.playing_slot, t.queued_slot, t.pending_stop, t.pending_select))
-            .collect();
-
+    /// Restore a snapshot **without stopping the music**: a mistake fixed
+    /// mid-jam must not silence the tracks, so what plays, what is queued and
+    /// where every playhead stands is untouched.
+    pub fn undo_restore(&mut self, state: &Snap) {
         /* A frozen track's clips are what its loop was recorded from: an undo
          * of an edit made before the freeze must not change them under it. */
-        let kept = self.freeze_lock.keep_clips(&self.tracks);
-        if !crate::persist::load(self, blob) {
-            return false;
-        }
-        self.freeze_lock.put_back(&mut self.tracks, kept);
+        let locked: [bool; NUM_TRACKS] = std::array::from_fn(|t| self.freeze_lock.locked(t));
+        state.put(self, |t| locked[t]);
+        crate::persist::settle_selection(self);
+        self.reseed_empty_clips();
 
-        for (t, (playing, queued, pending, select)) in self.tracks.iter_mut().zip(transport) {
-            t.playing_slot = playing;
-            t.queued_slot = queued;
-            t.pending_stop = pending;
-            t.pending_select = select;
+        for t in self.tracks.iter_mut() {
             /* A restore that shortens, moves or removes the loop under the
              * playhead can leave pos_tick outside it, where the wrap test
              * never fires and the track plays silence forever. */
@@ -2848,7 +2838,6 @@ impl Engine {
         /* The UI's autosave only writes when the engine reports dirty; without
          * this an undo is silently dropped at the next save. */
         self.dirty = true;
-        true
     }
 
     /// Compact status string the UI polls (space-separated key=value; the
@@ -3205,9 +3194,8 @@ mod tests {
     }
 
     /* ── undo restore ─────────────────────────────────────────────────────
-     * The point of these is that undo does NOT behave like a set load. The
-     * shared serialization makes the content half trivially right; what has to
-     * be proven is everything persist::load deliberately throws away. */
+     * The point of these is that undo does NOT behave like a set load: what
+     * plays goes on playing. */
 
     /// A playing engine with one 16-step clip of notes on track 0.
     fn playing_engine() -> Engine {
@@ -3228,7 +3216,7 @@ mod tests {
 
         let mut out = Vec::new();
         apply_batch(&mut e, "tog 0 8 64 100", &mut out);
-        assert!(e.undo_restore(&snap));
+        e.undo_restore(&snap);
 
         assert!(e.playing, "undo stopped the transport");
         assert_eq!(e.tracks[0].playing_slot, slot, "undo dropped the playing slot");
@@ -3245,7 +3233,7 @@ mod tests {
         apply_batch(&mut e, "clen 0 16", &mut out);
         e.tracks[0].pos_tick = TICKS_PER_STEP * 12;
 
-        assert!(e.undo_restore(&snap));
+        e.undo_restore(&snap);
         let len = e.tracks[0].playing().map(|c| c.length_ticks()).unwrap_or(0);
         assert!(len > 0, "clip should still exist");
         assert!(
@@ -3264,14 +3252,8 @@ mod tests {
         apply_batch(&mut e, "tog 0 8 64 100", &mut out);
         e.dirty = false; // as if the autosave had just read `state`
 
-        assert!(e.undo_restore(&snap));
+        e.undo_restore(&snap);
         assert!(e.dirty, "an undone edit must still be persisted");
-    }
-
-    #[test]
-    fn undo_restore_rejects_a_foreign_blob() {
-        let mut e = playing_engine();
-        assert!(!e.undo_restore("not-a-movy-blob\n"));
     }
 
     #[test]
@@ -3283,9 +3265,9 @@ mod tests {
         let after = e.undo_snapshot();
         assert_ne!(before, after, "the edit must have changed something");
 
-        assert!(e.undo_restore(&before));
+        e.undo_restore(&before);
         assert_eq!(e.undo_snapshot(), before, "undo did not restore the state");
-        assert!(e.undo_restore(&after));
+        e.undo_restore(&after);
         assert_eq!(e.undo_snapshot(), after, "redo did not restore the state");
     }
 

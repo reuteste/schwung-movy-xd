@@ -492,7 +492,7 @@ mod tests {
         assert!(until(&mut e, 3 * BAR_BLOCKS, |e| e.audio_recording(1).is_some()));
         assert_eq!(e.tracks[1].clips[0].audio_take, 2, "a new number, the old file untouched");
         assert!(until(&mut e, 3 * BAR_BLOCKS, |e| !e.recording));
-        assert!(e.undo_restore(&before));
+        e.undo_restore(&before);
         assert_eq!(e.tracks[1].clips[0].audio_take, 1);
     }
 
@@ -550,7 +550,7 @@ mod tests {
         let mut e2 = eng();
         assert!(crate::persist::load(&mut e2, &blob));
         assert_eq!(e2.tracks[1].clips[0].audio, a);
-        assert!(e.undo_restore(&before));
+        e.undo_restore(&before);
         assert_eq!(e.tracks[1].clips[0].audio, Default::default());
         assert!(crate::command::is_undoable_edit("aclip"));
         apply_batch(&mut e, "watch 0", &mut out);
