@@ -1089,13 +1089,13 @@ impl Instance {
                         self.chains.apply_lane(c, lane, val);
                     }
                 }
-                /* A clip's pitch bend (X8): where its notes play. */
+                /* A clip's pitch bend (X8): where its notes play, and into a
+                 * freeze like them — `freeze_admits` holds back what is played
+                 * live, not what the clip holds. */
                 OutEvent::Bend { track, val } => {
                     if let Some(c) = self.note_to.chain(track) {
                         let m = [0xE0, (val & 0x7F) as u8, (val >> 7) as u8];
-                        if self.chains.freeze_admits(c, &m) {
-                            self.chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL);
-                        }
+                        self.chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL);
                     }
                 }
                 /* The transport's own clock, to every chain — the bytes

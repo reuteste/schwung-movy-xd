@@ -26,6 +26,9 @@
 /// rest in `extra`.
 pub const MAX_EXTRA: usize = 7;
 
+/// Notes let go while another pad still holds them, at most (see `owed`).
+const MAX_OWED: usize = 32;
+
 /// Pad note range movy uses (MovePads): 68..99 inclusive.
 pub const PAD_MIN: u8 = 68;
 pub const PAD_COUNT: usize = 32;
@@ -48,8 +51,14 @@ pub struct PadRoute {
     held_extra_len: [u8; PAD_COUNT],
     /// The further notes of the event `route` just answered (started or
     /// ended), on the same chain: read with `last_extras`.
-    last: [u8; MAX_EXTRA],
+    last: [u8; MAX_EXTRA + MAX_OWED],
     last_len: u8,
+    /// Two pads can hold one note (chords that share it). It ends with the
+    /// LAST of them; the note-off each earlier release did not send waits here,
+    /// (chain, pitch), and goes out with that last one — a synth that ends one
+    /// voice per note-off is owed as many as it got note-ons.
+    owed: [(u8, u8); MAX_OWED],
+    owed_len: u8,
     /// MONO (R4): a new pad ends every other held pad (`cut_others`).
     pub mono: bool,
     /// Full Velocity: every pad note leaves at 127, whatever it was hit with.
@@ -71,7 +80,8 @@ impl PadRoute {
             chain: -1, map: [-1; PAD_COUNT], held: [None; PAD_COUNT], full_vel: false, mono: false,
             extra: [[0; MAX_EXTRA]; PAD_COUNT], extra_len: [0; PAD_COUNT],
             held_extra: [[0; MAX_EXTRA]; PAD_COUNT], held_extra_len: [0; PAD_COUNT],
-            last: [0; MAX_EXTRA], last_len: 0,
+            last: [0; MAX_EXTRA + MAX_OWED], last_len: 0,
+            owed: [(0, 0); MAX_OWED], owed_len: 0,
         }
     }
 
@@ -171,20 +181,73 @@ impl PadRoute {
                 self.held[idx] = Some((chain as usize, pitch as u8));
                 self.held_extra[idx] = self.extra[idx];
                 self.held_extra_len[idx] = self.extra_len[idx];
-                self.last = self.extra[idx];
-                self.last_len = self.extra_len[idx];
+                for k in 0..self.extra_len[idx] as usize {
+                    self.last_push(self.extra[idx][k]);
+                }
                 let vel = if self.full_vel { 127 } else { d2 };
                 Some((chain as usize, pitch as u8, vel, true))
             }
             0x80 => {
                 // From the ledger, whatever the map says now.
                 let (chain, pitch) = self.held[idx].take()?;
-                self.last = self.held_extra[idx];
-                self.last_len = std::mem::take(&mut self.held_extra_len[idx]);
-                Some((chain, pitch, 0, false))
+                let n = std::mem::take(&mut self.held_extra_len[idx]) as usize;
+                self.end(chain, pitch);
+                for k in 0..n {
+                    self.end(chain, self.held_extra[idx][k]);
+                }
+                /* The first is the event's own note, the rest its extras.
+                 * None left: every one of them is still held elsewhere. */
+                let first = *self.last_extras().first()?;
+                self.last.copy_within(1..self.last_len as usize, 0);
+                self.last_len -= 1;
+                Some((chain, first, 0, false))
             }
             _ => None,
         }
+    }
+
+    fn last_push(&mut self, p: u8) {
+        if let Some(slot) = self.last.get_mut(self.last_len as usize) {
+            *slot = p;
+            self.last_len += 1;
+        }
+    }
+
+    /// Does any pad still hold `pitch` on `chain`?
+    fn holds(&self, chain: usize, pitch: u8) -> bool {
+        (0..PAD_COUNT).any(|i| self.held_notes(i).is_some_and(|(c, p, extra)|
+            c == chain && (p == pitch || extra.contains(&pitch))))
+    }
+
+    /// One pad let go of `pitch`: into `last` with whatever is owed on it, or
+    /// owed itself while another pad holds it.
+    fn end(&mut self, chain: usize, pitch: u8) {
+        if self.holds(chain, pitch) {
+            if let Some(slot) = self.owed.get_mut(self.owed_len as usize) {
+                *slot = (chain as u8, pitch);
+                self.owed_len += 1;
+            }
+            return;
+        }
+        self.last_push(pitch);
+        let mut i = 0;
+        while i < self.owed_len as usize {
+            if self.owed[i] == (chain as u8, pitch) {
+                self.owed_len -= 1;
+                self.owed[i] = self.owed[self.owed_len as usize];
+                self.last_push(pitch);
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    /// Everything still owed, sent now: its last holder is being cut.
+    fn pay_owed(&mut self, mut off: impl FnMut(usize, u8)) {
+        for &(c, p) in &self.owed[..self.owed_len as usize] {
+            off(c as usize, p);
+        }
+        self.owed_len = 0;
     }
 
     /// MONO: end every held pad but `d1`'s, `off(chain, pitch)` each. Called
@@ -200,6 +263,7 @@ impl PadRoute {
                 for &q in &self.held_extra[i][..n] { off(c, q); }
             }
         }
+        self.pay_owed(off);
     }
 
     /// Every note the pads still hold, cleared. Used on teardown and whenever
@@ -214,6 +278,7 @@ impl PadRoute {
                 for &q in &self.held_extra[i][..n] { out.push((c, q)); }
             }
         }
+        self.pay_owed(|c, q| out.push((c, q)));
         out
     }
 }

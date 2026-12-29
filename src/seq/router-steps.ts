@@ -26,7 +26,7 @@ import {
 } from './state.js';
 import { heldSetList, setHeldSet } from './held.js';
 import {
-    anyStepHeld, editStepDown, editStepUp, heldStepAbs, setLengthTo,
+    anyStepHeld, clearHoldMirror, editStepDown, editStepUp, heldStepAbs, setLengthTo,
     endStepAutomation,
 } from './step-edit.js';
 import { momentaryGesture } from './momentary.js';
@@ -179,10 +179,7 @@ export function handleStepButton(button: number, on: boolean, shiftHeld: boolean
                 setHeldSet(watchedTrack(), seqState.holdNotes);
                 seqState.lastPitch[watchedTrack()] = seqState.holdNotes[0];
             }
-            seqState.holdNotes = [];
-            seqState.holdStep = -1;
-            seqState.holdLen = 0;
-            seqState.holdBend = -1;
+            clearHoldMirror();
             seqCmd('hold ' + watchedTrack() + ' -1');
             endStepAutomation();
         }

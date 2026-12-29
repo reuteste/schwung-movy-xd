@@ -82,6 +82,9 @@ function endDivert(): void {
 }
 
 export function volumeTrackDown(track: number): void {
+    /* Two track buttons overlap when you change track quickly. The first one's
+     * gesture ends here: kept, its level, pan and sends went to this track. */
+    if (track !== heldTrack) endDivert();
     heldTrack = track;
     beginDivert();
 }

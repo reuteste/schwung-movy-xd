@@ -534,3 +534,40 @@ fn two_tracks_frozen_in_the_same_block_both_save_their_loops() {
     let wavs = std::fs::read_dir(format!("{dir}/s1/freeze")).map_or(0, |d| d.count());
     assert_eq!(wavs, 2, "one loop of two was written");
 }
+
+std::thread_local! {
+    static BENDS: core::cell::RefCell<Vec<u16>> = const { core::cell::RefCell::new(Vec::new()) };
+}
+
+unsafe extern "C" fn bend_note(i: *mut c_void, msg: *const u8, len: c_int, src: c_int) {
+    let m = unsafe { std::slice::from_raw_parts(msg, len.max(0) as usize) };
+    if m.len() == 3 && m[0] & 0xF0 == 0xE0 {
+        BENDS.with(|b| b.borrow_mut().push(m[1] as u16 | (m[2] as u16) << 7));
+    }
+    unsafe { fake_note(i, msg, len, src) };
+}
+
+/// The clip's own pitch bend is part of what is frozen; the wheel is not.
+#[test]
+fn a_freeze_records_the_clips_pitch_bend() {
+    let api: &'static ffi::plugin_api_v2_t = Box::leak(Box::new(ffi::plugin_api_v2_t {
+        api_version: 0, create_instance: None, destroy_instance: None, on_midi: Some(bend_note),
+        set_param: None, get_param: None, get_error: None, render_block: Some(fake_render),
+    }));
+    LAST_PITCH.with(|p| p.set(0));
+    let mut inst = Instance::new();
+    inst.chains.fake_chain_for_test(2, chain_host::ChainInstance::for_test(api), "fake");
+    inst.set_param("cmd", "tog 2 0 60 100;aset 2 103 4 127 1;aset 2 103 12 64 1");
+    let mut audio = [0i16; 256];
+    inst.set_param("cmd", "play");
+    for _ in 0..1378 { inst.render(&mut audio); }
+    assert_eq!(BENDS.with(|b| b.borrow().iter().max().copied()), Some(16383), "heard live");
+    BENDS.with(|b| b.borrow_mut().clear());
+    inst.set_param("frz", "2");
+    for _ in 0..20_000 {
+        if frz_mask(&mut inst) & (1 << 2) != 0 { break; }
+        inst.render(&mut audio);
+    }
+    assert_ne!(frz_mask(&mut inst) & (1 << 2), 0, "frozen");
+    assert_eq!(BENDS.with(|b| b.borrow().iter().max().copied()), Some(16383), "and in the capture");
+}

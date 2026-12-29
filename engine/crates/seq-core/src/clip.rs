@@ -871,16 +871,21 @@ impl Clip {
 
     /// Sub-step nudge: shift a note's tick within ±one step of its anchor,
     /// keeping the step anchor fixed (davebox note-offset model — the LED and
-    /// the audible position never diverge). Clamped to the clip bounds.
+    /// the audible position never diverge). A note the loop plays stays inside
+    /// the loop; one outside it is only kept inside the clip.
     pub fn nudge(&mut self, s0: u16, s1: u16, lane: Option<u8>, delta: i32) {
-        let clip_end = self.length_ticks();
+        let one = TICKS_PER_STEP as i32;
+        let (start, end) = (self.loop_start_ticks() as i32, self.loop_end_ticks() as i32);
         for n in &mut self.notes {
             if !Clip::note_matches(n, s0, s1, lane) {
                 continue;
             }
-            let anchor = n.step as i32 * TICKS_PER_STEP as i32;
-            let lo = (anchor - TICKS_PER_STEP as i32).max(0);
-            let hi = (anchor + TICKS_PER_STEP as i32).min(clip_end.saturating_sub(1) as i32);
+            let anchor = n.step as i32 * one;
+            /* The loop's end step counts for a note played early toward it. */
+            let heard = anchor >= start && (anchor < end || (anchor == end && (n.tick as i32) < anchor));
+            let (from, to) = if heard { (start, end) } else { (0, MAX_STEPS as i32 * one) };
+            let lo = (anchor - one).max(from);
+            let hi = (anchor + one).min(to - 1);
             n.tick = (n.tick as i32 + delta).clamp(lo, hi) as u32;
         }
     }

@@ -64,9 +64,9 @@ export async function run() {
     // The capture-off follows the track the note was played on, not whatever the
     // UI is watching now — a track switch mid-hold used to misroute it.
     reset(); seqEngineTick();
-    seqNotePadPlayed(0, 80, 67, 110);
+    seqNotePadPlayed(2, 80, 67, 110);
     seqEngineTick();
-    seqNotePadReleased(80, 2);
+    seqNotePadReleased(80);
     seqEngineTick();
     eq('pad-off nof uses the owner track', lastOp(), 'nof 2 67');
 

@@ -41,6 +41,25 @@ far. Earlier work is summarised in the timeline below for context.
 
 - `[NEW]` on the Sets page sometimes made a Set and did not open it. A copy could
   likewise stay without the cursor.
+- **A loop that starts later than bar 1**: Capture put the notes outside the loop,
+  where they were never heard; the nudge arrows did nothing or the wrong thing;
+  and after Undo the track played only a few of its notes until it came round.
+- A pad held while you press Session, change the track or press Rec now ends its
+  note where it began. Before, its pitch went into the next steps you entered, or
+  the recorded note was ended on the wrong track.
+- Two chord pads that share notes: letting go of one no longer stops the notes
+  the other still holds.
+- A step held while you change the track no longer lands on the new track. The
+  hold ends with the change.
+- Freeze records the clip's pitch bend.
+- Undo takes a recording back when you changed a volume, or anything else, before
+  or between its notes.
+- Pressing the next track button before letting go of the last one, then turning
+  Volume, gave the new track the level, pan and sends of the old one.
+- Delete held while you change between Session and Track view stayed held, and the
+  next pad press deleted a clip.
+- Pressing one scene and then another before the bar could leave you editing, or
+  recording into, an empty slot while another clip played.
 
 Pressure is played live and not recorded. Engine 0.155.0.
 

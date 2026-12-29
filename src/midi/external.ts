@@ -7,12 +7,15 @@ import { appState } from '../app/state.js';
 import { drumConfigFor } from '../track/pad-route.js';
 import { extDrumPitch } from '../track/ext-route.js';
 import { seqNotePadPlayed, seqNotePadReleased } from '../seq/router-pads.js';
-import { EXT_KEY_BASE, extHold, extRelease } from './external-ledger.js';
 import { freezeBusy, freezeGuard } from '../seq/freeze.js';
 import { macroExternalCc, macroLearnIdx, macroMapSnapshot } from '../macro/macros.js';
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { recordUiOp } from '../undo/record.js';
 import { seqToast } from '../seq/render.js';
+
+/* A key is held under a number above the pad range (68..99), so its entry in
+ * seq/held-pads.ts can never collide with a pad's. */
+const EXT_KEY_BASE = 1000;
 
 export function onMidiMessageExternal(data: number[]): void {
     if (!data || data.length < 3) return;
@@ -43,12 +46,9 @@ export function onMidiMessageExternal(data: number[]): void {
         const pitch = drum ? extDrumPitch(note, drum) : note;
         if (pitch < 0) return;
         /* A retrigger before the off: close the first capture so it is not orphaned. */
-        const prev = extRelease(key);
-        if (prev !== undefined) seqNotePadReleased(key, prev);
-        extHold(key, track);
+        seqNotePadReleased(key);
         seqNotePadPlayed(track, key, pitch, vel);
     } else if (type === 0x80 || type === 0x90) {
-        const track = extRelease(key);
-        if (track !== undefined) seqNotePadReleased(key, track);
+        seqNotePadReleased(key);
     }
 }

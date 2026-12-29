@@ -1,4 +1,4 @@
-import { chordPadSlot, chordPadPress, chordPadRelease, chordPadJog, chordRecCancel } from '../keyboard/chord-pads.js';
+import { chordPadSlot, chordPadPress, chordPadJog, chordRecCancel } from '../keyboard/chord-pads.js';
 import { trackRef } from '../track/ref.js';
 import { pageOwnerOf, pageRefOf } from '../app/page-owner.js';
 import { schwungGridDrop } from '../renderer/schwung-grid.js';
@@ -64,10 +64,10 @@ import { CHAIN_SLOTS, MASTER_FX_SLOTS, LAST_CHAIN_INDEX, LAST_MASTER_INDEX,
          LFO_CHAIN_INDEX, MASTER_LFO_INDEX, isLfoSlot, isMasterLfoSlot, isMasterMixSlot, isMasterMacroSlot } from '../chain/config.js';
 import { keyboardState } from '../keyboard/state.js';
 import { browserState, browsedTrack } from '../browser/state.js';
-import { noteOn, noteOff, changeOctave } from '../keyboard/handler.js';
-import { soundingPitch, soundingTrack } from '../keyboard/held-notes.js';
+import { noteOn, changeOctave } from '../keyboard/handler.js';
+import { soundingPitch } from '../keyboard/held-notes.js';
 import { releaseAllLive } from '../keyboard/release.js';
-import { drumPadOn, drumPadOff, padFocusWrite } from '../keyboard/drum-handler.js';
+import { drumPadOn, padFocusWrite } from '../keyboard/drum-handler.js';
 import { drumNoteOfPad, drumNoteOfPhys } from '../keyboard/drum-grid.js';
 import { padsPlayNotes } from '../seq/router-pads.js';
 import { padMuteGesture } from '../mixer/pad-mutes.js';
@@ -77,7 +77,8 @@ import { AUDIO_BROWSE_KEY, AUDIO_EXTS, audioBrowseCursor, audioBrowseStart } fro
 import { trackIsAudio } from '../track/track-type.js';
 import { audioClipJog, audioClipLand, audioClipTouch, audioClipTurn } from '../seq/audio-clip-page.js';
 import { audioPadEvent } from '../seq/audio-pads.js';
-import { seqHandleMidi, seqNotePadPlayed, seqNotePadReleased, muteHeld, muteMarkGestured, muteShiftHeld, muteTrack } from '../seq/router.js';
+import { padReleased } from './pad-release.js';
+import { seqHandleMidi, seqNotePadPlayed, muteHeld, muteMarkGestured, muteShiftHeld, muteTrack } from '../seq/router.js';
 import { anyStepHeld } from '../seq/step-edit.js';
 import { stepPageState, setStepPageSelected, stepPageAvailable } from '../seq/step-page.js';
 import { seqState } from '../seq/state.js';
@@ -253,6 +254,10 @@ export function onMidiMessageInternal(data: number[]): void {
             return;
         }
     } else refusedThisBoot = false;
+
+    /* Before any overlay or view: a pad that played a note ends it, wherever
+     * the user is by the time they let go. */
+    if (padReleased(data)) return;
 
     /* A freeze being recorded: every press but Back is swallowed, releases
      * pass (seq/freeze-busy.ts). */
@@ -560,8 +565,8 @@ export function onMidiMessageInternal(data: number[]): void {
          * `seqHandleMidi` has already answered. Shift is read at the action as
          * well as at the press, like the track solo — either order is natural. */
         /* An audio track's pads are its loop controller (seq/audio-pads.ts). */
-        if (((status & 0xF0) === 0x90 || (status & 0xF0) === 0x80) && padsPlayNotes()
-            && audioPadEvent(d1 - PAD_MIN, (status & 0xF0) === 0x90 && d2 > 0, seqState.fullVelocity ? 127 : d2)) {
+        if ((status & 0xF0) === 0x90 && d2 > 0 && padsPlayNotes()
+            && audioPadEvent(d1 - PAD_MIN, true, seqState.fullVelocity ? 127 : d2)) {
             appState.dirty = true;
             return;
         }
@@ -657,19 +662,8 @@ export function onMidiMessageInternal(data: number[]): void {
             if (played !== undefined) seqNotePadPlayed(track, d1, played, vel);
             return;
         }
-        if ((status & 0xF0) === 0x80 || ((status & 0xF0) === 0x90 && d2 === 0)) {
-            // Read the owner before the release drains it — the record-capture
-            // note-off has to reach the same track the note was played on.
-            const owner = soundingTrack(d1) ?? track;
-            if (chordPadRelease(d1)) { appState.dirty = true; return; }
-            if (drumCfg) {
-                drumPadOff(d1);
-            } else {
-                noteOff(d1, PAD_MIN);
-            }
-            seqNotePadReleased(d1, owner);
-            return;
-        }
+        /* A release that reaches here owes nothing (pad-release.ts). */
+        if ((status & 0xF0) === 0x80 || (status & 0xF0) === 0x90) return;
     }
 
     /* Master volume knob (CC 79): with a track button held it edits that track's

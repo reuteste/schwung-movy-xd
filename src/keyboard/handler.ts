@@ -7,6 +7,7 @@ import { noteSounded, noteReleased } from './held-notes.js';
 import { emitNoteOff, releaseAllLive } from './release.js';
 import { padColor, padPitch } from '../seq/pads.js';
 import { typePreviewShown } from '../seq/type-preview.js';
+import { padsPlayNotes } from '../seq/router-pads.js';
 import { C_GREEN } from '../seq/colors.js';
 import { markUiStateDirty } from '../seq/ui-dirty.js';
 
@@ -34,8 +35,9 @@ export function noteOff(padNote: number, padMin: number): void {
     if (n === undefined) return;
     emitNoteOff(n.track, n.pitch);
     /* SELECT TYPE's preview (X3) owns the pads while it is up; painting the
-     * keyboard colour here would sit unseen by its colour cache. */
-    if (!typePreviewShown()) setLED(padNote, padColor(padNote, padMin, n.track, false), true);
+     * keyboard colour here would sit unseen by its colour cache. In Session
+     * view they are the clip grid. */
+    if (!typePreviewShown() && padsPlayNotes()) setLED(padNote, padColor(padNote, padMin, n.track, false), true);
 }
 
 /* Set the global tonic's pitch class, wrapping at the octave edges (B↔C).

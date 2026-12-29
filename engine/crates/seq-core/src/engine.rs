@@ -154,6 +154,8 @@ pub struct Engine {
     /// `rec_pending` on purpose: a new take pushes fresh entries, and a stale
     /// same-pitch entry sharing that list would never be matched again.
     rec_tail: Vec<RecPending>,
+    /// Pitches held live per track, a bit each (`live_note_on`).
+    live_held: [u128; NUM_TRACKS],
     /// Retroactive capture input (Move manual §14.3). Runtime-only.
     capture: CaptureRing,
     /// A stopped capture's take, frame-stamped, kept while the overlay is up so
@@ -311,6 +313,7 @@ impl Engine {
             default_quant: 0,
             rec_pending: Vec::new(),
             rec_tail: Vec::new(),
+            live_held: [0; NUM_TRACKS],
             capture: CaptureRing::new(),
             capture_gen: 0,
             cap_take: Vec::new(),
@@ -596,6 +599,7 @@ impl Engine {
     pub fn select_clip(&mut self, track: usize, slot: usize) {
         if track < NUM_TRACKS && slot < CLIPS_PER_TRACK {
             self.tracks[track].active_clip = slot;
+            self.tracks[track].pending_select = None;
         }
     }
 
@@ -757,6 +761,7 @@ impl Engine {
                 t.playing_slot = if t.clips[scene].exists() { Some(scene) } else { None };
                 t.queued_slot = None;
                 t.pending_stop = false;
+                t.pending_select = None;
             }
             self.capture.clear();
             self.start_transport();
@@ -770,6 +775,7 @@ impl Engine {
             };
             t.queued_slot = None;
             t.pending_stop = false;
+            t.pending_select = None;
         }
         self.capture.clear();
         self.start_transport();
@@ -881,6 +887,7 @@ impl Engine {
                 if exists {
                     t.queued_slot = Some(slot);
                     t.pending_stop = false;
+                    t.pending_select = None;
                 } else {
                     t.pending_stop = true;
                     t.queued_slot = None;
@@ -1098,6 +1105,7 @@ impl Engine {
         }
         if self.playing {
             self.tracks[track].pending_stop = true;
+            self.tracks[track].pending_select = None;
         } else {
             self.tracks[track].playing_slot = None;
         }
@@ -1499,6 +1507,7 @@ impl Engine {
         let span_ticks = self.tracks[track].active().length_ticks().max(1);
         let loop_start = self.tracks[track].active().loop_start_ticks();
         let len_steps = self.tracks[track].active().length_steps;
+        let loop_start_steps = self.tracks[track].active().loop_start_steps;
         let (snum, sden) = {
             let c = self.tracks[track].active();
             (c.scale_num, c.scale_den)
@@ -1538,11 +1547,11 @@ impl Engine {
             let tick = if keep_length {
                 loop_start + start % span_ticks
             } else {
-                start
+                loop_start + start
             };
             let mut step = self.anchor_step(tick, snum, sden);
             if keep_length {
-                step = step.min(len_steps.saturating_sub(1));
+                step = step.min((loop_start_steps + len_steps).saturating_sub(1));
             }
             let stored = (ev.pitch as i32 - transpose).clamp(0, 127) as u8;
             self.tracks[track]
@@ -1554,14 +1563,20 @@ impl Engine {
         self.cap_take = take;
 
         if !keep_length && wrote {
-            let bars = span_end.div_ceil(TICKS_PER_BAR).max(1);
-            let len = (bars * STEPS_PER_BAR).min(MAX_STEPS as u32) as u16;
-            self.tracks[track].clips[a].length_steps = len;
+            self.fit_first_take(track, a, span_end);
         }
         if set_tempo {
             self.clock.set_bpm_x100(grid_bpm * 100);
         }
         wrote
+    }
+
+    /// A first take sets its clip's length: `ticks` from the loop start, in
+    /// whole bars, as far as the clip can reach.
+    fn fit_first_take(&mut self, track: usize, slot: usize, ticks: u32) {
+        let c = &mut self.tracks[track].clips[slot];
+        let bars = ticks.div_ceil(TICKS_PER_BAR).max(1);
+        c.length_steps = (bars * STEPS_PER_BAR).min((MAX_STEPS - c.loop_start_steps) as u32) as u16;
     }
 
     /// Apply another tempo candidate from the post-capture selector, re-deriving
@@ -1691,7 +1706,7 @@ impl Engine {
             let tick = if fresh {
                 loop_start + first_phase + ev.abs_tick.saturating_sub(first_abs)
             } else {
-                ev.clip_tick % span
+                loop_start + (ev.clip_tick as i64 - loop_start as i64).rem_euclid(span as i64) as u32
             };
             let stored = (ev.pitch as i32 - transpose).clamp(0, 127) as u8;
             // Unsuppressed, unlike live recording: suppression is there so a note
@@ -1708,9 +1723,7 @@ impl Engine {
         }
 
         if fresh && wrote {
-            let bars = span_end.div_ceil(TICKS_PER_BAR).max(1);
-            let len = (bars * STEPS_PER_BAR).min(MAX_STEPS as u32) as u16;
-            self.tracks[track].clips[a].length_steps = len;
+            self.fit_first_take(track, a, span_end - loop_start);
         }
         if wrote {
             if fresh {
@@ -1896,6 +1909,15 @@ impl Engine {
         {
             return;
         }
+        // One pitch is one note, however many pads or keys play it: a second
+        // one ends the first, as in playback. The UI sends the note-off when
+        // the last of them is let go.
+        if self.live_held.get(track).is_some_and(|h| h & (1 << (pitch & 0x7F)) != 0) {
+            self.live_note_off(track, pitch);
+        }
+        if let Some(h) = self.live_held.get_mut(track) {
+            *h |= 1 << (pitch & 0x7F);
+        }
         self.capture_push(track, pitch, vel, true);
         if track >= NUM_TRACKS || track != self.rec_track {
             return;
@@ -1923,6 +1945,9 @@ impl Engine {
     /// Finalize a recorded note (start → now) into the clip on note-off,
     /// handling loop wrap. No-op unless recording this track.
     pub fn live_note_off(&mut self, track: usize, pitch: u8) {
+        if let Some(h) = self.live_held.get_mut(track) {
+            *h &= !(1 << (pitch & 0x7F));
+        }
         self.capture_push(track, pitch, 0, false);
         if track >= NUM_TRACKS || track != self.rec_track {
             return;
@@ -2151,12 +2176,16 @@ impl Engine {
                     t.auto_cur = [-1; LANES];
                     t.cycle = 1;
                 }
+                /* The selection a scene deferred lands with the stop it waited
+                 * for, or not at all: whatever cancelled that stop kept the
+                 * track on its clip, and edits go to the clip that plays. */
+                let sel = t.pending_select.take();
                 if t.pending_stop {
                     t.pending_stop = false;
                     t.playing_slot = None;
-                }
-                if let Some(sel) = t.pending_select.take() {
-                    t.active_clip = sel;
+                    if let Some(sel) = sel {
+                        t.active_clip = sel;
+                    }
                 }
             }
             // The queued take starts here, on the same tick its clip launched —
@@ -2787,10 +2816,10 @@ impl Engine {
     /// a mistake mid-jam must not silence the tracks. So the fields `load`
     /// clobbers are carried across it by hand.
     pub fn undo_restore(&mut self, blob: &str) -> bool {
-        let transport: Vec<(Option<usize>, Option<usize>, bool)> = self
+        let transport: Vec<_> = self
             .tracks
             .iter()
-            .map(|t| (t.playing_slot, t.queued_slot, t.pending_stop))
+            .map(|t| (t.playing_slot, t.queued_slot, t.pending_stop, t.pending_select))
             .collect();
 
         /* A frozen track's clips are what its loop was recorded from: an undo
@@ -2801,18 +2830,19 @@ impl Engine {
         }
         self.freeze_lock.put_back(&mut self.tracks, kept);
 
-        for (t, (playing, queued, pending)) in self.tracks.iter_mut().zip(transport) {
+        for (t, (playing, queued, pending, select)) in self.tracks.iter_mut().zip(transport) {
             t.playing_slot = playing;
             t.queued_slot = queued;
             t.pending_stop = pending;
-            /* A restore that shortens (or removes) the clip under the playhead
-             * can leave pos_tick past its end, where the wrap test never fires
-             * and the track plays silence forever. */
-            let len = t.playing().map(|c| c.length_ticks()).unwrap_or(0);
+            t.pending_select = select;
+            /* A restore that shortens, moves or removes the loop under the
+             * playhead can leave pos_tick outside it, where the wrap test
+             * never fires and the track plays silence forever. */
+            let (start, len) = t.playing().map_or((0, 0), |c| (c.loop_start_ticks(), c.length_ticks()));
             if len == 0 {
                 t.pos_tick = 0;
-            } else if t.pos_tick >= len {
-                t.pos_tick %= len;
+            } else if t.pos_tick < start || t.pos_tick >= start + len {
+                t.pos_tick = start + (t.pos_tick as i64 - start as i64).rem_euclid(len as i64) as u32;
             }
         }
         /* The UI's autosave only writes when the engine reports dirty; without

@@ -12,7 +12,7 @@
 
 import { seqState } from '../seq/state.js';
 import { seqCtl } from './record.js';
-import { CLOSE, beginEdit, endEdit, onLoopWrap } from './group.js';
+import { CLOSE, beginEdit, currentGroup, endEdit, groupOpen, onLoopWrap } from './group.js';
 import { trackLabel } from './label.js';
 import { watchedTrack } from '../seq/watch.js';
 
@@ -27,13 +27,15 @@ let lastStep = -1;
 let passOpen = false;
 let pendingArm = 0;
 let passSeq = 0;
+let passKey = '';
 
 function openPass(): void {
     /* The key must differ per pass, or re-entering would join the previous one
      * instead of starting a new entry. It is never shown. */
     passSeq++;
+    passKey = 'rec:' + watchedTrack() + ':' + passSeq;
     beginEdit({
-        key: 'rec:' + watchedTrack() + ':' + passSeq,
+        key: passKey,
         verb: 'RECORD',
         target: trackLabel(watchedTrack()),
         close: CLOSE.LOOP_WRAP,
@@ -59,6 +61,17 @@ export function recToggle(track: number, audio = false): void {
     seqCtl('rec ' + track + (audio ? ' 1' : ''));   // audio: Sample (R5 G)
 }
 
+/* Any other gesture during a take (a track's volume, a mute) closes the pass:
+ * one group is open at a time. What is played after it needs a pass of its
+ * own, or Undo could not take it back — unless the gesture that is open holds
+ * a snapshot itself, which then covers the notes too. */
+function covered(): boolean { return (currentGroup()?.snapId ?? -1) >= 0; }
+
+/** A note is about to be recorded, or to end. */
+export function recPassNote(): void {
+    if (passOpen && !covered()) openPass();
+}
+
 /** Called once per app tick, after the status poll has refreshed the mirror. */
 export function recPassTick(): void {
     /* Armed covers the count-in too: the clip is created at the arm, so the
@@ -71,7 +84,7 @@ export function recPassTick(): void {
         if (passOpen) {
             /* Stopping mid-pass still closes it: what was played is an edit
              * even though the loop never came round. */
-            endEdit();
+            endEdit(passKey);
             passOpen = false;
         }
         lastStep = -1;
@@ -81,7 +94,7 @@ export function recPassTick(): void {
 
     pendingArm = 0;
     /* Armed without going through recToggle (a device-driven start). */
-    if (!passOpen) openPass();
+    if (!passOpen || !groupOpen()) openPass();
 
     if (rolling) {
         /* The playhead going backwards is the wrap. A clip with no length never

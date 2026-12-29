@@ -13,7 +13,7 @@ import { showUndoToast } from '../undo/toast.js';
 import { CC_MUTE, CC_NOTE_SESSION } from './constants.js';
 import { captureButton, captureClear } from './capture.js';
 import { closeParamPage, paramPageActive } from './param-page.js';
-import { deleteActive, deleteButton } from './edit-ops.js';
+import { deleteActive, deleteButton, markDeleteActed } from './edit-ops.js';
 import { copyButton as dupCopyButton } from './duplicate.js';
 import { loopButton } from './loop-mode.js';
 import { mixerHoldArm, mixerRelease, mixerSessionPress, mixerShiftPress } from './mixer-page.js';
@@ -127,9 +127,8 @@ export function seqHandleButtonCc(d1: number, d2: number, shiftHeld: boolean): b
              * sessionMode, so one left open would sit over the master chain
              * while the pads had already become the clip grid. */
             if (paramPageActive()) appState.currentView = closeParamPage();
-            // Session mode swallows pad note-offs (the pad branch in router.ts
-            // returns true for 0x80 too), so a pad held across the switch would
-            // strand.
+            // The pads become the clip grid: what they hold stops sounding now.
+            // Letting go still ends the recording (midi/pad-release.ts).
             releaseAllLive();
             // Session is a different job from playing the pads, so whatever was
             // buffered for Capture belongs to the view being left.
@@ -150,8 +149,16 @@ export function seqHandleButtonCc(d1: number, d2: number, shiftHeld: boolean): b
         return true;
     }
     if (d1 === CC_DELETE) {
-        if (seqState.sessionMode) sessionDeleteButton(d2 > 0);
-        else deleteButton(d2 > 0);
+        if (d2 > 0) {
+            if (seqState.sessionMode) sessionDeleteButton(true);
+            else deleteButton(true);
+            return true;
+        }
+        /* The release ends whichever hold the press began: the view may have
+         * changed under it. Then it is no tap, and clears no clip. */
+        sessionDeleteButton(false);
+        if (seqState.sessionMode) markDeleteActed();
+        deleteButton(false);
         return true;
     }
 

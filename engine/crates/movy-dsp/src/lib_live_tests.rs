@@ -101,3 +101,57 @@ fn a_keyboards_controllers_reach_the_chain_and_let_go_on_a_track_change() {
     assert_eq!(take(), [(1, [0xD0, 0, 0]), (1, [0xB0, 64, 0])]);
     assert_eq!(feed(&mut inst, USB, [0x83, 48, 0]), [(1, [0x80, 48, 0])]);
 }
+
+/// Two chord pads that share notes: C major on pad 68, A minor on pad 69.
+fn chord_rig() -> Box<Instance> {
+    let mut inst = rig();
+    let mut m = String::from("0,60+64+67,57+60+64");
+    for _ in 2..32 { m.push_str(",-1"); }
+    inst.set_param("padmap", &m);
+    inst
+}
+
+#[test]
+fn a_note_two_pads_hold_ends_with_the_last_of_them() {
+    let mut inst = chord_rig();
+    feed(&mut inst, PAD, [0x90, 68, 100]);
+    feed(&mut inst, PAD, [0x90, 69, 100]);
+    assert_eq!(feed(&mut inst, PAD, [0x80, 68, 0]), [(1, [0x80, 67, 0])], "60 and 64 still held");
+    /* Every note-on gets its note-off: a synth that ends one voice per
+     * note-off is left with none. */
+    let mut end = feed(&mut inst, PAD, [0x80, 69, 0]);
+    end.sort();
+    assert_eq!(end, [(1, [0x80, 57, 0]), (1, [0x80, 60, 0]), (1, [0x80, 60, 0]),
+                     (1, [0x80, 64, 0]), (1, [0x80, 64, 0])]);
+}
+
+#[test]
+fn a_note_held_back_ends_on_a_track_change_and_a_mono_cut() {
+    for mono in [false, true] {
+        let mut inst = chord_rig();
+        feed(&mut inst, PAD, [0x90, 68, 100]);
+        feed(&mut inst, PAD, [0x90, 69, 100]);
+        feed(&mut inst, PAD, [0x80, 68, 0]);
+        let got = if mono {
+            inst.set_param("livemono", "1");
+            feed(&mut inst, PAD, [0x90, 68, 100])
+        } else {
+            inst.set_param("padmap", &map(1));
+            take()
+        };
+        let ends = |p: u8| got.iter().filter(|(c, m)| (*c, m[0], m[1]) == (1, 0x80, p)).count();
+        assert_eq!((ends(57), ends(60), ends(64)), (1, 2, 2), "mono={mono}: {got:02x?}");
+    }
+}
+
+#[test]
+fn a_shared_note_keeps_the_harder_press() {
+    let mut inst = chord_rig();
+    feed(&mut inst, PAD, [0x90, 68, 100]);
+    feed(&mut inst, PAD, [0x90, 69, 100]);
+    feed(&mut inst, PAD, [0xA0, 68, 80]);
+    /* The softer pad moves only the note it holds alone. */
+    assert_eq!(feed(&mut inst, PAD, [0xA0, 69, 30]), [(1, [0xA0, 57, 30])]);
+    let got = feed(&mut inst, PAD, [0x80, 68, 0]);
+    assert_eq!(got, [(1, [0xA0, 60, 30]), (1, [0xA0, 64, 30]), (1, [0xA0, 67, 0]), (1, [0x80, 67, 0])]);
+}

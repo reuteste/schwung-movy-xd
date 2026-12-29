@@ -32,6 +32,8 @@ import { anyStepHeld, editPad } from '../seq/step-edit.js';
 import { deleteActive } from '../seq/edit-ops.js';
 
 import { held, type Held } from './chord-held.js';
+import { noteStillHeld } from '../seq/held-pads.js';
+import { recPassNote } from '../undo/rec-pass.js';
 
 /** CHORD REC: the notes collected so far, or null when off. */
 let rec: number[] | null = null;
@@ -114,7 +116,10 @@ export function chordPadPress(padNote: number, slot: number, track: number, vel:
     }
     const uiOwned = !engineOwnsPads(track);
     if (uiOwned) send(track, true, notes, vel);
-    if (engineReady()) for (const p of notes) seqCmd(`non ${track} ${p} ${vel}`);
+    if (engineReady()) {
+        recPassNote();
+        for (const p of notes) seqCmd(`non ${track} ${p} ${vel}`);
+    }
     held.set(padNote, { track, slot, capture: null, sounding: notes.slice(), started: notes.slice(), uiOwned });
 }
 
@@ -150,17 +155,22 @@ export function chordPadRelease(padNote: number): boolean {
         }
         return true;
     }
-    if (engineReady()) for (const p of h.started) seqCmd(`nof ${track} ${p}`);
+    /* A note another pad still holds ends with that one, as in the engine. */
+    const mine = (p: number): boolean => !noteStillHeld(track, p);
+    if (engineReady()) {
+        recPassNote();
+        for (const p of h.started) if (mine(p)) seqCmd(`nof ${track} ${p}`);
+    }
     /* The engine ends what it started (its ledger); this file ends the rest. */
-    send(track, false, h.uiOwned ? h.sounding : h.sounding.filter((p) => h.started.indexOf(p) < 0));
+    send(track, false, h.sounding.filter((p) => mine(p) && (h.uiOwned || h.started.indexOf(p) < 0)));
     endEdit('chordinv:' + track + ':' + slot);
     return true;
 }
 
 /** The jog while a playing chord pad is held: invert it. True = consumed. */
 export function chordPadJog(delta: number): boolean {
-    let h: Held | undefined;
-    for (const x of held.values()) if (!x.capture) h = x;
+    let h: Held | undefined, pad = -1;
+    for (const [n, x] of held) if (!x.capture) { h = x; pad = n; }
     if (!h) return false;
     const { track, slot } = h;
     const dir = delta > 0 ? 1 : -1;
@@ -172,7 +182,10 @@ export function chordPadJog(delta: number): boolean {
     }
     if (!moved) return true;
     const next = playable(track, slot);
-    send(track, false, h.sounding.filter((p) => next.indexOf(p) < 0));
+    held.delete(pad);                   // asks about the OTHER pads
+    const gone = h.sounding.filter((p) => next.indexOf(p) < 0 && !noteStillHeld(track, p));
+    held.set(pad, h);
+    send(track, false, gone);
     send(track, true, next.filter((p) => h!.sounding.indexOf(p) < 0), 100);
     h.sounding = next;
     seqToast('CHORD ' + (slot + 1) + ': ' + chordLabel(chordNotes(track, slot)));

@@ -141,6 +141,9 @@ export function stepRecPad(padNote: number, pitch: number, vel: number): boolean
     return true;
 }
 
+/** A pad this mode is holding: its release advances the head. */
+export function stepRecHoldsPad(padNote: number): boolean { return heldPads.has(padNote); }
+
 /* A pad released. The head advances only once every pad is up (KeyStep). */
 export function stepRecPadRelease(padNote: number): boolean {
     if (!active) return false;

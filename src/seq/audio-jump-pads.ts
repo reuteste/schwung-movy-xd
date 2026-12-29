@@ -26,6 +26,7 @@ import { seqNotePadPlayed, seqNotePadReleased } from './router-pads.js';
 import { seqState } from './state.js';
 import { anyStepHeld } from './step-edit.js';
 import { stepRecActive } from './step-rec.js';
+import { recPassNote } from '../undo/rec-pass.js';
 import { SLICE_PITCH } from './audio-steps-pads.js';
 import { laneOf, sliceOf } from './audio-pad-grid.js';
 
@@ -79,7 +80,8 @@ export function audioJumpPadEvent(t: number, i: number, on: boolean, vel: number
         if (!h) return false;
         held.delete(i);
         const pitch = SLICE_PITCH + h.place;
-        if (!h.rec) seqNotePadReleased(PAD_MIN + i, t);
+        if (!h.rec) seqNotePadReleased(PAD_MIN + i);
+        else recPassNote();
         if (seqState.playing) {
             const last = [...held.values()].pop();
             const ops = [last ? 'ajmp ' + t + ' ' + last.place + ' ' + last.vel : 'ajmp ' + t + ' -1'];
@@ -96,6 +98,7 @@ export function audioJumpPadEvent(t: number, i: number, on: boolean, vel: number
     held.set(i, { place, vel, rec });
     if (enter) { selected[t] = place; seqState.lastVel[t] = vel; }
     if (seqState.playing && !anyStepHeld()) {
+        if (rec) recPassNote();
         landing(t, ['ajmp ' + t + ' ' + place + ' ' + vel, ...(rec ? ['non ' + t + ' ' + pitch + ' ' + vel] : [])]);
         showRepeat(place);
     }

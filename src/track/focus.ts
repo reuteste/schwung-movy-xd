@@ -7,6 +7,7 @@
 
 import { appState } from '../app/state.js';
 import { requestLoopWindowAdopt, seqState } from '../seq/state.js';
+import { dropStepHolds } from '../seq/step-edit.js';
 import { GROUP_SIZE, TRACK_COUNT, trackGroup, trackRef } from './ref.js';
 
 /* Selecting a track is also what the STEP view means by a track: the engine is
@@ -19,6 +20,7 @@ import { GROUP_SIZE, TRACK_COUNT, trackGroup, trackRef } from './ref.js';
 export function selectTrack(index: number): void {
     if (index < 0 || index >= TRACK_COUNT) return;
     const moved = index !== appState.activeTrack.index;
+    if (moved) dropStepHolds();   // a held step belongs to the track it was pressed on
     appState.activeTrack = trackRef(index);
     appState.focusGroup  = trackGroup(index);
     if (moved) {

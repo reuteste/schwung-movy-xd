@@ -130,3 +130,30 @@ fn rlen_command_clamps_reports_and_persists() {
     assert!(crate::persist::load(&mut e2, "movy1\nbpm 12000\n"));
     assert_eq!(e2.rec_len_bars, 0, "a Set without rlen grows");
 }
+
+/// One pitch on two pads, or in two chords: the second press ends the first
+/// note, and one note-off (the last pad's) ends the second.
+#[test]
+fn one_pitch_played_twice_is_two_notes_in_a_row() {
+    for captured in [false, true] {
+        let mut e = engine();
+        e.tracks[0].active_mut().toggle_step(0, &[(60, 100)]);
+        if captured { e.play(); } else { arm(&mut e); }
+        let at = TICKS_PER_STEP * 4;
+        run_until_pos(&mut e, 0, at);
+        e.live_note_on(0, 64, 100);
+        run_ticks(&mut e, 48);
+        e.live_note_on(0, 64, 90);
+        run_ticks(&mut e, 24);
+        e.live_note_off(0, 64);
+        if captured {
+            run_ticks(&mut e, 48);
+            assert!(e.capture_commit(0));
+        }
+        let mut got: Vec<_> = e.tracks[0].active().notes.iter().filter(|n| n.pitch == 64).map(|n| (n.tick, n.gate)).collect();
+        got.sort();
+        assert_eq!(got.len(), 2, "captured={captured}: {got:?}");
+        assert!(got[0].0 + got[0].1 <= got[1].0 + 2, "captured={captured}, the first ends there: {got:?}");
+        assert!(got[1].1.abs_diff(24) <= 3, "captured={captured}, the second is as long as it was held: {got:?}");
+    }
+}

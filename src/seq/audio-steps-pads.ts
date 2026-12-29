@@ -93,7 +93,7 @@ export function audioStepsPadEvent(t: number, i: number, on: boolean, vel: numbe
             seqNotePadPlayed(t, PAD_MIN + i, keys() ? note : SLICE_PITCH + slice, vel);
             if (k < 0) heldSlices.push({ pad: i, slice: note, key: keys() });
         } else {
-            seqNotePadReleased(PAD_MIN + i, t);
+            seqNotePadReleased(PAD_MIN + i);
             if (k >= 0) {
                 if (heldSlices[k].key) seqCmd('ahit ' + t + ' ' + heldSlices[k].slice + ' 0');
                 heldSlices.splice(k, 1);

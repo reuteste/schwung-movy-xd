@@ -37,6 +37,9 @@ const TICKS_PER_STEP = 24; // mirror of seq-core
 const SLICES = 16;
 
 let heldSlice = -1;
+/* Pads down, with the track each was pressed on. A release is ended there,
+ * whatever track or view is up by then. */
+const pressed = new Map<number, number>();
 /* The region a press asked for, until the engine has it: a second press in
  * the same 1/16 builds on it, not on the mirror the status still reports. */
 let planned: { start: number; len: number; step: number } | null = null;
@@ -91,14 +94,8 @@ export function audioPadEvent(i: number, on: boolean, vel = 100): boolean {
     const t = appState.activeTrack.index;
     if (!audioPadsActive(t)) return false;
     const slice = sliceOf(i);
-    /* A release goes to whichever module took the press: a MODE pad between
-     * the two would otherwise strand it (a slice left held, a key sounding). */
-    if (!on) {
-        if (slice >= 0 && slice === heldSlice) heldSlice = -1;
-        if (audioStepsHolds(i)) audioStepsPadEvent(t, i, false, vel);
-        if (audioJumpHeld(i)) audioJumpPadEvent(t, i, false, vel);
-        return true;
-    }
+    if (!on) { audioPadRelease(i); return true; }
+    pressed.set(i, t);
     const take = audioTakeSteps(t);
     const { steps, oneshot } = audioClipSettings();
     if ((steps || oneshot) && take > 0 && audioStepsPadEvent(t, i, on, vel)) return true;
@@ -128,6 +125,21 @@ export function audioPadEvent(i: number, on: boolean, vel = 100): boolean {
     return true;
 }
 
+/** Pad `i` was pressed here and is still down. */
+export function audioPadOwed(i: number): boolean { return pressed.has(i); }
+
+/** Pad `i` let go. It goes to whichever module took the press: a MODE pad
+ *  between the two would otherwise strand it (a slice left held, a key
+ *  sounding). */
+export function audioPadRelease(i: number): void {
+    const t = pressed.get(i) ?? appState.activeTrack.index;
+    pressed.delete(i);
+    const slice = sliceOf(i);
+    if (slice >= 0 && slice === heldSlice) heldSlice = -1;
+    if (audioStepsHolds(i)) audioStepsPadEvent(t, i, false, 0);
+    if (audioJumpHeld(i)) audioJumpPadEvent(t, i, false, 0);
+}
+
 /** Pad `i`'s colour on audio track `track` (0 = off). */
 export function audioPadColor(i: number, track: number): number {
     const take = audioTakeSteps(track);
@@ -155,6 +167,7 @@ export function audioRegionHeldSlice(): number { return heldSlice; }
 
 export function resetAudioPads(): void {
     heldSlice = -1;
+    pressed.clear();
     planned = null;
     setAudioRepeat(null);
     resetAudioStepsPads();

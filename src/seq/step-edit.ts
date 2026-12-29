@@ -266,6 +266,24 @@ export function setLengthTo(absB: number): boolean {
     return true;
 }
 
+/** Nothing is held any more: forget what the status reported about it. */
+export function clearHoldMirror(): void {
+    seqState.holdNotes = [];
+    seqState.holdStep = -1;
+    seqState.holdLen = 0;
+    seqState.holdBend = -1;
+}
+
+/** The track is about to change under held steps. The hold ends here, on the
+ *  track it began on; letting go later enters nothing on the new one. */
+export function dropStepHolds(): void {
+    if (heldRanges.size === 0) return;
+    seqCmd('hold ' + watchedTrack() + ' -1');
+    resetStepEdit();
+    clearHoldMirror();
+    endStepAutomation();
+}
+
 export function resetStepEdit(): void {
     heldRanges.clear();
     gestured.clear();

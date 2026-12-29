@@ -86,14 +86,19 @@ impl PadPressure {
         if self.last[i] == val {
             return;
         }
-        self.last[i] = val;
+        let was = std::mem::replace(&mut self.last[i], val);
         let Some((chain, pitch, extra)) = pads.held_notes(i) else { return };
         match self.mode {
             Mode::Off => {}
             Mode::Poly => {
-                emit(chain, [0xA0, pitch, val]);
-                for &q in extra {
-                    emit(chain, [0xA0, q, val]);
+                /* A note two pads hold (chords that share it) has one
+                 * pressure, the harder one: letting go of one pad leaves it at
+                 * the other's. */
+                for p in std::iter::once(pitch).chain(extra.iter().copied()) {
+                    let other = self.hardest_other(pads, i, chain, p);
+                    if other.max(was) != other.max(val) {
+                        emit(chain, [0xA0, p, other.max(val)]);
+                    }
                 }
             }
             Mode::Channel => {
@@ -104,6 +109,19 @@ impl PadPressure {
                 }
             }
         }
+    }
+}
+
+impl PadPressure {
+    /// The hardest press on `pitch` among the pads other than `i`.
+    fn hardest_other(&self, pads: &PadRoute, i: usize, chain: usize, pitch: u8) -> u8 {
+        (0..PAD_COUNT)
+            .filter(|&k| k != i && self.last[k] > 0)
+            .filter(|&k| pads.held_notes(k).is_some_and(|(c, p, extra)|
+                c == chain && (p == pitch || extra.contains(&pitch))))
+            .map(|k| self.last[k])
+            .max()
+            .unwrap_or(0)
     }
 }
 
