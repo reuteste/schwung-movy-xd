@@ -35,25 +35,25 @@ export function chordEpoch(): number { return epoch; }
 
 /** The chord's notes as they play now on `t` (sorted, in MIDI range). */
 export function chordNotes(t: number, slot: number): number[] {
-    if (keyChords()) return keyChordNotes(baseNoteFor(t), keyboardState.scale, keyboardState.voicing, slot);
+    if (keyChords(t)) return keyChordNotes(baseNoteFor(t), keyboardState.scale, keyboardState.voicing[t], slot);
     const c = chords[t]?.[slot];
     if (!c || c.length === 0) return [];
     const base = octBase(t);
     return c.map((o) => o + base).filter((p) => p >= 0 && p <= 127);
 }
 
-/** SOURCE is KEY: the pads play ROOT and KEY's chords, and cannot be saved,
- *  cleared or inverted. */
-export function keyChords(): boolean { return keyboardState.chordSource === 1; }
+/** `t`'s SOURCE is KEY: its pads play ROOT and KEY's chords, and cannot be
+ *  saved, cleared or inverted. */
+export function keyChords(t: number): boolean { return keyboardState.chordSource[t] === 1; }
 
 export function chordFilled(t: number, slot: number): boolean {
-    if (keyChords()) return slot >= 0 && slot < CHORD_SLOTS;
+    if (keyChords(t)) return slot >= 0 && slot < CHORD_SLOTS;
     return (chords[t]?.[slot]?.length ?? 0) > 0;
 }
 
 /** Store `pitches` (absolute, as played) in the slot. Empty clears it. */
 export function setChord(t: number, slot: number, pitches: number[]): void {
-    if (!chords[t] || slot < 0 || slot >= CHORD_SLOTS || keyChords()) return;
+    if (!chords[t] || slot < 0 || slot >= CHORD_SLOTS || keyChords(t)) return;
     const uniq = [...new Set(pitches.filter((p) => p >= 0 && p <= 127))].sort((a, b) => a - b)
         .slice(0, MAX_CHORD_NOTES);
     const base = octBase(t);
@@ -66,7 +66,7 @@ export function setChord(t: number, slot: number, pitches: number[]): void {
  *  down). False when it would leave the MIDI range or there is nothing to
  *  invert. */
 export function invertChord(t: number, slot: number, dir: number): boolean {
-    if (keyChords()) return false;
+    if (keyChords(t)) return false;
     const notes = chordNotes(t, slot);
     if (notes.length < 2) return false;
     if (dir > 0) {

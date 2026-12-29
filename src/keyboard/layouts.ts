@@ -26,7 +26,7 @@ export const LAYOUT_PIANO = 1;
 export const LAYOUT_INLINE = 1;
 /* Chords (R9), in both modes: the top rows are the track's chord pads
  * (keyboard/chords.ts), dead here; the rows below are the mode's 4th layout.
- * ROWS (X6, per Set) says how many rows are chords: 1 (8 chords), 2 (16) or
+ * Set per track, with ROWS, SOURCE and VOICING. ROWS (X6) says how many rows are chords: 1 (8 chords), 2 (16) or
  * ALL (32, no keyboard). Slot 0 is the top row's left pad, so the first eight
  * stay where they were whatever ROWS is. */
 export const LAYOUT_CHORDS = 2;

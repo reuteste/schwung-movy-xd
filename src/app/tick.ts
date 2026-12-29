@@ -17,7 +17,7 @@ import { renderVersionsView } from '../renderer/versions-view.js';
 import { renderCpuView, barPixels } from '../renderer/cpu-view.js';
 import { buildCpuPageVM } from '../seq/cpu-page-vm.js';
 import { cpuPageActive } from '../seq/cpu-page.js';
-import { keyboardState, baseNoteFor, padMapFor } from '../keyboard/state.js';
+import { keyboardState, baseNoteFor, layoutOf, padMapFor } from '../keyboard/state.js';
 import { isSounding } from '../keyboard/held-notes.js';
 import { buildBrowseVM } from '../browser/browse-vm.js';
 import { buildClipMapVM, clipMapSig } from '../seq/clip-map-vm.js';
@@ -356,11 +356,12 @@ function stepTrigSig(): string {
 
 let lastMainSig = '';
 function mainSig(): string {
+    const t = appState.activeTrack.index;
     return [mainPageActive(), seqState.bpmX100, seqState.swingPct,
         keyboardState.rootPc, keyboardState.scale,
-        keyboardState.mode, keyboardState.layout,
-        keyboardState.chordRows, keyboardState.chordSource, keyboardState.voicing,
-        keyboardState.octave[appState.activeTrack.index]].join(',');
+        keyboardState.mode, layoutOf(t),
+        keyboardState.chordRows[t], keyboardState.chordSource[t], keyboardState.voicing[t],
+        keyboardState.octave[t]].join(',');
 }
 
 let lastCpuRaw = '';

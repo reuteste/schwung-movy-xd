@@ -27,7 +27,7 @@ export function typePreviewColor(i: number, track: number, ty: TrackType, autoDr
     }
     /* A chord pad has no single pitch (padMapFor gives -1), but it is a
      * playing pad: shown dim, not black, so a Chords layout still reads. */
-    if (chordSlotAt(i) >= 0) return C_DARKGREY;
+    if (chordSlotAt(track, i) >= 0) return C_DARKGREY;
     const pitch = padMapFor(track)[i] ?? -1;
     if (pitch < 0) return C_BLACK;
     if ((((pitch - keyboardState.rootPc) % 12) + 12) % 12 === 0) return trackColorDim(track);

@@ -17,7 +17,8 @@
  */
 
 import { seqState } from './state.js';
-import { keyboardState } from '../keyboard/state.js';
+import { appState } from '../app/state.js';
+import { keyboardState, layoutOf } from '../keyboard/state.js';
 import { SCALE_NAMES } from './scales.js';
 import { MODE_NAMES, layoutNames, CHORD_ROWS_NAMES } from '../keyboard/layouts.js';
 import { VOICING_NAMES } from '../keyboard/key-chords.js';
@@ -33,6 +34,7 @@ import type { PageParamSource } from '../renderer/schwung-page-source.js';
 import { SET_PARAMS_COMPONENT } from '../chain/config.js';
 
 const CHORD_SOURCE_NAMES = ['USER', 'KEY'];
+const activeTrack = (): number => appState.activeTrack.index;
 const asIndex = (v: string): number => Math.round(Number(v)) || 0;
 
 const cells: VirtualCellSpec[] = [
@@ -101,7 +103,7 @@ const cells: VirtualCellSpec[] = [
     {
         key: 'layout', name: 'Pad Layout', shortName: 'LAYOUT', type: 'enum',
         options: () => layoutNames(keyboardState.mode),
-        get: () => String(Math.min(keyboardState.layout, layoutNames(keyboardState.mode).length - 1)),
+        get: () => String(layoutOf(activeTrack())),
         set: (v) => applyLayoutIdx(asIndex(v)),
     },
     {
@@ -109,21 +111,22 @@ const cells: VirtualCellSpec[] = [
         get: () => String(Math.max(0, REC_LEN_BARS.indexOf(seqState.recLenBars))),
         set: (v) => applyRecLenIdx(asIndex(v)),
     },
-    /* Page 2 (X6): the Chords layout. The planner pages past eight knobs. */
+    /* Page 2 (X6): the selected track's chord pads. The planner pages past
+     * eight knobs. */
     {
         key: 'chordrows', name: 'Chord Rows', shortName: 'ROWS', type: 'enum', options: CHORD_ROWS_NAMES,
         peek: false,
-        get: () => String(keyboardState.chordRows),
+        get: () => String(keyboardState.chordRows[activeTrack()]),
         set: (v) => applyChordSetting('chordRows', asIndex(v), CHORD_ROWS_NAMES.length),
     },
     {
         key: 'chordsrc', name: 'Chord Source', shortName: 'SOURCE', type: 'enum', options: CHORD_SOURCE_NAMES,
-        get: () => String(keyboardState.chordSource),
+        get: () => String(keyboardState.chordSource[activeTrack()]),
         set: (v) => applyChordSetting('chordSource', asIndex(v), CHORD_SOURCE_NAMES.length),
     },
     {
         key: 'voicing', name: 'Chord Voicing', shortName: 'VOICING', type: 'enum', options: VOICING_NAMES,
-        get: () => String(keyboardState.voicing),
+        get: () => String(keyboardState.voicing[activeTrack()]),
         set: (v) => applyChordSetting('voicing', asIndex(v), VOICING_NAMES.length),
     },
 ];

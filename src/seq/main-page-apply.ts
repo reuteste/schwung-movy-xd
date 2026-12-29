@@ -15,13 +15,14 @@
  * reaches it.
  */
 
+import { appState } from '../app/state.js';
 import { seqState } from './state.js';
 import { beginGesture } from '../undo/edit.js';
 import { recordUiOp } from '../undo/record.js';
 import { readUiField, writeUiField } from '../undo/ui-fields.js';
 import { seqCmd } from './engine.js';
 import { SCALE_NAMES } from './scales.js';
-import { MODE_NAMES, layoutNames } from '../keyboard/layouts.js';
+import { MODE_NAMES, layoutNames, LAYOUT_CHORDS } from '../keyboard/layouts.js';
 import { keyboardState } from '../keyboard/state.js';
 import { setRootPc } from '../keyboard/handler.js';
 import { keyChords } from '../keyboard/chords.js';
@@ -99,25 +100,42 @@ export function applyRecLenIdx(idx: number): void {
 
 export function applyModeIdx(idx: number): void {
     const clamped = Math.max(0, Math.min(MODE_NAMES.length - 1, idx));
+    /* Chromatic and In Key both offer two layouts and Chords, so LAYOUT
+     * carries over as it is. */
     keyboardState.mode = clamped;
-    // Chromatic and In Key both offer two layouts, so the index carries over;
-    // the clamp is here so adding a third option later can't strand it.
-    keyboardState.layout = Math.min(keyboardState.layout, layoutNames(clamped).length - 1);
     markUiStateDirty();
 }
 
-/** ROWS, SOURCE and VOICING (X6): the Chords layout's settings. */
+/** ROWS, SOURCE and VOICING (X6): the selected track's chord pads. */
 export function applyChordSetting(field: 'chordRows' | 'chordSource' | 'voicing', idx: number, count: number): void {
     const v = Math.max(0, Math.min(count - 1, idx));
-    if (keyboardState[field] === v) return;
-    keyboardState[field] = v;
+    const t = appState.activeTrack.index;
+    if (keyboardState[field][t] === v) return;
+    keyboardState[field][t] = v;
     /* SOURCE KEY's chords cannot be edited: a CHORD REC in progress ends. */
-    if (field === 'chordSource' && keyChords()) chordRecCancel();
+    if (field === 'chordSource' && keyChords(t)) chordRecCancel();
     markUiStateDirty();
 }
 
+/* The Set's layout before the knob started turning on `track`. The way from 4th
+ * to Chords leads over Piano, and that must not stay behind on the others. */
+const PASS_MS = 2000;
+const passing = { track: -1, from: 0, until: 0 };
+
+/** LAYOUT. Chords is the selected track's own; the other two are the Set's,
+ *  as they were before there were chord pads, and take the track off Chords. */
 export function applyLayoutIdx(idx: number): void {
-    const names = layoutNames(keyboardState.mode);
-    keyboardState.layout = Math.max(0, Math.min(names.length - 1, idx));
+    const i = Math.max(0, Math.min(layoutNames(keyboardState.mode).length - 1, idx));
+    const t = appState.activeTrack.index, now = Date.now();
+    const turning = passing.track === t && now < passing.until;
+    if (i === LAYOUT_CHORDS) {
+        if (turning) keyboardState.layout = passing.from;
+        passing.track = -1;
+    } else {
+        if (!turning) { passing.track = t; passing.from = keyboardState.layout; }
+        passing.until = now + PASS_MS;
+        keyboardState.layout = i;
+    }
+    keyboardState.chordPads[t] = i === LAYOUT_CHORDS ? 1 : 0;
     markUiStateDirty();
 }

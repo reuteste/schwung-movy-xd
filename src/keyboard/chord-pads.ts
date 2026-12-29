@@ -18,8 +18,8 @@
  * Saving, clearing and inverting are undoable ('chords' UI field). SOURCE KEY
  * (X6) plays keyboard/key-chords.ts's chords, which cannot be edited. */
 
-import { chordSlotAt } from './state.js';
-import { PAD_COUNT } from './layouts.js';
+import { chordSlotAt, layoutOf } from './state.js';
+import { LAYOUT_CHORDS, PAD_COUNT } from './layouts.js';
 import { chordNotes, chordFilled, chordLabel, invertChord, setChord, keyChords } from './chords.js';
 import { trackIsMono, noteDest } from '../track/track-type.js';
 import { engineOwnsPads } from '../track/pad-route.js';
@@ -47,10 +47,16 @@ export function chordRecCancel(): boolean {
     return true;
 }
 
-/** The chord slot a pad is on the active melodic track, or -1. */
-export function chordPadSlot(padNote: number, padMin: number): number {
+/** Once per tick: CHORD REC ends on a track with no chord pad to save to (they
+ *  are a setting of the track), or its notes would vanish into it. */
+export function chordRecFollow(track: number, drum: boolean): void {
+    if (rec !== null && (drum || layoutOf(track) !== LAYOUT_CHORDS || keyChords(track))) chordRecCancel();
+}
+
+/** The chord slot a pad is on a melodic track, or -1. */
+export function chordPadSlot(track: number, padNote: number, padMin: number): number {
     const i = padNote - padMin;
-    return i >= 0 && i < PAD_COUNT ? chordSlotAt(i) : -1;
+    return i >= 0 && i < PAD_COUNT ? chordSlotAt(track, i) : -1;
 }
 
 const playable = (t: number, slot: number): number[] => {
@@ -68,9 +74,9 @@ const send = (t: number, on: boolean, pitches: number[], vel = 0): void => {
 export function chordPadPress(padNote: number, slot: number, track: number, vel: number, shift: boolean): void {
     const n = slot + 1;
     /* CHORD REC started under SOURCE USER cannot save into KEY chords. */
-    if (keyChords() && rec !== null) { chordRecCancel(); return; }
+    if (keyChords(track) && rec !== null) { chordRecCancel(); return; }
     /* SOURCE KEY (X6): the chords are ROOT and KEY's; nothing to save or clear. */
-    if (keyChords() && (shift || deleteActive())) { seqToast('KEY CHORDS: SOURCE USER TO EDIT'); return; }
+    if (keyChords(track) && (shift || deleteActive())) { seqToast('KEY CHORDS: SOURCE USER TO EDIT'); return; }
     if (deleteActive()) {
         if (chordFilled(track, slot)) {
             commit(track, 'CLEAR CHORD', String(n), 'chord:' + track + ':' + slot, CLOSE.IMMEDIATE,

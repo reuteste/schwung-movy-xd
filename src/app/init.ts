@@ -5,7 +5,7 @@ import { resetWatchPush } from '../seq/watch.js';
 import { appState, viewName, VIEW_CHAIN } from './state.js';
 import { buildTrackModels } from './track-models.js';
 import { jogHintTouch } from './jog-hint.js';
-import { keyboardState, resetOctaves } from '../keyboard/state.js';
+import { keyboardState, resetChordSettings, resetOctaves } from '../keyboard/state.js';
 import { drainAll } from '../keyboard/held-notes.js';
 import { browserState } from '../browser/state.js';
 import { buildMasterModels } from './master-models.js';
@@ -136,7 +136,7 @@ export function init(): void {
     keyboardState.rootPc = 0;
     keyboardState.mode   = 0;
     keyboardState.layout = 0;
-    keyboardState.chordRows = keyboardState.chordSource = keyboardState.voicing = 0;
+    resetChordSettings();
     resetOctaves();
     drainAll();   // fresh process: discard, do not emit — nothing sounding is ours yet
 

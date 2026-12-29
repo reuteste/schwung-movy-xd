@@ -11,7 +11,7 @@
 import { C_BLACK, C_GREEN, C_WHITE, C_DARKGREY, C_LIGHTGREY, trackColor } from './colors.js';
 import { noteHeld } from './held.js';
 import { inScaleFor } from './scales.js';
-import { keyboardState, padMapFor, chordSlotAt } from '../keyboard/state.js';
+import { keyboardState, layoutOf, padMapFor, chordSlotAt } from '../keyboard/state.js';
 import { isPianoLayout } from '../keyboard/layouts.js';
 import { chordFilled } from '../keyboard/chords.js';
 import { chordPadHeld, chordPadsSounding, chordRecActive } from '../keyboard/chord-pads.js';
@@ -33,7 +33,7 @@ export function padColor(
     const idx = padNote - padMin;
     /* A chord pad (R9): green while held, the track colour when it holds a
      * chord, dim when empty. */
-    const slot = chordSlotAt(idx);
+    const slot = chordSlotAt(track, idx);
     if (slot >= 0) {
         if (chordPadHeld(padNote)) return C_GREEN;
         /* CHORD REC: every chord pad is a place to save to. */
@@ -49,7 +49,7 @@ export function padColor(
     // Root = any pitch sharing the tonic's pitch class.
     if ((((pitch - keyboardState.rootPc) % 12) + 12) % 12 === 0) return trackColor(track);
     if (!inScaleFor(pitch, keyboardState.rootPc, keyboardState.scale)) {
-        return isPianoLayout(keyboardState.mode, keyboardState.layout) ? C_DARKGREY : C_BLACK;
+        return isPianoLayout(keyboardState.mode, layoutOf(track)) ? C_DARKGREY : C_BLACK;
     }
     return C_LIGHTGREY;
 }

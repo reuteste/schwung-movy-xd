@@ -189,7 +189,9 @@ export async function run() {
     eq('octave clamped high', keyboardState.octave[1], 8);
     eq('scale clamped', keyboardState.scale, 12);
     eq('mode clamped', keyboardState.mode, 1);
-    eq('layout clamped', keyboardState.layout, 2);
+    eq('layout clamped to Chords, 0.39.0\'s for every track', keyboardState.chordPads.join(''), '1'.repeat(16));
+    eq('over the first keyboard layout', keyboardState.layout, 0);
+    keyboardState.chordPads.fill(0);
 
     // Corrupt input must not throw or mutate.
     keyboardState.rootPc = 5;

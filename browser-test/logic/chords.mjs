@@ -62,7 +62,7 @@ _log('\nTest: the engine plays chord pads');
     const eng = installMockEngine();
     try {
         appState.activeTrack = appState.activeTrack ?? { index: 0 };
-        keyboardState.layout = L.LAYOUT_CHORDS;
+        keyboardState.chordPads.fill(1);
         keyboardState.mode = L.MODE_CHROMATIC;
         const sent = [];
         pr.resetPadRoute();
@@ -102,7 +102,7 @@ _log('\nTest: saving, replacing, clearing and inverting on the pads');
     keyboardState.octave[t] = 4;
     const pad = PAD_MIN + 24 + 3;              // chord 4
     try {
-        eq('the pad is chord 4', cp.chordPadSlot(pad, PAD_MIN), 3);
+        eq('the pad is chord 4', cp.chordPadSlot(t, pad, PAD_MIN), 3);
         cp.chordPadPress(pad, 3, t, 100, false);
         eq('an empty pad asks for notes', seqToastText(), 'CHORD 4: PLAY NOTES');
         ok('notes join it', cp.chordCaptureNote(57) && cp.chordCaptureNote(60) && cp.chordCaptureNote(64));
@@ -170,7 +170,7 @@ _log('\nTest: saved with the Set');
     keyboardState.octave[2] = 4;
     eq('the Set brings them back', ch.chordNotes(2, 7).join(), '48,52,55');
     ch.resetChords();
-    keyboardState.layout = 0;
+    keyboardState.chordPads.fill(0);
 }
 
 }

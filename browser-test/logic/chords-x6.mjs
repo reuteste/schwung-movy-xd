@@ -28,11 +28,11 @@ _log('\nTest: ROWS decides how many rows are chords');
     const m2 = L.buildPadMap(0, L.LAYOUT_CHORDS, 0, 48, 2);
     ok('2 rows: two keyboard rows left', m2[0] === 45 && m2[8] === 50 && m2[16] === -1 && m2[24] === -1);
     ok('ALL: no keyboard', [...L.buildPadMap(0, L.LAYOUT_CHORDS, 0, 48, 4)].every((p) => p === -1));
-    keyboardState.layout = L.LAYOUT_CHORDS;
-    keyboardState.chordRows = 2;
-    eq('the Set state reaches the pads', st.chordSlotAt(0), 24);
+    keyboardState.chordPads.fill(1);
+    keyboardState.chordRows.fill(2);
+    eq('the Set state reaches the pads', st.chordSlotAt(0, 0), 24);
     eq('and the pad map', st.padMapFor(0)[0], -1);
-    keyboardState.chordRows = 0;
+    keyboardState.chordRows.fill(0);
     eq('back to 1 row', st.padMapFor(0)[0] >= 0, true);
     ch.resetChords();
     ch.setChord(1, 31, [60, 64, 67]);
@@ -59,14 +59,14 @@ _log('\nTest: SOURCE KEY builds the chords from ROOT and KEY');
     keyboardState.octave[0] = 4;
     keyboardState.rootPc = 0;
     keyboardState.scale = 0;
-    keyboardState.chordSource = 1;
+    keyboardState.chordSource.fill(1);
     ok('every pad is filled', ch.chordFilled(0, 0) && ch.chordFilled(0, 31));
     eq('the track plays the key chord', ch.chordNotes(0, 0).join(), '48,52,55');
     keyboardState.rootPc = 2;
     eq('ROOT moves it', ch.chordNotes(0, 0).join(), '50,54,57');
     ch.setChord(0, 0, [1, 2, 3]);
     ok('nothing is saved over a key chord', !ch.invertChord(0, 0, 1));
-    keyboardState.chordSource = 0;
+    keyboardState.chordSource.fill(0);
     eq('USER: the saved chords untouched', ch.chordFilled(0, 0), false);
     keyboardState.rootPc = 0;
 }
@@ -98,11 +98,11 @@ _log('\nTest: SELECT TYPE previews chord rows dimly, not black');
 {
     const tp = await import('../../dist/esm/seq/type-preview.js');
     const C = await import('../../dist/esm/seq/colors.js');
-    keyboardState.layout = L.LAYOUT_CHORDS;
-    keyboardState.chordRows = 2;   // ALL
+    keyboardState.chordPads.fill(1);
+    keyboardState.chordRows.fill(2);   // ALL
     eq('a chord pad in the INSTR preview', tp.typePreviewColor(0, 0, 'instr', false), C.C_DARKGREY);
-    keyboardState.chordRows = 0;
-    keyboardState.layout = 0;
+    keyboardState.chordRows.fill(0);
+    keyboardState.chordPads.fill(0);
 }
 
 _log('\nTest: SOURCE KEY ends a CHORD REC begun under USER');
@@ -110,7 +110,7 @@ _log('\nTest: SOURCE KEY ends a CHORD REC begun under USER');
     const cp = await import('../../dist/esm/keyboard/chord-pads.js');
     const mpa = await import('../../dist/esm/seq/main-page-apply.js');
     ch.resetChords(); cp.resetChordPads();
-    keyboardState.chordSource = 0;
+    keyboardState.chordSource.fill(0);
     cp.chordPadPress(68 + 24, 0, 0, 100, true);   // Shift + chord pad: CHORD REC
     ok('CHORD REC on', cp.chordRecActive());
     mpa.applyChordSetting('chordSource', 1, 2);
@@ -121,14 +121,14 @@ _log('\nTest: SOURCE KEY ends a CHORD REC begun under USER');
 
 _log('\nTest: ROWS, SOURCE and VOICING are saved with the Set');
 {
-    keyboardState.chordRows = 2; keyboardState.chordSource = 1; keyboardState.voicing = 4;
+    keyboardState.chordRows.fill(2); keyboardState.chordSource.fill(1); keyboardState.voicing.fill(4);
     const blob = ui.serializeUiState();
     ui.resetUiState();
-    eq('a new Set: 1 row, USER, TRIAD', [keyboardState.chordRows, keyboardState.chordSource, keyboardState.voicing].join(), '0,0,0');
+    eq('a new Set: 1 row, USER, TRIAD', [keyboardState.chordRows[5], keyboardState.chordSource[5], keyboardState.voicing[5]].join(), '0,0,0');
     ui.applyUiState(blob);
-    eq('the Set brings them back', [keyboardState.chordRows, keyboardState.chordSource, keyboardState.voicing].join(), '2,1,4');
+    eq('the Set brings them back', [keyboardState.chordRows[5], keyboardState.chordSource[5], keyboardState.voicing[5]].join(), '2,1,4');
     ui.resetUiState();
-    keyboardState.layout = 0;
+    keyboardState.chordPads.fill(0);
 }
 
 

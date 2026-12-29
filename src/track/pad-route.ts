@@ -29,7 +29,7 @@ import { chainInstance } from './ref.js';
 import { noteDest, trackIsMono } from './track-type.js';
 import { chordSlotAt } from '../keyboard/state.js';
 import { chordNotes } from '../keyboard/chords.js';
-import { chordRecActive } from '../keyboard/chord-pads.js';
+import { chordRecActive, chordRecFollow } from '../keyboard/chord-pads.js';
 import { trackMenuActive } from '../seq/track-menu.js';
 
 const PAD_COUNT = 32;
@@ -83,7 +83,7 @@ function buildMap(): string {
     const parts: (string | number)[] = [chain];
     for (let i = 0; i < PAD_COUNT; i++) {
         const pad = PAD_MIN + i;
-        const slot = drum ? -1 : chordSlotAt(i);
+        const slot = drum ? -1 : chordSlotAt(t, i);
         parts.push(chain < 0 ? -1
             : drum ? drumNoteOfPhys(pad, PAD_MIN, drum)
             : slot >= 0 ? chordEntry(t, slot)
@@ -119,6 +119,8 @@ export function engineOwnsPads(track: number): boolean {
  *  reason as the map — including the first push, which states the value rather
  *  than assuming the engine's default. */
 export function syncPadRoute(send: (key: string, value: string) => void): void {
+    const t = appState.activeTrack.index;
+    chordRecFollow(t, drumConfigFor(t) !== null);
     const next = buildMap();
     if (next !== pushed) {
         pushed = next;

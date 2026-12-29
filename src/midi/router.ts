@@ -643,7 +643,7 @@ export function onMidiMessageInternal(data: number[]): void {
                 }
             } else {
                 /* The Chords layout's top row (R9): a chord pad, not a key. */
-                const slot = chordPadSlot(d1, PAD_MIN);
+                const slot = chordPadSlot(track, d1, PAD_MIN);
                 if (slot >= 0) { chordPadPress(d1, slot, track, vel, appState.shiftHeld); appState.dirty = true; return; }
                 noteOn(d1, PAD_MIN, track, vel);
             }

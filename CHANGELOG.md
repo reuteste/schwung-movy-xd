@@ -42,6 +42,12 @@ far. Earlier work is summarised in the timeline below for context.
 
 ### Fixed
 
+- **Chord pads on one track showed up on the others** (issue 2): LAYOUT at
+  Chords, ROWS, SOURCE and VOICING were one setting for the whole Set, so
+  choosing them for one track gave every track chord pads, and turning them off
+  on a second track took them from the first. Each track has its own now. 4th,
+  Piano and Inline, MODE, ROOT and KEY are the whole Set's, as before. A Set
+  saved with 0.39.0 opens as it was: with Chords on, every track has them.
 - **LEG on a drum pad showed options it could not set** (issue 1): OFF, TIE and
   SLIDE ran past under the hand and it fell back to OFF. A drum hit has no next
   note to tie or slide into, so LEG now reads `-` there and does not turn.

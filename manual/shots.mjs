@@ -72,7 +72,8 @@ export async function shoot() {
         engine.reset(); env.setParams(params); resetSeqState(); resetSeqEngine(); types.resetTrackTypes(); chords.resetChords(); clearHeldSet(0);
         globalThis.init(); appState.trackModels[0][1].reload(); run(40); resetKeys(); run(8);
     };
-    const resetKeys = () => Object.assign(keyboardState, { rootPc: 9, scale: 1, mode: 0, layout: 0, chordRows: 0, chordSource: 0, voicing: 0 });
+    const zero = () => new Array(16).fill(0);
+    const resetKeys = () => Object.assign(keyboardState, { rootPc: 9, scale: 1, mode: 0, layout: 0, chordPads: zero(), chordRows: zero(), chordSource: zero(), voicing: zero() });
     const occ = (...steps) => { const b = new Uint8Array(32); steps.forEach((s) => { b[s >> 3] |= 0x80 >> (s & 7); }); return Buffer.from(b).toString('hex'); };
     const st = (o) => { engine.status = { ...engine.status, ...o }; run(12); };
     const CC = { JOG: 14, CLICK: 3, BACK: 51, SESSION: 50, LOOP: 58, MUTE: 88, SHIFT: 49, KNOB: 71, REC: 86 }, hold = (i) => midi(0x90, 16 + i, 127), let_go = (i) => midi(0x80, 16 + i, 0);
@@ -107,7 +108,7 @@ function stage(s) {
     /* what the pads are */
     start(dumped('obxd')); keep('keys');
     keyboardState.layout = 1; keep('piano'); keyboardState.mode = 1; keyboardState.layout = 0; keep('in key'); keyboardState.layout = 1; keep('inline');
-    keyboardState.layout = 2; [[57, 60, 64], [53, 57, 60], [48, 52, 55, 59], [55, 59, 62], [50, 53, 57, 60]].forEach((c, i) => chords.setChord(0, i, c)); midi(0x90, 92, 110); keep('chords'); midi(0x80, 92, 0); run(6);
+    keyboardState.chordPads[0] = 1; [[57, 60, 64], [53, 57, 60], [48, 52, 55, 59], [55, 59, 62], [50, 53, 57, 60]].forEach((c, i) => chords.setChord(0, i, c)); midi(0x90, 92, 110); keep('chords'); midi(0x80, 92, 0); run(6);
     start(dumped('8w8')); tap(42); reload(1); run(300); midi(0x90, 76, 100); midi(0x80, 76, 0); run(8); st({ len: 16, occ: occ(0, 4, 8, 12) }); keep('drums');
     start(dumped('dr32')); midi(0x90, 68, 100); midi(0x80, 68, 0); run(8); keep('drums 32');
 

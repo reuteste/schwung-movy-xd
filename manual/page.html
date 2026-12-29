@@ -188,7 +188,7 @@ Shift | **Shift** + **step 10** | Full velocity: all pads play as loud as they c
 <div class="three"><div>{{pads piano | `Chromatic`, `Piano`: the keys of a piano. Black keys stand above the white ones.}}</div><div>{{pads in key | `In Key`, `4th`: a chord has the same shape everywhere.}}</div><div>{{pads inline | `In Key`, `Inline`: one octave in each row.}}</div></div>
 <h3 id="chords">Chord pads</h3>
 <div class="two"><div>
-<p>Set `LAYOUT` to `Chords`, and the top row of pads holds eight chords for each track.</p>
+<p>Set `LAYOUT` to `Chords`, and the top row of pads holds eight chords. This changes only the selected track. Each track has its own chords.</p>
 {{do
 Shift | **Shift** + **chord pad** | Starts `CHORD REC`. Play the notes, then press the chord pad that should keep them. **Back** ends it without saving.
 Pads | Hold an empty **chord pad** and play notes | Saves them there when you let go.
@@ -196,7 +196,7 @@ Pads | Press a **chord pad** | Plays the chord. Hold a step as well, and the ste
 Jog wheel | Hold a **chord pad**, turn the **jog wheel** | Inverts the chord. The pad keeps the last one you hear.
 Delete | **Delete** + **chord pad** | Clears the pad.
 }}
-<p>The second page of the Set page has three more settings.</p>
+<p>The second page of the Set page has three more settings for the chord pads of the selected track.</p>
 <dl class="knobs"><dt>ROWS</dt><dd>`1`, `2` or `ALL` rows of chords, for 8, 16 or 32 chords</dd><dt>SOURCE</dt><dd>`USER`: your own chords. `KEY`: one chord on each note of the key, made for you. They move with `ROOT` and `KEY` and cannot be edited.</dd><dt>VOICING</dt><dd>For `KEY`: `TRIAD`, `7TH`, `SUS2`, `SUS4`, `9TH` or `POWER`. With more rows, each row has the next one.</dd></dl>
 </div><div class="stackd">{{pads chords | Five chords of a track in A minor. The first is held (green), and its notes are white on the keys below. Dim pads are free.}}</div></div>
 <h3 id="keyboard">MIDI keyboard</h3>
@@ -264,7 +264,7 @@ Shift | **Shift** + **step 16** | Goes to the next setting: 0 %, the Set's own v
 Shift | **Shift** + **step 5**, **7** or **9** | Opens the page with the settings of the whole Set. The **jog wheel** turns to its second page.
 }}
 <dl class="knobs"><dt>TEMPO</dt><dd>20 to 300 BPM</dd><dt>SWING</dt><dd>50 is straight</dd><dt>QUANT</dt><dd>Quantize of new clips</dd><dt>ROOT, KEY</dt><dd>The key: 13 scales from Major to Chromatic</dd><dt>MODE, LAYOUT</dt><dd>The order of the notes on the <a href="#pads">pads</a></dd><dt>REC LEN</dt><dd>How long a <a href="#recording">recording</a> into an empty clip is</dd></dl>
-<p style="margin-top:18px">The second page has the settings of the <a href="#chords">chord pads</a>.</p>
+<p style="margin-top:18px">The second page has the settings of the <a href="#chords">chord pads</a>. These, and `LAYOUT` at `Chords`, belong to the selected track.</p>
 </div><div class="stackd">{{screen page_setparams | The Set page}}</div></div>
 </div></section>
 

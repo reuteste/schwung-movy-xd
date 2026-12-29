@@ -4,8 +4,8 @@
  * alongside the state blob. */
 
 import { TRACK_COUNT } from '../track/ref.js';
-import { keyboardState, resetOctaves, OCT_MIN, OCT_MAX } from '../keyboard/state.js';
-import { MODE_NAMES, layoutNames } from '../keyboard/layouts.js';
+import { keyboardState, resetChordSettings, resetOctaves, OCT_MIN, OCT_MAX } from '../keyboard/state.js';
+import { MODE_NAMES, layoutNames, LAYOUT_CHORDS } from '../keyboard/layouts.js';
 import { SCALES } from './scales.js';
 import { mutesSnapshot, restoreMutes, resetTrackMutes } from '../mixer/track-mutes.js';
 import { seqState } from './state.js';
@@ -20,6 +20,10 @@ import { chordsSnapshot, restoreChords, resetChords } from '../keyboard/chords.j
 const clampInt = (v: unknown, lo: number, hi: number, dflt: number): number =>
     typeof v === 'number' && isFinite(v) ? Math.max(lo, Math.min(hi, v | 0)) : dflt;
 
+/** A setting for each track, from one per track or one for all of them. */
+const perTrack = (v: unknown, hi: number): number[] =>
+    Array.from({ length: TRACK_COUNT }, (_, t) => clampInt(Array.isArray(v) ? v[t] : v, 0, hi, 0));
+
 /** JSON of the persisted UI state. The chains are not in it: they are
  *  chains.json's, which the engine writes (set-load.ts restores them). */
 export function serializeUiState(): string {
@@ -31,9 +35,10 @@ export function serializeUiState(): string {
         scale:  keyboardState.scale,
         mode:   keyboardState.mode,
         layout: keyboardState.layout,
-        chordRows: keyboardState.chordRows,
-        chordSource: keyboardState.chordSource,
-        voicing: keyboardState.voicing,
+        chordPads: keyboardState.chordPads.slice(),
+        chordRows: keyboardState.chordRows.slice(),
+        chordSource: keyboardState.chordSource.slice(),
+        voicing: keyboardState.voicing.slice(),
         oct:    keyboardState.octave.slice(),
         mutes:  mutesSnapshot(),
         defaultQuant: seqState.defaultQuant,
@@ -62,10 +67,15 @@ export function applyUiState(blob: string): void {
         }
         keyboardState.scale  = clampInt(o.scale,  0, SCALES.length - 1, keyboardState.scale);
         keyboardState.mode   = clampInt(o.mode,   0, MODE_NAMES.length - 1, 0);
-        keyboardState.layout = clampInt(o.layout, 0, layoutNames(keyboardState.mode).length - 1, 0);
-        keyboardState.chordRows = clampInt(o.chordRows, 0, 2, 0);
-        keyboardState.chordSource = clampInt(o.chordSource, 0, 1, 0);
-        keyboardState.voicing = clampInt(o.voicing, 0, 5, 0);
+        /* 0.39.0 had one LAYOUT, ROWS, SOURCE and VOICING for the whole Set:
+         * its Chords layout becomes every track's chord pads. */
+        const layout = clampInt(o.layout, 0, layoutNames(keyboardState.mode).length - 1, 0);
+        const old = layout === LAYOUT_CHORDS;
+        keyboardState.layout = old ? 0 : layout;
+        keyboardState.chordPads = perTrack(o.chordPads ?? (old ? 1 : 0), 1);
+        keyboardState.chordRows = perTrack(o.chordRows, 2);
+        keyboardState.chordSource = perTrack(o.chordSource, 1);
+        keyboardState.voicing = perTrack(o.voicing, 5);
         if (o.mutes) restoreMutes(o.mutes);
         restoreMacros(o.macros);
         restoreTrackTypes(o.trackTypes);
@@ -93,7 +103,7 @@ export function resetUiState(): void {
     keyboardState.scale = 0;
     keyboardState.mode = 0;
     keyboardState.layout = 0;
-    keyboardState.chordRows = keyboardState.chordSource = keyboardState.voicing = 0;
+    resetChordSettings();
     resetOctaves();
     resetTrackMutes();
     resetMacros(); resetMacroList();

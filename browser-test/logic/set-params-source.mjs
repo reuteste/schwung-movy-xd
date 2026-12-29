@@ -19,7 +19,7 @@ _log('\nlogic: Set Params virtual source (SP-53)');
 const { setParamsSource } = await import('../../dist/esm/seq/set-params-contract.js');
 const { SET_PARAMS_COMPONENT, isVirtualPageComponent } = await import('../../dist/esm/chain/config.js');
 const { seqState, resetSeqState } = await import('../../dist/esm/seq/state.js');
-const { keyboardState } = await import('../../dist/esm/keyboard/state.js');
+const { keyboardState, layoutOf } = await import('../../dist/esm/keyboard/state.js');
 const { K_TEMPO, K_SWING, K_QUANT, K_ROOT, K_KEY, K_MODE, K_LAYOUT }
     = await import('../../dist/esm/seq/main-page-constants.js');
 const { layoutNames } = await import('../../dist/esm/keyboard/layouts.js');
@@ -220,9 +220,9 @@ _log('\nTest: swing and tempo say what their numbers ARE');
 
     for (let i = 0; i < 6; i++) turnLayout(8);
     eq('six clockwise turns land on the last option and STAY there',
-       keyboardState.layout, 2);
+       layoutOf(appState.activeTrack.index), 2);
     for (let i = 0; i < 6; i++) turnLayout(-8);
-    eq('six counter-clockwise turns land on the first', keyboardState.layout, 0);
+    eq('six counter-clockwise turns land on the first', layoutOf(appState.activeTrack.index), 0);
 
     /* THE NO-OP GUARD IS WHAT REPLACES THE 270 ms LATCH — `turn: "absolute"`
      * repeats the value on every detent of a held turn, which is why the

@@ -4,19 +4,26 @@
  * mean both the musical root and the layout origin. */
 
 import { TRACK_COUNT } from '../track/ref.js';
-import { buildPadMap, chordRowCount, chordSlotOfPad } from './layouts.js';
+import { buildPadMap, chordRowCount, chordSlotOfPad, LAYOUT_CHORDS } from './layouts.js';
 
 export const OCT_MIN = 0;
 export const OCT_MAX = 8;   // base 96 + the tallest layout's reach stays < 127
+
+function perTrack(v: number): number[] { return new Array(TRACK_COUNT).fill(v) as number[]; }
 
 export const keyboardState = {
     rootPc: 0,                /* 0..11 tonic pitch class          (global) */
     scale:  0,                /* index into SCALES                (global) */
     mode:   0,                /* MODE_CHROMATIC | MODE_IN_KEY     (global) */
-    layout: 0,                /* index into layoutNames(mode)     (global) */
-    chordRows: 0,             /* ROWS: index into CHORD_ROWS_NAMES (global, X6) */
-    chordSource: 0,           /* SOURCE: 0 USER, 1 KEY            (global, X6) */
-    voicing: 0,               /* VOICING for KEY chords           (global, X6) */
+    layout: 0,                /* 4th or Piano/Inline              (global) */
+    /* The chord pads are a setting of the TRACK, like the chords on them: one
+     * for the whole Set gave a bass the lead's chord pads, and turning them
+     * off on the bass took them from the lead (issue 2). `layoutOf` is what a
+     * track's pads show. */
+    chordPads:   perTrack(0),   /* LAYOUT is Chords: 0 | 1                 */
+    chordRows:   perTrack(0),   /* ROWS: index into CHORD_ROWS_NAMES  (X6) */
+    chordSource: perTrack(0),   /* SOURCE: 0 USER, 1 KEY              (X6) */
+    voicing:     perTrack(0),   /* VOICING for KEY chords             (X6) */
     octave: new Array(TRACK_COUNT).fill(4) as number[],  /* per-track; 4 → C3 */
     /* most recent pad-played MIDI note — the sequencer's step-entry value */
     lastPlayedNote: 60,
@@ -32,6 +39,19 @@ export function resetOctaves(): void {
     keyboardState.octave = new Array(TRACK_COUNT).fill(4) as number[];
 }
 
+/** No chord pads on any track, and ROWS, SOURCE and VOICING at their first. */
+export function resetChordSettings(): void {
+    keyboardState.chordPads = perTrack(0);
+    keyboardState.chordRows = perTrack(0);
+    keyboardState.chordSource = perTrack(0);
+    keyboardState.voicing = perTrack(0);
+}
+
+/** The layout of a track's pads: Chords is its own, the others are the Set's. */
+export function layoutOf(track: number): number {
+    return keyboardState.chordPads[track] ? LAYOUT_CHORDS : keyboardState.layout;
+}
+
 export function baseNoteFor(track: number): number {
     return keyboardState.octave[track & (TRACK_COUNT - 1)] * 12 + keyboardState.rootPc;
 }
@@ -39,7 +59,7 @@ export function baseNoteFor(track: number): number {
 /* One-entry cache keyed by everything buildPadMap reads. Only the active
  * track's pads are ever drawn or played, and the LED loop asks for the map on
  * every tick (~205 Hz) — rebuilding 32 entries each time would be waste. The
- * key is the base note rather than the track, so two tracks on the same octave
+ * key is what the map depends on rather than the track, so two tracks alike in it
  * legitimately share one map. */
 let cacheKey = '';
 let cacheMap: Int16Array | null = null;
@@ -47,20 +67,21 @@ let builds = 0;
 
 export function padMapFor(track: number): Int16Array {
     const base = baseNoteFor(track);
-    const rows = chordRowCount(keyboardState.chordRows);
-    const key = keyboardState.mode + ':' + keyboardState.layout + ':' +
+    const layout = layoutOf(track);
+    const rows = chordRowCount(keyboardState.chordRows[track]);
+    const key = keyboardState.mode + ':' + layout + ':' +
                 keyboardState.scale + ':' + base + ':' + rows;
     if (cacheMap === null || key !== cacheKey) {
         cacheKey = key;
-        cacheMap = buildPadMap(keyboardState.mode, keyboardState.layout, keyboardState.scale, base, rows);
+        cacheMap = buildPadMap(keyboardState.mode, layout, keyboardState.scale, base, rows);
         builds++;
     }
     return cacheMap;
 }
 
-/** The chord slot pad `i` (0-31) is on in the Set's layout and ROWS, or -1. */
-export function chordSlotAt(i: number): number {
-    return chordSlotOfPad(keyboardState.layout, i, chordRowCount(keyboardState.chordRows));
+/** The chord slot pad `i` (0-31) is on in `track`'s layout and ROWS, or -1. */
+export function chordSlotAt(track: number, i: number): number {
+    return chordSlotOfPad(layoutOf(track), i, chordRowCount(keyboardState.chordRows[track]));
 }
 
 /** Test hook: how many times the map has actually been rebuilt. */
