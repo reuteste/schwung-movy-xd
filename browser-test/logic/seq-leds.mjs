@@ -22,28 +22,24 @@ export async function run() {
     const cfg = { rawMidi: false, padNoteStart: 36, padCount: 16 };
     const padMin = 68;
     // pad index 0 => drumPad 1 => note 36; selected when currentPhysPad === pad.
-    const unselNotPlaying = drumPadLedColor(68, padMin, cfg, /*phys*/-1, /*track*/2, /*playing*/false);
-    eq('unselected = track color', unselNotPlaying, trackColor(2));
-    const selected = drumPadLedColor(68, padMin, cfg, /*phys*/68, 2, false);
-    eq('selected = white', selected, 120);
-    const playing = drumPadLedColor(68, padMin, cfg, -1, 2, /*playing*/true);
-    eq('playing = green', playing, 11);
-    const off = drumPadLedColor(72, padMin, cfg, -1, 2, false); // col>=4 => off
-    eq('right half = off', off, 0);
+    const pad = (o = {}, sel = -1, p = 68) => drumPadLedColor(p, padMin, cfg, sel, /*track*/2,
+        { held: false, playing: false, silent: false, unused: false, ...o });
+    const { C_DARKGREY, C_LIGHTGREY } = await import('../../dist/esm/seq/colors.js');
+    eq('unselected = track color', pad(), trackColor(2));
+    eq('selected = white', pad({}, 68), 120);
+    eq('playing = green', pad({ playing: true }), 11);
+    eq('selected and played by the clip = still white', pad({ playing: true }, 68), 120);
+    eq('selected and under a finger = green', pad({ held: true }, 68), 11);
+    eq('right half = off', pad({}, -1, 72), 0); // col>=4 => off
+    eq('no note in a clip that has some = light grey', pad({ unused: true }), C_LIGHTGREY);
 
-    /* A voice silenced by a pad mute or solo rests grey — and grey is the
-     * LOWEST of the four, because the two states above it both mean something
-     * the user would otherwise lose: a grey pad cannot show that its gate is
-     * open, and the pad the grid is editing must stay findable. */
-    const { C_DARKGREY } = await import('../../dist/esm/seq/colors.js');
-    eq('silenced at rest = grey',
-       drumPadLedColor(68, padMin, cfg, -1, 2, false, /*silent*/true), C_DARKGREY);
-    eq('silenced but sounding = green',
-       drumPadLedColor(68, padMin, cfg, -1, 2, true, true), 11);
-    eq('silenced but selected = white',
-       drumPadLedColor(68, padMin, cfg, /*phys*/68, 2, false, true), 120);
-    eq('a silenced pad outside the rack is still off',
-       drumPadLedColor(72, padMin, cfg, -1, 2, false, true), 0);
+    /* A voice silenced by a pad mute or solo rests dark grey — below the states
+     * that mean something the user would otherwise lose: a grey pad cannot show
+     * that its gate is open, and the pad the grid is editing must stay findable. */
+    eq('silenced at rest = dark grey', pad({ silent: true, unused: true }), C_DARKGREY);
+    eq('silenced but sounding = green', pad({ silent: true, playing: true }), 11);
+    eq('silenced but selected = white', pad({ silent: true }, 68), 120);
+    eq('a silenced pad outside the rack is still off', pad({ silent: true }, -1, 72), 0);
 }
 
 /* ── chromatic pad LED color ─────────────────────────────────────────────── */
@@ -191,12 +187,12 @@ export async function run() {
 {
     _log('\ntrack-button LEDs:');
     const { trackButtonColor } = await import('../../dist/esm/seq/leds.js');
-    const { trackColor, trackColorDim } = await import('../../dist/esm/seq/colors.js');
+    const { trackColor, C_MUTED } = await import('../../dist/esm/seq/colors.js');
 
     eq('base = track color', trackButtonColor(1, /*active*/false, /*muted*/false), trackColor(1));
     eq('active = white pulse', trackButtonColor(1, true, false), 120);
-    eq('muted dim',     trackButtonColor(2, false, true), trackColorDim(2));
-    eq('muted+active still white', trackButtonColor(2, true, true), 120);
+    eq('muted = dark grey', trackButtonColor(2, false, true), C_MUTED);
+    eq('also while its last note rings', trackButtonColor(2, true, true), C_MUTED);
 }
 
 /* ── loop bar color ──────────────────────────────────────────────────────── */
@@ -210,36 +206,26 @@ export async function run() {
     const led = (o) => JSON.stringify(loopBarColor({ ...base, ...o }));
     const want = (b, a, ch) => JSON.stringify({ base: b, anim: a, channel: ch });
 
-    /* Every state fades its own colour against black, and every one of them uses
-     * the SAME channel so the row pulses in step — mixed rates cannot stay
-     * synchronised. The lit colour must be `anim`, since a firmware that ignores
-     * the base once a channel is set would otherwise pulse black on black. */
+    /* Only the bar that plays moves. Its lit colour must be `anim`, since a
+     * firmware that ignores the base once a channel is set would otherwise
+     * pulse black on black. */
     eq('playhead pulses green', led({ isPlayhead: true, inLoop: true, selected: true }),
         want(C_BLACK, C_GREEN, ANIM_PULSE));
-    eq('selected pulses white', led({ selected: true, inLoop: true }),
-        want(C_BLACK, C_WHITE, ANIM_PULSE));
+    eq('selected is still white', led({ selected: true, inLoop: true }), want(C_WHITE, C_WHITE, ANIM_NONE));
     // Selected outside the loop looks the same: it says "this is where you are".
-    eq('selected inactive pulses white too', led({ selected: true }),
-        want(C_BLACK, C_WHITE, ANIM_PULSE));
-    eq('active pulses the track colour', led({ inLoop: true }),
-        want(C_BLACK, trackColor(1), ANIM_PULSE));
+    eq('selected outside the loop too', led({ selected: true }), want(C_WHITE, C_WHITE, ANIM_NONE));
+    eq('in the loop: the still track colour', led({ inLoop: true }),
+        want(trackColor(1), trackColor(1), ANIM_NONE));
     // Inactive: very dark grey, solid. Content is not indicated either way.
     eq('inactive is dark grey', led({}), want(C_DARKGREY, C_DARKGREY, ANIM_NONE));
-
-    const chans = [
-        loopBarColor({ ...base, isPlayhead: true }).channel,
-        loopBarColor({ ...base, selected: true }).channel,
-        loopBarColor({ ...base, inLoop: true }).channel,
-    ];
-    eq('every pulsing bar shares one channel', new Set(chans).size, 1);
 }
 
 /* ── session cell color ──────────────────────────────────────────────────── */
 {
     _log('\nsession cell color:');
     const { sessionCellColor } = await import('../../dist/esm/seq/session.js');
-    const { trackColor, C_BLACK, C_WHITE, C_DARKGREY,
-            ANIM_NONE, ANIM_PULSE, ANIM_PULSE_FAST, ANIM_PULSE_SLOW }
+    const { trackColor, C_BLACK, C_WHITE, C_GREEN, C_GREEN_DARK, C_LIGHTGREY, C_MUTED,
+            ANIM_NONE, ANIM_PULSE, ANIM_PULSE_FAST }
         = await import('../../dist/esm/seq/colors.js');
 
     const base = { exists:false, isSel:false, isPlaying:false, isQueued:false, track:1 };
@@ -249,22 +235,21 @@ export async function run() {
     // Solid (no animation) states.
     eq('empty unselected = off', led({ ...base }), want(C_BLACK, C_BLACK, ANIM_NONE));
     eq('content unselected = solid track', led({ ...base, exists:true }), want(tc, tc, ANIM_NONE));
-    eq('selected empty = solid grey', led({ ...base, isSel:true }), want(C_DARKGREY, C_DARKGREY, ANIM_NONE));
-    // Animated states (pulse base->white at distinct rates).
-    eq('selected content = slow pulse', led({ ...base, exists:true, isSel:true }), want(tc, C_WHITE, ANIM_PULSE_SLOW));
-    eq('playing = pulse', led({ ...base, exists:true, isPlaying:true }), want(tc, C_WHITE, ANIM_PULSE));
+    eq('selected empty = light grey', led({ ...base, isSel:true }), want(C_LIGHTGREY, C_LIGHTGREY, ANIM_NONE));
+    eq('selected content = still white', led({ ...base, exists:true, isSel:true }), want(C_WHITE, C_WHITE, ANIM_NONE));
+    // Only what plays or waits to start moves.
+    eq('playing = green pulse', led({ ...base, exists:true, isPlaying:true }), want(C_BLACK, C_GREEN, ANIM_PULSE));
+    eq('playing outranks selected', led({ ...base, exists:true, isSel:true, isPlaying:true }), want(C_BLACK, C_GREEN, ANIM_PULSE));
     eq('queued = fast pulse', led({ ...base, exists:true, isQueued:true }), want(tc, C_WHITE, ANIM_PULSE_FAST));
     // Priority: queued outranks playing.
     eq('queued outranks playing', sessionCellColor({ ...base, exists:true, isPlaying:true, isQueued:true }).channel, ANIM_PULSE_FAST);
 
-    /* A muted track's cells wear its dim accent, the same cue the track button
-     * and the step row carry. The transport layers survive it: a muted track is
-     * still running, and the grid is where you watch it run. */
-    const { trackColorDim } = await import('../../dist/esm/seq/colors.js');
-    const dim = trackColorDim(1);
-    eq('muted content cell is dim', led({ ...base, exists:true, muted:true }), want(dim, dim, ANIM_NONE));
-    eq('muted playing cell keeps the white pulse',
-       led({ ...base, exists:true, isPlaying:true, muted:true }), want(dim, C_WHITE, ANIM_PULSE));
+    /* A muted track's cells are dark grey, the cue the track button and the
+     * step row carry. The transport layers survive it: a muted track is still
+     * running, and the grid is where you watch it run. */
+    eq('muted content cell is dark grey', led({ ...base, exists:true, muted:true }), want(C_MUTED, C_MUTED, ANIM_NONE));
+    eq('muted playing cell pulses dark green',
+       led({ ...base, exists:true, isPlaying:true, muted:true }), want(C_BLACK, C_GREEN_DARK, ANIM_PULSE));
     eq('muted queued cell keeps the fast pulse',
        sessionCellColor({ ...base, exists:true, isQueued:true, muted:true }).channel, ANIM_PULSE_FAST);
     eq('an empty cell on a muted track is still off',

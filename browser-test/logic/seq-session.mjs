@@ -152,8 +152,8 @@ export async function run() {
     _log('\nseq session LEDs:');
     const { sessionPaintGrid, resetSession } = await import('../../dist/esm/seq/session.js');
     const { seqState, resetSeqState, sessionFromStr } = await import('../../dist/esm/seq/state.js');
-    const { C_WHITE, C_BLACK, C_DARKGREY, trackColor,
-            ANIM_NONE, ANIM_PULSE, ANIM_PULSE_FAST, ANIM_PULSE_SLOW }
+    const { C_WHITE, C_BLACK, C_GREEN, C_LIGHTGREY, trackColor,
+            ANIM_NONE, ANIM_PULSE, ANIM_PULSE_FAST }
         = await import('../../dist/esm/seq/colors.js');
 
     resetSeqState(); resetSession();
@@ -164,22 +164,21 @@ export async function run() {
     const cells = {};
     sessionPaintGrid((note, base, anim, channel) => { cells[note] = { base, anim, channel }; }, 68);
     // top row = track 0: notes 92/93/94/95 = slots 0/1/2/3.
-    eq('playing pulses (Pulse4th) to white', cells[92].channel, ANIM_PULSE);
-    eq('playing anim target white', cells[92].anim, C_WHITE);
-    eq('playing base = track color', cells[92].base, trackColor(0));
+    eq('playing pulses (Pulse4th)', cells[92].channel, ANIM_PULSE);
+    eq('playing is green', cells[92].anim, C_GREEN);
     eq('stopped clip is solid', cells[93].channel, ANIM_NONE);
     eq('stopped clip = track color', cells[93].base, trackColor(0));
     eq('queued pulses fast (Pulse8th)', cells[94].channel, ANIM_PULSE_FAST);
     eq('queued anim target white', cells[94].anim, C_WHITE);
-    eq('selected clip pulses slow (Pulse2th)', cells[95].channel, ANIM_PULSE_SLOW);
-    eq('selected clip base = track color', cells[95].base, trackColor(0));
+    eq('selected clip does not move', cells[95].channel, ANIM_NONE);
+    eq('selected clip is white', cells[95].base, C_WHITE);
 
     // Selection highlight is NOT gated on watchTrack: every track greys its own
     // selected (default slot 0) empty cell, solid (no animation).
-    eq('track3 selected-empty grey', cells[68].base, C_DARKGREY); // bottom row slot 0
+    eq('track3 selected-empty grey', cells[68].base, C_LIGHTGREY); // bottom row slot 0
     eq('track3 selected-empty solid', cells[68].channel, ANIM_NONE);
-    eq('track2 selected-empty grey', cells[76].base, C_DARKGREY);
-    eq('track1 selected-empty grey', cells[84].base, C_DARKGREY);
+    eq('track2 selected-empty grey', cells[76].base, C_LIGHTGREY);
+    eq('track1 selected-empty grey', cells[84].base, C_LIGHTGREY);
     eq('track3 unselected-empty dark', cells[69].base, C_BLACK);   // slot 1, not selected
     eq('track3 unselected-empty solid', cells[69].channel, ANIM_NONE);
 
@@ -192,7 +191,8 @@ export async function run() {
     const { appState } = await import('../../dist/esm/app/state.js');
     resetSeqState(); resetSession();
     // Give every track a clip in slot 0 so each row's colour identifies its track.
-    sessionFromStr(Array.from({ length: 16 }, () => '01.-.-.0').join(','));
+    // (Slot 1 is the selected one: a selected clip is white.)
+    sessionFromStr(Array.from({ length: 16 }, () => '01.-.-.1').join(','));
 
     selectTrack(9);                       // focus group 2 → tracks 8-11
     eq('selecting track 9 focused group 2', appState.focusGroup, 2);

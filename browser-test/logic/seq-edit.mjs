@@ -187,10 +187,9 @@ export async function run() {
     const chanOf = (note) => msgs.filter((m) => m[2] === note).map((m) => m[1] & 0x0f);
     const lastColor = (note) => msgs.filter((m) => m[2] === note).at(-1)[3];
 
-    eq('selected in-loop bar pulses (bar 1)', chanOf(17).includes(ANIM_PULSE), true);
-    eq('selected bar pulses white', lastColor(17), C_WHITE);
-    eq('other in-loop bar pulses on the same channel (bar 2)', chanOf(18).includes(ANIM_PULSE), true);
-    eq('active bar pulses the track colour', lastColor(18), trackColor(0));
+    eq('stopped, no bar moves', msgs.some((m) => (m[1] & 0x0f) === ANIM_PULSE), false);
+    eq('selected bar is white', lastColor(17), C_WHITE);
+    eq('a bar of the loop is the track colour', lastColor(18), trackColor(0));
     eq('bar outside the loop is solid (bar 3)', chanOf(19).every((c) => c === 0), true);
     eq('content in bar 3 is not indicated', lastColor(19), C_DARKGREY);
     eq('bar 0 outside the loop is dark grey', lastColor(16), C_DARKGREY);

@@ -344,7 +344,7 @@ export function applyStepCondIdx(idx: number): void {
 
 /** Tie or slide (1 / 2) into the next note, or neither (0). Melodic only:
  *  a drum hit has no "next note" of its own to carry into. */
-export const LEG_NONE = 0, LEG_TIE = 1, LEG_SLIDE = 2;
+export { LEG_NONE, LEG_TIE, LEG_SLIDE } from './state.js';
 export function applyStepLeg(leg: number): void {
     if (seqState.watchLane >= 0) return;
     const t = watchedTrack();

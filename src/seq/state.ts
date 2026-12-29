@@ -39,7 +39,7 @@ export interface SeqUiState {
     clipQuant: number;       // active clip quantization strength % (from `quant=`)
     defaultQuant: number;    // set-level quantization default % (from `dquant=`)
     occ: Uint8Array;         // 256-bit step occupancy bitmap
-    legs: Set<number>;       // steps that tie or slide into the next note (from `legs=`)
+    legs: Map<number, number>; // steps that tie or slide into the next note → LEG_* (from `legs=`)
     noteHash: string;        // digest of the watched clip's notes (`nh=`); '' = old engine
 
     /* loop mode */
@@ -178,7 +178,7 @@ function defaults(): SeqUiState {
         clipQuant: 0,
         defaultQuant: 0,
         occ: new Uint8Array(32),
-        legs: new Set<number>(),
+        legs: new Map<number, number>(),
         loopMode: false,
         noteHash: '',
         trackSelectHold: false,
@@ -395,16 +395,21 @@ export function occToggleStep(step: number): void {
     seqState.statusRead = [];   // a guess: the next status decides, changed or not
 }
 
-/** Whether `step` ties or slides into the next note. */
-export function stepHasLeg(step: number): boolean { return seqState.legs.has(step); }
+/* How a note leaves for the next one (mirror of seq-core's LEG_*). */
+export const LEG_NONE = 0, LEG_TIE = 1, LEG_SLIDE = 2;
 
-/* Parse `legs=`: dot-separated step numbers, empty for none. */
+/** How `step` leaves for the next note. */
+export function stepLeg(step: number): number { return seqState.legs.get(step) ?? LEG_NONE; }
+
+/* Parse `legs=`: dot-separated step numbers, a slide with an `s` behind it,
+ * empty for none. */
 export function legsFromStr(val: string): void {
     seqState.legs.clear();
     if (!val) return;
     for (const s of val.split('.')) {
-        const n = Number(s);
-        if (Number.isInteger(n) && n >= 0 && n < 256) seqState.legs.add(n);
+        const slide = s.endsWith('s');
+        const n = Number(slide ? s.slice(0, -1) : s);
+        if (Number.isInteger(n) && n >= 0 && n < 256) seqState.legs.set(n, slide ? LEG_SLIDE : LEG_TIE);
     }
 }
 

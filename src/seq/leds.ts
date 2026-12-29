@@ -3,7 +3,7 @@
 
 import { backLedColor, arrowLedColor, groupArrowColor, stepRecArrowColor, sampleLedColor, captureLedColor, undoLedColor, screenButtonColor, type ButtonScreen } from './buttons.js';
 import { canRedo, canUndo } from '../undo/state.js';
-import { ANIM_NONE, ANIM_PULSE, C_BLACK, C_DARKGREY, C_GREEN, C_LIGHTGREY, C_REC_RED, C_WHITE, WHITE_BRIGHT, WHITE_DIM, WHITE_OFF, trackColor, trackColorDim } from './colors.js';
+import { ANIM_NONE, ANIM_PULSE, C_BLACK, C_DARKGREY, C_GREEN, C_MUTED, C_REC_RED, C_WHITE, WHITE_BRIGHT, WHITE_DIM, WHITE_OFF, trackColor } from './colors.js';
 import {
     CC_NOTE_SESSION, CC_PLAY, CC_REC, CC_SAMPLE, CC_TRACK_END, NUM_STEP_BUTTONS, PAD_MIN, STEP_NOTE_BASE,
 } from './constants.js';
@@ -21,17 +21,19 @@ import { sessionPaintGrid } from './session.js';
 import { sceneStepLed, songSceneRowActive } from './song.js';
 import { sessionButtonHeld, sessionStepLed, trackSelectActive } from './track-select.js';
 import { muteHeld } from './router-buttons.js';
-import { loopEndBar, loopStartBar, occHasStep, seqState, stepHasLeg, stepInLoop } from './state.js';
+import { loopEndBar, loopStartBar, seqState } from './state.js';
+import { stepColor } from './step-row.js';
+import { padsHaveOctave } from './pads.js';
 import { stepRecActive, stepRecCanGoLeft, stepRecHead } from './step-rec.js';
 import { cachedSetLED, cachedSetButtonLED, cachedSetAnimLED, ledFrameReset, seqLedsInvalidate } from './led-cache.js';
 import { watchedTrack } from './watch.js';
 import { trackIsAudio } from '../track/track-type.js';
-import { audioOccOther } from './audio-occ.js';
 import { aiSessionStep } from '../ai/preview.js';
 import { typePreviewShown } from './type-preview.js';
 
 /* Re-exported so callers keep importing the LED API from one place. */
 export { seqLedsInvalidate, cachedSetAnimLED, ledFrameReset };
+export { lengthSpanColor, metronomeStep } from './step-row.js';
 
 /* CC addresses for non-step buttons (MoveCCButtons). */
 const CC_BACK = 51, CC_CAPTURE = 52, CC_UNDO = 56, CC_LOOP = 58,
@@ -64,12 +66,9 @@ const BLINK_MS = 250;
 function blinkPhase(): boolean {
     return Math.floor(Date.now() / BLINK_MS) % 2 === 0;
 }
-/* Loop-mode bars fade their own colour against black — one hue per meaning, where
- * blending two colours muddied both — and every pulsing bar shares ONE animation
- * channel so the whole row breathes in step. Mixing rates (a slow selected bar
- * against on-beat neighbours) cannot stay in lockstep by definition: the firmware
- * drives each rate off its own division, so peaks only coincide every other cycle.
- * Colour alone separates the states now.
+/* Loop-mode bars: only the bar that plays moves, so the eye finds it. The rest
+ * stand still: the bars of the loop in the track's colour, the one on the step
+ * row white, the others dark grey.
  *
  * The lit colour goes in `anim`, never in `base` — led-cache.ts's contract is that
  * a firmware which ignores the base once a pulse channel is set still shows the
@@ -79,11 +78,11 @@ function blinkPhase(): boolean {
 interface BarCtx { isPlayhead: boolean; selected: boolean; inLoop: boolean; track: number; }
 export interface CellLed { base: number; anim: number; channel: number; }
 
+const still = (c: number): CellLed => ({ base: c, anim: c, channel: ANIM_NONE });
+
 export function loopBarColor(c: BarCtx): CellLed {
     if (c.isPlayhead) return { base: C_BLACK, anim: C_GREEN, channel: ANIM_PULSE };
-    if (c.selected)   return { base: C_BLACK, anim: C_WHITE, channel: ANIM_PULSE };
-    if (c.inLoop)     return { base: C_BLACK, anim: trackColor(c.track), channel: ANIM_PULSE };
-    return { base: C_DARKGREY, anim: C_DARKGREY, channel: ANIM_NONE };
+    return still(c.selected ? C_WHITE : c.inLoop ? trackColor(c.track) : C_DARKGREY);
 }
 
 /* Loop Mode: step buttons are bars. */
@@ -160,12 +159,12 @@ function paintStepIcons(shift: boolean): void {
     }
 }
 
-// Track buttons: sounding note → white; muted → dim; else base track color.
-// Solo needs no special case here: it silences other tracks by muting them in
-// the engine, so the mute mirror already dims them.
+// Track buttons: muted → dark grey; sounding note → white; else the track's
+// colour. Solo needs no special case here: it silences other tracks by muting
+// them in the engine, so the mute mirror already greys them.
 export function trackButtonColor(track: number, active: boolean, muted: boolean): number {
-    if (active) return C_WHITE;
-    return muted ? trackColorDim(track) : trackColor(track);
+    if (muted) return C_MUTED;
+    return active ? C_WHITE : trackColor(track);
 }
 
 function trackHasActiveNote(track: number): boolean {
@@ -213,23 +212,16 @@ function paintAffordances(view: number, barOffset: number, maxOff: number, shift
         return;
     }
     paint(CC_MUTE, seqState.muted.some((m) => m) ? WHITE_BRIGHT : WHITE_DIM);
-    /* Octave buttons move the focused track group in Session view. Outside it
-     * they are the pad octave and app/tick.ts owns them (it knows whether the
-     * track is a drum, which has no octave). */
+    /* + and − move the focused track group in Session view, else the octave
+     * of pads that have one. */
     if (seqState.sessionMode) {
         paint(CC_DOWN, groupArrowColor(GROUP_DIR_DOWN));
         paint(CC_UP, groupArrowColor(GROUP_DIR_UP));
+    } else {
+        const oct = padsHaveOctave(appState.activeTrack.index) ? WHITE_DIM : WHITE_OFF;
+        paint(CC_DOWN, oct);
+        paint(CC_UP, oct);
     }
-}
-
-/* Length-span overlay while a step is held: the steps AFTER the held step, up
- * to its note length, light light-grey (distinct from in-clip dim and brighter
- * than out-of-clip dark-grey; overrides occupied steps as it paints first).
- * Returns -1 when `absStep` is not a span step (caller keeps the normal color). */
-export function lengthSpanColor(absStep: number, holdStep: number, holdLen: number, _track: number): number {
-    if (holdStep < 0 || holdLen <= 1) return -1;
-    if (absStep > holdStep && absStep <= holdStep + holdLen - 1) return C_LIGHTGREY;
-    return -1;
 }
 
 /* Held-step notes shown transposed so the highlighted pads line up with what
@@ -237,11 +229,6 @@ export function lengthSpanColor(absStep: number, holdStep: number, holdLen: numb
  * themselves stay at concert pitch. Mirrors the engine's emit-time transpose. */
 export function displayHoldNotes(): number[] {
     return seqState.holdNotes.map((p) => Math.max(0, Math.min(127, p + seqState.clipTranspose)));
-}
-
-/* Empty-clip visual metronome: which 4-step beat-group is lit (one per beat, cycling). */
-export function metronomeStep(stepInBar: number, engineTick: number): boolean {
-    return Math.floor(stepInBar / 4) === Math.floor(engineTick / 96) % 4; // 96 = PPQN
 }
 
 /* A cold frame can want ~80 LED sends (Session grid + steps + buttons); the
@@ -331,8 +318,8 @@ export function seqLedsTick(
     paintAffordances(currentView, barOffset, maxOff, shiftHeld);
     /* Mute held: the row is the 16-track mute map (router-steps.ts). Above
      * every other row painter, because the map is what the row MEANS while the
-     * button is down. Same painter as the selector — a muted track is its dim
-     * colour, which is the whole reason the map is worth looking at, and solo
+     * button is down. Same painter as the selector — a muted track is dark
+     * grey, which is the whole reason the map is worth looking at, and solo
      * needs nothing of its own since it silences the others by muting them. */
     if (muteHeld()) {
         paintTrackSelector();
@@ -352,44 +339,15 @@ export function seqLedsTick(
         paintTransport();
         return;
     }
-    const bar = seqState.barOffset;
-    const base = bar * NUM_STEP_BUTTONS;
-
-    // Step-row: empty+playing → cycling green beat-group; else span/playhead/occ/loop.
-    const playStep = seqState.playing ? seqState.curStep : -1;
-    const dimTrack = trackColorDim(watchedTrack());
-    const { holdStep, holdLen } = seqState;
-    const watchTrack = watchedTrack();
-    const emptyMetro = seqState.lenSteps === 0 && seqState.playing;
     // The step-record head outranks every other step colour, including the
     // past-the-clip-length blackout — in grow mode the head legitimately sits
     // on a step the clip has not reached yet.
     const recHead = stepRecActive() ? stepRecHead() : -1;
-    const headBlink = blinkPhase();
+    const watched = watchedTrack();
     for (let i = 0; i < NUM_STEP_BUTTONS; i++) {
-        const step = base + i;
-        let color: number;
-        if (step === recHead) {
-            color = headBlink ? C_REC_RED : C_BLACK;
-        } else if (emptyMetro) {
-            color = metronomeStep(i, seqState.engineTick) ? C_GREEN : C_BLACK;
-        } else if (seqState.lenSteps > 0 && !stepInLoop(step)) {
-            // Steps outside the loop window are not part of the pattern → fully
-            // off (overrides occupancy/playhead, which never land out here).
-            color = C_BLACK;
-        } else {
-            const span = lengthSpanColor(step, holdStep, holdLen, watchTrack);
-            if (span >= 0) color = span;
-            else if (step === playStep) color = seqState.recording ? C_REC_RED : C_GREEN;
-            /* A note that ties or slides into the next one: the track's
-             * colour, so a run of carried notes reads as one line. */
-            else if (occHasStep(step)) color = stepHasLeg(step) ? trackColor(watchTrack) : C_WHITE;
-            /* An audio clip's other slices or jump places (audio-occ.ts). */
-            else if (audioOccOther(watchTrack, step)) color = trackColor(watchTrack);
-            else if (seqState.lenSteps > 0 && stepInLoop(step)) color = dimTrack;
-            else color = C_DARKGREY;
-        }
-        cachedSetLED(STEP_NOTE_BASE + i, color);
+        const step = seqState.barOffset * NUM_STEP_BUTTONS + i;
+        cachedSetLED(STEP_NOTE_BASE + i, step !== recHead ? stepColor(step, watched)
+            : blinkPhase() ? C_REC_RED : C_BLACK);
     }
 
     paintTransport();

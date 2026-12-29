@@ -44,7 +44,7 @@ import { mappingFor } from '../seq/lane-mapping.js';
 import { setButtonHeld } from '../seq/button-held.js';
 import { currentSetUuid, sessionFailScope, sessionFlush, sessionPhase, sessionReady } from '../seq/set-session.js';
 import { sessionStartFromScratch } from '../seq/set-fail.js';
-import { appState, synthModelOf, trackIsDrum, VIEW_KEYS, VIEW_KNOBS, VIEW_BROWSE, VIEW_CHAIN, VIEW_FILE_BROWSE, VIEW_MAIN_PARAMS, VIEW_CLIP_PARAMS } from '../app/state.js';
+import { appState, synthModelOf, VIEW_KEYS, VIEW_KNOBS, VIEW_BROWSE, VIEW_CHAIN, VIEW_FILE_BROWSE, VIEW_MAIN_PARAMS, VIEW_CLIP_PARAMS } from '../app/state.js';
 import { mainPageActive, mainPageRelease } from '../seq/main-page.js';
 import { mixerClose, mixerPageActive } from '../seq/mixer-page.js';
 import { mixerGridInput } from '../seq/mixer-grid.js';
@@ -83,7 +83,6 @@ import { seqHandleMidi, seqNotePadPlayed, muteHeld, muteMarkGestured, muteShiftH
 import { anyStepHeld } from '../seq/step-edit.js';
 import { stepPageState, setStepPageSelected, stepPageAvailable } from '../seq/step-page.js';
 import { seqState } from '../seq/state.js';
-import { WHITE_BRIGHT, WHITE_DIM } from '../seq/colors.js';
 import { momentaryDown, momentaryGesture, momentaryUp } from '../seq/momentary.js';
 import { handleAutomationKnob, clearLaneForKnob, automationKnobReleased, automationKnobTouched } from '../seq/automation.js';
 import { holdTouch, holdRelease, holdTurnCancel, assignActive, assignCycle, assignCommit } from '../lfo/assign-mode.js';
@@ -110,6 +109,7 @@ import {
     quantOverlayActive, quantOverlayAction, quantOverlayJog, quantOverlayHold,
     dismissQuantOverlay,
 } from '../seq/quant-overlay.js';
+import { padsHaveOctave } from '../seq/pads.js';
 import { captureOverlayActive, captureOverlayAction, captureJog, captureDismiss } from '../seq/capture.js';
 import { resetHeldInput } from '../app/input-reset.js';
 import { jogHintTouch } from '../app/jog-hint.js';
@@ -1318,9 +1318,8 @@ export function onMidiMessageInternal(data: number[]): void {
         return;
     }
 
-    /* +/- buttons shift the chromatic pad layout by an octave. Disabled on drum
-     * tracks (drum pad layout has no octave concept). On melodic tracks: press
-     * flashes the button white, release clears it. */
+    /* +/- buttons shift the pads by an octave, where they have one
+     * (padsHaveOctave); seq/leds.ts lights them, bright under the finger. */
     if (d1 === MoveUp || d1 === MoveDown) {
         const dir = d1 === MoveUp ? 1 : -1;
         /* In Session view the pads are the clip grid, so there is no octave to
@@ -1332,17 +1331,10 @@ export function onMidiMessageInternal(data: number[]): void {
             if (d2 > 0 && focusGroupStep(gdir)) {
                 appState.initLedsDone = false; appState.initLedIndex = 0;
             }
-            setButtonLED(d1, d2 > 0 ? WHITE_BRIGHT : WHITE_DIM, true);
             appState.dirty = true;
             return;
         }
-        if (trackIsDrum(appState.activeTrack.index)) return;
-        if (d2 > 0) {
-            changeOctave(appState.activeTrack.index, dir);
-            setButtonLED(d1, WHITE_BRIGHT, true);
-        } else {
-            setButtonLED(d1, WHITE_DIM, true);
-        }
+        if (d2 > 0 && padsHaveOctave(appState.activeTrack.index)) changeOctave(appState.activeTrack.index, dir);
         appState.dirty = true;
         return;
     }

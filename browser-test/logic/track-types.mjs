@@ -141,7 +141,7 @@ _log('\nTest: the track menu picks, sets and undoes');
             ok('DRUM: left 4x4 lit', kit.every((c, i) => ((i & 7) < 4) === (c !== 0)));
             const aud = [...Array(32).keys()].map((i) => tv.typePreviewColor(i, 0, 'audio', false));
             ok('AUDIO: every pad lit', aud.every((c) => c !== 0));
-            eq('AUDIO: the mode row dim', aud.slice(28, 32).join(','), '86,80,96,66');
+            eq('AUDIO: the mode row dim', aud.slice(28, 32).join(','), '108,80,96,70');
             eq('AUTO previews what it resolves to', tv.typePreviewColor(5, 0, 'auto', true), 0);
             const sent = [];
             ok('the preview owns the pads', tv.typePreviewPaint('drum', 0, false, (i, c) => { sent.push(i); return true; }));

@@ -309,15 +309,15 @@ export async function run() {
    * track outside the focused quartet is readable at all.
    *
    * It composes with the group pulse rather than replacing it: a muted track
-   * inside the focused group pulses to its DIM colour, so motion still says
-   * "focused" while brightness says "muted". Both layers, one LED. */
-  const { TRACK_COLOR_DIM } = await import('../../dist/esm/seq/colors.js');
-  eq('muted unfocused step is dim',
-     sessionStepLed(0, 1, 12, true).base, TRACK_COLOR_DIM[0]);
+   * inside the focused group pulses to dark grey, so motion still says
+   * "focused" while the colour says "muted". Both layers, one LED. */
+  const { C_MUTED } = await import('../../dist/esm/seq/colors.js');
+  eq('muted unfocused step is dark grey',
+     sessionStepLed(0, 1, 12, true).base, C_MUTED);
   eq('muted unfocused step stays solid',
      sessionStepLed(0, 1, 12, true).channel, ANIM_NONE);
-  eq('muted focused step pulses to dim',
-     sessionStepLed(4, 1, 12, true).anim, TRACK_COLOR_DIM[4]);
+  eq('muted focused step pulses to dark grey',
+     sessionStepLed(4, 1, 12, true).anim, C_MUTED);
   eq('muted focused step keeps the pulse',
      sessionStepLed(4, 1, 12, true).channel, ANIM_PULSE);
   eq('muted focused step still starts from black',

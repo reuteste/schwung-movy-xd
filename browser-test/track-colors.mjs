@@ -18,7 +18,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TRACK_COLOR, TRACK_COLOR_DIM } from '../dist/esm/seq/colors.js';
+import { TRACK_COLOR, TRACK_COLOR_DIM, C_TIE, C_SLIDE, C_LOCK, C_MUTED, C_GREEN, C_GREEN_DARK, C_WHITE, C_LIGHTGREY } from '../dist/esm/seq/colors.js';
 
 let failures = 0;
 const _log = (s) => process.stdout.write(s + '\n');
@@ -246,6 +246,34 @@ _log('\ndim variants follow the same row/column rule:');
     const D = [0, 1, 2, 3].map((g) => TRACK_COLOR_DIM.slice(g * 4, g * 4 + 4));
     for (let r = 0; r < 4; r++) eq(`G${r + 1} dims distinct`, new Set(D[r]).size, 4);
     for (let c = 0; c < 4; c++) eq(`column ${c + 1} dims distinct`, new Set([0,1,2,3].map((r) => D[r][c])).size, 4);
+}
+
+/* ── 5. the step row's own colours ──────────────────────────────────────── */
+/* What a step says must not depend on the track it is on: each of these stands
+ * beside the track's empty steps (its dim colour) and beside the others. All
+ * three vision models, lightness at full weight, since a step is compared with
+ * its neighbours and not named from memory. The playhead is held to normal
+ * vision only, as above: it is told apart by moving. */
+_log('\nstep-row colours are clear of an empty step on every track:');
+const full = (a, b) => Math.min(...VIEWS.map((v) => dEn(a, b, v)));
+const nearest = (c, others, d = full) => others.map((o) => [d(c, o), o]).sort((x, y) => x[0] - y[0])[0];
+for (const [what, c, floor] of [['tie', C_TIE, 40], ['slide', C_SLIDE, 35], ['lock', C_LOCK, 30], ['light grey', C_LIGHTGREY, 24], ['playhead, empty step', C_GREEN_DARK, 17]]) {
+    const [d, who] = nearest(c, TRACK_COLOR_DIM, c === C_GREEN_DARK ? (a, b) => dEn(a, b, 'normal') : full);
+    ok(`${what}: nearest is ${name(who)} (${d.toFixed(1)})`, d >= floor);
+}
+_log('\nand of each other:');
+{
+    const row = [['note', C_WHITE], ['tie', C_TIE], ['slide', C_SLIDE], ['lock', C_LOCK], ['playhead', C_GREEN], ['playhead, empty', C_GREEN_DARK], ['other note', C_LIGHTGREY], ['outside', 0]];
+    for (let a = 0; a < row.length; a++) for (let b = a + 1; b < row.length; b++) {
+        const moves = [row[a][1], row[b][1]].some((c) => c === C_GREEN || c === C_GREEN_DARK);
+        const d = moves ? dEn(row[a][1], row[b][1], 'normal') : full(row[a][1], row[b][1]);
+        ok(`${row[a][0]} vs ${row[b][0]} (${d.toFixed(1)})`, d >= 20);
+    }
+}
+_log('\nmuted is clear of the track colour it replaces:');
+for (let t = 0; t < 16; t++) {
+    const d = full(C_MUTED, TRACK_COLOR[t]);
+    ok(`track ${t + 1}: ${name(TRACK_COLOR[t])} (${d.toFixed(1)})`, d >= 20);
 }
 
 _log('');

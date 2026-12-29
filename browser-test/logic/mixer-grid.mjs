@@ -122,7 +122,7 @@ _log('\nTest: steps are mute/solo pairs, one pair per shown track');
 _log('\nTest: the lights');
 {
     eq('mute step, playing: the track colour', leds.mixerStepLed(3, false, false, false).base, trackColor(3));
-    eq('mute step, muted: dark', leds.mixerStepLed(3, false, true, false).base, 0);
+    eq('mute step, muted: dark grey', leds.mixerStepLed(3, false, true, false).base, 124);
     eq('solo step, soloed: white', leds.mixerStepLed(3, true, false, true).base, C_WHITE);
     eq('solo step, not soloed: dark grey', leds.mixerStepLed(3, true, true, false).base, C_DARKGREY);
     fresh();

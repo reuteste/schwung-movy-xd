@@ -7,6 +7,7 @@
  * poll. */
 
 import { audioOccFromHex, resetAudioOcc } from './audio-occ.js';
+import { clipLightsField, resetClipLights } from './clip-lights.js';
 import { audioHitStartsFromHex, resetAudioHitStarts } from './audio-clip-state.js';
 import { mlog } from '../log.js';
 import { AUTO_LANES } from './constants.js';
@@ -78,6 +79,7 @@ export const READ_ON_CHANGE: Readonly<Record<string, string>> = {
     tick: 'engineTick', pos: 'posTick', step: 'curStep', ext: 'extSync', rec: 'recording', cin: 'countingIn',
     metro: 'metro', dirty: 'dirty', sess: 'session', act: 'activeNotes', occ: 'occ', legs: 'legs', nh: 'noteHash',
     alanes: 'autoAssigned', aauto: 'autoActive', hvel: 'holdVel', hlmax: 'holdMaxGate', chpend: 'chainPending', sbad: 'setBad',
+    plk: 'clip-lights.ts', vox: 'clip-lights.ts', hpit: 'clip-lights.ts',
 };
 
 export function parseStatus(s: string, served = Infinity): void {
@@ -217,6 +219,7 @@ export function parseStatus(s: string, served = Infinity): void {
         else if (key === 'aocc') audioOccFromHex(val);
         else if (key === 'ahs') audioHitStartsFromHex(val);
         else if (key === 'legs') legsFromStr(val);
+        else if (key === 'plk' || key === 'vox' || key === 'hpit') clipLightsField(key, val);
         else if (key === 'nh') seqState.noteHash = val;
         /* Reported on every status until the next no-op replaces it (the
          * snapshot is read every block, so the engine no longer drains it):
@@ -258,6 +261,7 @@ export function parseStatusForTest(s: string): void { parseStatus(s); }
 /** A fresh engine session: nothing seen yet. */
 export function resetEngineStatus(): void {
     seqState.statusRead = [];
+    resetClipLights();
     lastEnginePlay = null;
     /* A new engine starts its chain generation at 0 again; carrying the old
      * value across would read as a change and dirty the set for nothing. */

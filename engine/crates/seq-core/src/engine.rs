@@ -40,6 +40,7 @@ mod audio_locks;
 mod audio_quant;
 mod audio_steps;
 mod bend;
+mod lights;
 #[cfg(test)]
 mod bend_tests;
 pub use audio_steps::{SLICES, SLICE_PITCH};
@@ -2955,7 +2956,7 @@ impl Engine {
             self.capture_gen,
             self.song_state(),
             self.note_view_hash(),
-        ) + &self.audio_clip_status()
+        ) + &self.light_status() + &self.audio_clip_status()
     }
 
     /// `mute=` payload: one '0'/'1' per track (track 0 first).
@@ -3943,7 +3944,7 @@ mod tests {
         let mut e = engine();
         two_note_clip(&mut e, 64, crate::clip::LEG_SLIDE);
         e.tracks[0].active_mut().set_trig_leg(4, 4, None, crate::clip::LEG_TIE);
-        assert!(e.status().contains(" legs=0.4 "), "{}", e.status());
+        assert!(e.status().contains(" legs=0s.4 "), "{}", e.status());
     }
 
     #[test]

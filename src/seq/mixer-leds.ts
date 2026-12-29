@@ -3,13 +3,12 @@
  *
  * Pads: the clip grid of the eight tracks under the knobs, one column each,
  * same cell colours as Session view. Steps: a pair per shown track — the mute
- * step in the track's colour, dark while it is muted; the solo step white while
+ * step in the track's colour, dark grey while it is muted; the solo step white while
  * that track is soloed, dark grey otherwise. Track buttons: the row they
  * launch, lit where any of the sixteen tracks has a clip in that slot. Mute:
  * off (it does nothing here). +/−: lit where there is a slot bank to move to. */
 
-import { trackIsAudio } from '../track/track-type.js';
-import { ANIM_NONE, C_BLACK, C_DARKGREY, C_WHITE, trackColor, WHITE_BRIGHT, WHITE_DIM, WHITE_OFF } from './colors.js';
+import { ANIM_NONE, C_BLACK, C_DARKGREY, C_MUTED, C_WHITE, trackColor, WHITE_BRIGHT, WHITE_DIM, WHITE_OFF } from './colors.js';
 import { CC_TRACK_END, NUM_STEP_BUTTONS, PAD_MIN, STEP_NOTE_BASE } from './constants.js';
 import { isSoloed } from '../mixer/track-mutes.js';
 import { TRACK_COUNT } from '../track/ref.js';
@@ -32,7 +31,7 @@ export function mixerPaintGrid(setLed: AnimSetter): void {
         const led = sessionCellColor({
             exists: (st.exist & (1 << slot)) !== 0, isSel: st.selected === slot,
             isPlaying: st.playing === slot, isQueued: st.queued === slot,
-            track, muted: seqState.muted[track], audio: trackIsAudio(track),
+            track, muted: seqState.muted[track],
         });
         setLed(PAD_MIN + idx, led.base, led.anim, led.channel);
     }
@@ -42,7 +41,7 @@ export function mixerPaintGrid(setLed: AnimSetter): void {
 export function mixerStepLed(track: number, solo: boolean, muted: boolean, soloed: boolean): CellLed {
     if (track >= TRACK_COUNT) return { base: C_BLACK, anim: C_BLACK, channel: ANIM_NONE };
     const c = solo ? (soloed ? C_WHITE : C_DARKGREY)
-                   : (muted ? C_BLACK : trackColor(track));
+                   : (muted ? C_MUTED : trackColor(track));
     return { base: c, anim: c, channel: ANIM_NONE };
 }
 

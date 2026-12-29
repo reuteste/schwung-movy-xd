@@ -230,6 +230,8 @@ await esbuild.build({
         resolve(root, 'src/mixer/pad-mutes.ts'),
         resolve(root, 'src/seq/leds.ts'),
         resolve(root, 'src/seq/led-cache.ts'),
+        resolve(root, 'src/seq/step-row.ts'),
+        resolve(root, 'src/seq/clip-lights.ts'),
         resolve(root, 'src/seq/button-held.ts'),
         resolve(root, 'src/seq/buttons.ts'),
         resolve(root, 'src/seq/colors.ts'),

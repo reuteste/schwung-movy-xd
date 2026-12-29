@@ -3,8 +3,7 @@
  * A STEPS, HITS or LOOP clip's step row edits one lane, as a drum track's
  * does: the selected slice or jump place (`wlane`). Its own steps are white;
  * the engine also reports the steps holding any other slice (`aocc=`, the
- * same 64 hex as `occ=`), lit in the track's colour so the whole pattern
- * shows. A ONE-SHOT clip is melodic and shows every note already. */
+ * same 64 hex as `occ=`), lit light grey so the whole pattern shows. A ONE-SHOT clip is melodic and shows every note already. */
 
 import { trackIsAudio } from '../track/track-type.js';
 import { occSum, seqState } from './state.js';

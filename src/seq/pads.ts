@@ -10,11 +10,20 @@
 
 import { C_BLACK, C_GREEN, C_WHITE, C_DARKGREY, C_LIGHTGREY, trackColor } from './colors.js';
 import { noteHeld } from './held.js';
+import { audioClipSettings } from './audio-clip-state.js';
+import { trackIsAudio } from '../track/track-type.js';
+import { trackIsDrum } from '../app/state.js';
 import { inScaleFor } from './scales.js';
 import { keyboardState, layoutOf, padMapFor, chordSlotAt } from '../keyboard/state.js';
 import { isPianoLayout } from '../keyboard/layouts.js';
 import { chordFilled } from '../keyboard/chords.js';
 import { chordPadHeld, chordPadsSounding, chordRecActive } from '../keyboard/chord-pads.js';
+
+/** The pads have an octave for + and − to move: a melodic track's, and the keys
+ *  of an audio track's ONE-SHOT clip. A drum rack and the slices have none. */
+export function padsHaveOctave(track: number): boolean {
+    return trackIsAudio(track) ? audioClipSettings().oneshot : !trackIsDrum(track);
+}
 
 /** MIDI pitch this pad plays on `track`, or -1 for a dead pad. */
 export function padPitch(track: number, padNote: number, padMin: number): number {

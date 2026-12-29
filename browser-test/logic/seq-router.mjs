@@ -258,7 +258,7 @@ export async function run() {
     _log('\nseq LEDs:');
     const { seqLedsTick, seqLedsInvalidate } = await import('../../dist/esm/seq/leds.js');
     const { seqState, resetSeqState, occToggleStep } = await import('../../dist/esm/seq/state.js');
-    const { C_WHITE, C_DARKGREY, C_GREEN, C_BLACK, trackColorDim } =
+    const { C_WHITE, C_DARKGREY, C_GREEN, C_GREEN_DARK, C_BLACK, trackColorDim } =
         await import('../../dist/esm/seq/colors.js');
 
     const ledCalls = [];
@@ -280,7 +280,10 @@ export async function run() {
     let byNote = Object.fromEntries(ledCalls.map(([n, c]) => [n, c]));
     eq('occupied step white', byNote[16], C_WHITE);
     eq('occupied step white (2)', byNote[20], C_WHITE);
-    eq('playhead green', byNote[18], C_GREEN);
+    eq('playhead on an empty step: dark green', byNote[18], C_GREEN_DARK);
+    seqState.curStep = 4; seqLedsTick();
+    eq('playhead on a note: green', Object.fromEntries(ledCalls.map(([n, c]) => [n, c]))[20], C_GREEN);
+    seqState.curStep = 2; seqLedsTick();
     eq('empty in-loop dim track color', byNote[17], trackColorDim(0));
     eq('play button lit (green)', byNote.b85, C_GREEN);
 
@@ -544,7 +547,7 @@ export async function run() {
     const { resetSeqEngine } = await import('../../dist/esm/seq/engine.js');
     const { resetMomentary } = await import('../../dist/esm/seq/momentary.js');
     const { resetTrackMutes } = await import('../../dist/esm/mixer/track-mutes.js');
-    const { C_WHITE, trackColor, trackColorDim } = await import('../../dist/esm/seq/colors.js');
+    const { C_WHITE, C_MUTED, trackColor } = await import('../../dist/esm/seq/colors.js');
     const { appState } = await import('../../dist/esm/app/state.js');
     const { trackRef } = await import('../../dist/esm/track/ref.js');
 
@@ -577,29 +580,31 @@ export async function run() {
     let byNote = drain();
     eq('steps first: occupied step is white', byNote[16], C_WHITE);
 
-    /* R6: a step that ties or slides into the next note takes the track's
-     * colour, so a run of carried notes reads as one line. */
+    /* A step that ties or slides into the next note has a colour of its own,
+     * the same on every track. */
     {
         const { legsFromStr } = await import('../../dist/esm/seq/state.js');
-        occToggleStep(1);
-        legsFromStr('1');
+        const { C_TIE, C_SLIDE } = await import('../../dist/esm/seq/colors.js');
+        occToggleStep(1); occToggleStep(2);
+        legsFromStr('1.2s');
         seqLedsInvalidate();
         const tied = drain();
-        eq('a tied step is the track colour', tied[17], trackColor(0));
+        eq('a tied step has the tie colour', tied[17], C_TIE);
+        eq('a slide its own', tied[18], C_SLIDE);
         eq('the untied one stays white', tied[16], C_WHITE);
         legsFromStr('');
-        occToggleStep(1);
+        occToggleStep(1); occToggleStep(2);
         seqLedsInvalidate();
         byNote = drain();
     }
 
-    /* Mute down: track colours, and a muted track reads dim — which is the
+    /* Mute down: track colours, and a muted track reads dark grey — which is the
      * whole point of the map, since the four track buttons cannot show it. */
     seqState.muted[9] = true;
     seqHandleMidi([0xB0, CC_MUTE, 127], false);
     byNote = drain();
     eq('unmuted track shows its colour', mapColor(16 + 8), trackColor(8));
-    eq('muted track shows its dim colour', mapColor(16 + 9), trackColorDim(9));
+    eq('muted track is dark grey', mapColor(16 + 9), C_MUTED);
     eq('the occupied step is no longer white', byNote[16] === C_WHITE, false);
 
     // Release: back to steps, without waiting for anything else to invalidate.

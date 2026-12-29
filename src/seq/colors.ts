@@ -12,6 +12,16 @@ export const C_DARKGREY = 124; // "dim gray" — empty clip / bar outside loop
 export const C_LIGHTGREY = 118; // schwung LightGrey ("dim white"): note-length tail — brighter than C_DARKGREY, distinct from colored track-dim
 export const C_GREEN = 11;     // NeonGreen — playhead
 export const C_REC_RED = 127;  // Red — recording indicator (index 1 renders pink)
+export const C_GREEN_DARK = 85; // Neon Green dim — playhead on an empty step, a muted clip that plays
+
+/* One colour a job on the step row, the same on every track: a bright/dim pair
+ * of the track's own colour cannot carry a meaning, because on 7 of the 16
+ * tracks the two are too close to tell apart. */
+export const C_TIE = 38;       // Light Amber — a note that ties into the next
+export const C_SLIDE = 26;     // Light Magenta — a note that slides into it
+export const C_LOCK = 22;      // Purple — locks and no note
+/* Muted is dark grey everywhere, never a dimmer track colour (same reason). */
+export const C_MUTED = C_DARKGREY;
 
 /* Track colours: 4 groups of 4. Every row (one group's 4 tracks) and every
  * column (the same track index across groups) is pairwise distinct.
@@ -50,9 +60,8 @@ export const TRACK_COLOR = [
 ];
 
 
-/* Dim variants, still used by two things the Session selector no longer is:
- * muted track buttons and the watched track's empty in-loop steps, where the
- * dim colour marks the LOOP WINDOW. Each shares its bright partner's hue and is
+/* Dim variants: the watched track's empty in-loop steps, where the dim colour
+ * marks the LOOP WINDOW, and the slices of an audio track's pads. Each shares its bright partner's hue and is
  * clearly darker. They repeat wherever the bright table repeats. */
 export const TRACK_COLOR_DIM = [
     71, 77, 103, 109,     // Tan dim, Vivid Yellow dim, Electric Violet dim, Neon Pink dim

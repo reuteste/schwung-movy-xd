@@ -195,12 +195,12 @@ _log('\nTest: the pads are the clip\'s loop controller');
         press(FN(1));    // Shift + x2: x4
         appState.shiftHeld = false;
         ok('Shift + x2 is x4', sent('clen 4 24'));
-        eq('LOOP is lit on a LOOP clip (X10)', pads.audioPadColor(MODE_PAD(0), 4), 11);
+        eq('LOOP is lit on a LOOP clip (X10)', pads.audioPadColor(MODE_PAD(0), 4), 22);
         eq('STEPS is very dark', pads.audioPadColor(MODE_PAD(2), 4), 96);
         press(MODE_PAD(2));
         ok('STEPS makes it a STEPS clip', sent('aclip 4 3 2'));
         eq('and lights', pads.audioPadColor(MODE_PAD(2), 4), 16);
-        eq('LOOP goes dark', pads.audioPadColor(MODE_PAD(0), 4), 86);
+        eq('LOOP goes dark', pads.audioPadColor(MODE_PAD(0), 4), 108);
         eq('the region becomes the slices\'', JSON.stringify([cp.audioClipSettings().slStart, cp.audioClipSettings().slLen]), '[4,24]');
         press(MODE_PAD(0));
         ok('LOOP: a LOOP clip again', sent('aclip 4 3 0'));
@@ -211,7 +211,7 @@ _log('\nTest: the pads are the clip\'s loop controller');
         eq('REVERSE lit when on', pads.audioPadColor(FN(3), 4), 26);
         eq('ONE-SHOT very dark when not the mode', pads.audioPadColor(MODE_PAD(1), 4), 80);
         ok('the length pads are one colour',
-           [FN(0), FN(1), FN(2)].every((p) => pads.audioPadColor(p, 4) === 3));
+           [FN(0), FN(1), FN(2)].every((p) => pads.audioPadColor(p, 4) === col.C_LIGHTGREY));
         eq('a slice in the region is lit', pads.audioPadColor(S(15), 4), col.trackColor(4));
 
         press(LANE(3));    // hold the fourth eighth (stopped: nothing plays)
@@ -325,7 +325,8 @@ _log('\nTest: a STEPS clip plays slices like a drum track (R5 F)');
         ok('the HITS pad makes it a HITS clip', sent('aclip 4 3 3'));
         cp.audioClipStatus('0,0,0,3,0,0,60,20,16,16,-1,5', Date.now() + 1000);
         eq('MODE is HITS', cp.audioClipSettings().hits && cp.audioClipSettings().steps, true);
-        eq('HITS is red (X16)', pads.audioPadColor(MODE_PAD(3), 4), 127);
+        eq('HITS is orange (X16)', pads.audioPadColor(MODE_PAD(3), 4), 3);
+        ok('no pad says playing or recording', [0, 1, 2, 3].every((m) => ![col.C_GREEN, col.C_REC_RED].includes(pads.audioPadColor(MODE_PAD(m), 4))));
         eq('STEPS very dark beside it', pads.audioPadColor(MODE_PAD(2), 4), 96);
         ok('a pad with a slice is lit', pads.audioPadColor(S(4), 4) !== 0);
         eq('a pad past the last slice is dark', pads.audioPadColor(S(5), 4), 0);

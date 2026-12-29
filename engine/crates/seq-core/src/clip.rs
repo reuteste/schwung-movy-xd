@@ -259,6 +259,17 @@ impl Default for Clip {
     }
 }
 
+/// 256 steps as 64 hex digits, step 0 = the top bit of the first.
+pub(crate) fn steps_hex(bits: &[u8; 32]) -> String {
+    const DIGIT: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(64);
+    for b in bits {
+        out.push(DIGIT[(b >> 4) as usize] as char);
+        out.push(DIGIT[(b & 15) as usize] as char);
+    }
+    out
+}
+
 impl Clip {
     pub fn new() -> Self {
         Clip {
@@ -716,26 +727,24 @@ impl Clip {
                 bits[s / 8] |= 0x80 >> (s % 8);
             }
         }
-        let mut out = String::with_capacity(64);
-        for b in bits {
-            out.push_str(&format!("{b:02x}"));
-        }
-        out
+        steps_hex(&bits)
     }
 
     /// `legs=` payload: the steps whose trig ties or slides (for `lane`'s view:
     /// a drum voice's own rows, else the whole-step rows), dot-separated,
-    /// ascending. Sparse — most clips have none, and then it is empty.
+    /// ascending, a slide with an `s` behind it. Sparse — most clips have none,
+    /// and then it is empty.
     pub fn leg_steps_state(&self, lane: Option<u8>) -> String {
-        let mut steps: Vec<u16> = self.trigs.iter()
+        let mut steps: Vec<(u16, bool)> = self.trigs.iter()
             .filter(|t| t.props.leg != LEG_NONE && (t.lane.is_none() || t.lane == lane))
-            .map(|t| t.step)
+            .map(|t| (t.step, t.props.leg == LEG_SLIDE))
             .collect();
         steps.sort_unstable();
-        steps.dedup();
-        steps.iter().enumerate().fold(String::new(), |mut s, (i, st)| {
+        steps.dedup_by_key(|s| s.0);
+        steps.iter().enumerate().fold(String::new(), |mut s, (i, (st, slide))| {
             if i > 0 { s.push('.'); }
             s.push_str(&st.to_string());
+            if *slide { s.push('s'); }
             s
         })
     }

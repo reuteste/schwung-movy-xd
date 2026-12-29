@@ -13,8 +13,7 @@
  * The engine owns clip state; this module emits commands and paints the grid
  * LEDs from the `session` mirror, pulsing queued/stopping/selected cells. */
 
-import { trackIsAudio } from '../track/track-type.js';
-import { C_BLACK, C_DARKGREY, C_WHITE, trackColor, trackColorDim, ANIM_NONE, ANIM_PULSE, ANIM_PULSE_FAST, ANIM_PULSE_SLOW } from './colors.js';
+import { ANIM_NONE, ANIM_PULSE, ANIM_PULSE_FAST, C_BLACK, C_GREEN, C_GREEN_DARK, C_LIGHTGREY, C_MUTED, C_WHITE, trackColor } from './colors.js';
 import { undoableEdit } from '../undo/edit.js';
 import { clipTarget } from '../undo/label.js';
 import { seqCmd, requestLabelSync } from './engine.js';
@@ -109,31 +108,20 @@ export function sessionCellPress(track: number, slot: number): void {
 export interface CellCtx {
     exists: boolean; isSel: boolean; isPlaying: boolean; isQueued: boolean;
     track: number; muted?: boolean;
-    /** The track is AUDIO: its clips rest in the track's dim colour. */
-    audio?: boolean;
 }
 export interface CellLed { base: number; anim: number; channel: number; }
 
 /* Native animation: `base` is the solid/channel-0 color; (`anim`,`channel`) is
- * the pulse target. Priority: queued > playing > selected > content > empty.
- * Two-color mapping (pulse base->white). On single-color firmware the same code
- * degrades to a white<->black pulse (the chosen fallback), since the base is
- * ignored once the pulse channel is set. */
+ * the pulse target. Only a clip that plays or waits to start moves: green slow
+ * and white fast. Then selected (white, an empty slot light grey), then what
+ * the slot holds: the track's colour, dark grey while the track is muted.
+ * The green is dark on a muted track: it still runs, unheard. */
 export function sessionCellColor(c: CellCtx): CellLed {
-    /* A muted track's cells wear its DIM accent — the same cue the track button
-     * and the step row carry, so mute reads the same wherever a track is drawn.
-     * Only the colour changes: the white pulses stay, because a muted track is
-     * still running and the grid is where you watch it run. */
-    const tc = c.muted ? trackColorDim(c.track) : trackColor(c.track);
-    if (c.isQueued)          return { base: c.exists ? tc : C_BLACK, anim: C_WHITE, channel: ANIM_PULSE_FAST }; // queued for launch
-    if (c.isPlaying)         return { base: tc,        anim: C_WHITE,   channel: ANIM_PULSE };      // playing
-    if (c.isSel && c.exists) return { base: tc,        anim: C_WHITE,   channel: ANIM_PULSE_SLOW }; // selected w/ content (focus)
-    if (c.isSel)             return { base: C_DARKGREY, anim: C_DARKGREY, channel: ANIM_NONE };      // selected empty
-    /* An audio clip (seq/audio-track.ts) rests in the dim colour, so a
-     * recording reads apart from a MIDI clip; it lights up like any clip. */
-    const rest = c.audio ? trackColorDim(c.track) : tc;
-    if (c.exists)            return { base: rest,      anim: rest,      channel: ANIM_NONE };        // has content
-    return { base: C_BLACK, anim: C_BLACK, channel: ANIM_NONE };                                     // empty
+    const rest = !c.exists ? C_BLACK : c.muted ? C_MUTED : trackColor(c.track);
+    if (c.isQueued)  return { base: rest, anim: C_WHITE, channel: ANIM_PULSE_FAST };
+    if (c.isPlaying) return { base: C_BLACK, anim: c.muted ? C_GREEN_DARK : C_GREEN, channel: ANIM_PULSE };
+    const color = c.isSel ? (c.exists ? C_WHITE : C_LIGHTGREY) : rest;
+    return { base: color, anim: color, channel: ANIM_NONE };
 }
 
 /* Paint the 32-pad clip grid (manual §17.1 LED semantics) via the native
@@ -151,8 +139,7 @@ export function sessionPaintGrid(
         const isSel = st.selected === slot;
         const isPlaying = st.playing === slot;
         const isQueued = st.queued === slot;
-        const led = sessionCellColor({ exists, isSel, isPlaying, isQueued, track,
-                                       muted: seqState.muted[track], audio: trackIsAudio(track) });
+        const led = sessionCellColor({ exists, isSel, isPlaying, isQueued, track, muted: seqState.muted[track] });
         setLed(padMin + idx, led.base, led.anim, led.channel);
     }
 }

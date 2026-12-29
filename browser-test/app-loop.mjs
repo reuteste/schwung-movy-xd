@@ -406,20 +406,27 @@ _log('\napp-loop: a muted pad greys, but plays green and selects white');
     eq('and it stays white', padColor(PAD_KICK), WHITE);
 }
 
-_log('\napp-loop: green wins over white (sequencer gate)');
+_log('\napp-loop: the selected pad stays white, the others show the sequencer gate');
 {
+    const { trackColor } = await import('../dist/esm/seq/colors.js');
+    const PAD_SNARE = PAD_KICK + 1, NOTE_SNARE = NOTE_KICK + 1;
     resetApp();
     sendMidi([0x90, PAD_KICK, 100]); sendMidi([0x80, PAD_KICK, 0]); // select PAD_KICK
     advance(2);
     eq('precondition: selected pad white', padColor(PAD_KICK), 120);
 
-    engine.status.act = String(NOTE_KICK);   // sequencer now sounding the kick
+    engine.status.act = NOTE_KICK + '.' + NOTE_SNARE;   // the sequencer sounds both
     advance(10);                              // > STATUS_POLL_TICKS (8) → poll lands
-    eq('sounding selected pad → green', padColor(PAD_KICK), 11);
+    eq('sounding selected pad stays white', padColor(PAD_KICK), 120);
+    eq('another sounding pad is green', padColor(PAD_SNARE), 11);
 
     engine.status.act = '';                   // gate closes (engine reports nothing sounding)
+    engine.status.vox = (1n << BigInt(NOTE_KICK)).toString(16).padStart(32, '0');
     advance(10);
-    eq('after gate closes → back to white', padColor(PAD_KICK), 120);
+    eq('after the gate closes: no note of its own, light grey', padColor(PAD_SNARE), 118);
+    engine.status.vox = '';
+    advance(10);
+    eq('a clip without notes keeps the track colour', padColor(PAD_SNARE), trackColor(0));
 }
 
 _log('\napp-loop: held pad lights green, reverts on release');
@@ -706,6 +713,7 @@ _log('\napp-loop: octave buttons disabled on drum track');
     advance(1);
     eq('drum track: MoveUp does not shift octave', keyboardState.octave[appState.activeTrack.index], octBefore);
     eq('drum track: MoveUp button LED stays dark', buttonLeds[55] ?? 0, 0);
+    sendMidi([0xB0, 55, 0]);
 }
 
 /* ── octave buttons flash white on normal (melodic) track ────────────────── */
@@ -726,13 +734,13 @@ _log('\napp-loop: octave buttons flash on melodic track');
     for (const k of Object.keys(buttonLeds)) delete buttonLeds[k];
 
     sendMidi([0xB0, 55, 127]); // MoveUp press
-    advance(1);
+    advance(2);
     eq('melodic: MoveUp shifts the active track up an octave',
         keyboardState.octave[appState.activeTrack.index], octBefore + 1);
     eq('melodic: MoveUp button lights white', buttonLeds[55], 124); // WHITE_BRIGHT
 
     sendMidi([0xB0, 55, 0]); // MoveUp release
-    advance(1);
+    advance(2);
     eq('melodic: MoveUp release returns to dim', buttonLeds[55], 16); // WHITE_DIM
 }
 
@@ -2304,12 +2312,9 @@ _log('\napp-loop: loop-mode bars pulse on the firmware channels, not on any tick
     eq('loop mode entered', seqState.loopMode, true);
     const chanOf = (n) => msgs.filter((m) => m[2] === n).map((m) => m[1] & 0x0f);
     const lastColor = (n) => msgs.filter((m) => m[2] === n).at(-1)?.[3];
-    eq('selected bar pulses with a frozen engine tick',
-        chanOf(STEP_NOTE_BASE + 1).includes(ANIM_PULSE), true);
-    eq('the other loop bar pulses on the same channel',
-        chanOf(STEP_NOTE_BASE + 2).includes(ANIM_PULSE), true);
-    eq('selected bar pulses white', lastColor(STEP_NOTE_BASE + 1), C_WHITE);
-    eq('active bar pulses the track colour',
+    eq('stopped, no bar moves', [0, 1, 2].some((b) => chanOf(STEP_NOTE_BASE + b).includes(ANIM_PULSE)), false);
+    eq('selected bar is white', lastColor(STEP_NOTE_BASE + 1), C_WHITE);
+    eq('a bar of the loop is the track colour',
         lastColor(STEP_NOTE_BASE + 2), trackColor(watchedTrack()));
     eq('a bar outside the loop is dark grey', lastColor(STEP_NOTE_BASE + 0), C_DARKGREY);
 

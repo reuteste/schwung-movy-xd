@@ -29,7 +29,7 @@ import { FN_LONGER, FN_REVERSE, FN_SHORTER, FN_WHOLE, fnOf, laneOf, modeOf, slic
 import { audioJumpHeld, audioJumpPadEvent, resetAudioJumpPads } from './audio-jump-pads.js';
 import { audioStepsHolds, audioStepsPadColor, audioStepsPadEvent, resetAudioStepsPads } from './audio-steps-pads.js';
 import { audioTakePos, setAudioRepeat } from './audio-view.js';
-import { C_WHITE, trackColor, trackColorDim } from './colors.js';
+import { C_LIGHTGREY, C_WHITE, trackColor, trackColorDim } from './colors.js';
 import { seqCmd } from './engine.js';
 import { seqState } from './state.js';
 
@@ -45,12 +45,13 @@ const pressed = new Map<number, number>();
 let planned: { start: number; len: number; step: number } | null = null;
 
 /* Pad colours (the pads' palette, not the buttons' brightness). One colour
- * a job (X10): a mode its own, length orange, a switch bright when on. */
+ * a job (X10): a mode its own, length light grey, a switch bright when on. */
 export const PAD = {
-    /* [selected, not]: LOOP Neon Green, ONE-SHOT Bright Yellow, STEPS Azure
-     * Blue, HITS Pure Red (X16), each with its very dark partner. */
-    mode: [[11, 86], [8, 80], [16, 96], [127, 66]],
-    length: 3,            // Bright Orange: ÷2, ×2, WHOLE
+    /* [selected, not]: LOOP Purple, ONE-SHOT Bright Yellow, STEPS Azure Blue,
+     * HITS Bright Orange, each with its very dark partner. No green and no red:
+     * those say playing and recording. */
+    mode: [[22, 108], [8, 80], [16, 96], [3, 70]],
+    length: C_LIGHTGREY,  // ÷2, ×2, WHOLE
     reverse: [115, 26],   // Light Magenta, dim when off
     repeat: 93,           // Teal-Cyan dim; held: white
 };

@@ -26,7 +26,6 @@ import { CHAIN_SLOTS, isMasterMacroSlot, isMasterMixSlot, isMixSlot, MASTER_FX_S
 import { drumPadLedColor } from '../keyboard/leds.js';
 import { drumNoteOfPad, drumNoteOfPhys } from '../keyboard/drum-grid.js';
 import { padVoiceSilent } from '../mixer/pad-mutes.js';
-import { WHITE_DIM } from '../seq/colors.js';
 import { padColor } from '../seq/pads.js';
 import { midiNoteName } from '../keyboard/notes.js';
 import { renderKnobsView } from '../renderer/knob-view.js';
@@ -64,6 +63,7 @@ import { currentSetUuid, sessionError, sessionFailScope, sessionPhase, sessionRe
 import { loadingStage, loadingWaitMs, renderLoadingView, splashDue } from '../renderer/loading-view.js';
 import { migrationProgress } from '../seq/migrate-action.js';
 import { captureTick } from '../seq/capture.js';
+import { voiceUnused } from '../seq/clip-lights.js';
 import { seqLedsTick, seqLedsInvalidate, displayHoldNotes } from '../seq/leds.js';
 import { ledBudgetTake, ledFrameReset, ledsDue } from '../seq/led-cache.js';
 import { seqSetLane } from '../seq/router.js';
@@ -681,14 +681,7 @@ function tickBody(): void {
             setLED(p, color, true);
         }
         appState.initLedIndex = i;
-        /* The octave arrows finish the layout, so they are part of it: if the
-         * budget cannot take them, do not mark the init done — retry next tick
-         * rather than leave them dark for good. */
-        if (appState.initLedIndex >= total && ledBudgetTake(2)) {
-            setButtonLED(MoveUp, WHITE_DIM, true);
-            setButtonLED(MoveDown, WHITE_DIM, true);
-            appState.initLedsDone = true; appState.dirty = true;
-        }
+        if (appState.initLedIndex >= total) { appState.initLedsDone = true; appState.dirty = true; }
         return;
     }
 
@@ -1141,8 +1134,7 @@ function tickBody(): void {
      * (led-cache.ts), so a pad turns green the moment its note sounds — from
      * the sequencer gate (activeHasNote) or from
      * the user physically holding it (the live-note ledger) — and reverts when it
-     * stops. Green wins over the white "selected" pad and the resting track
-     * color (priority lives in drumPadLedColor). In Session mode the clip grid
+     * stops (priority lives in drumPadLedColor). In Session mode the clip grid
      * owns the pads (painted by seqLedsTick). synthModel/isDrum come
      * from the synth slot regardless of the active chain index, so drum pads
      * light up even on FX parameter pages. */
@@ -1161,8 +1153,6 @@ function tickBody(): void {
             // pads. (A track switch already opened one above.)
             if (!appState.drumActive) {
                 drumCacheStale = true;
-                setButtonLED(MoveUp, Black, true);
-                setButtonLED(MoveDown, Black, true);
             }
             // Invalidate once so non-grid pads (past the rack's width → Black) and every grid
             // pad overwrite colours left by the previous layout, which the
@@ -1179,11 +1169,13 @@ function tickBody(): void {
                 // the engine's pad map use, so "is it sounding" cannot disagree
                 // with what a press sends. -1 = not part of the rack.
                 const note = drumNoteOfPhys(p, PAD_MIN, drumCfg);
-                const playing = note >= 0 && (activeHasNote(track, note) || isSounding(p));
                 /* A frozen track plays no notes: its pads are dark. */
                 const color = isFrozen(track) || trackIsAudio(track) ? 0
-                    : drumPadLedColor(p, PAD_MIN, drumCfg, sel, track, playing,
-                                      note >= 0 && padVoiceSilent(note));
+                    : drumPadLedColor(p, PAD_MIN, drumCfg, sel, track, {
+                        held: isSounding(p), playing: note >= 0 && activeHasNote(track, note),
+                        silent: note >= 0 && padVoiceSilent(note),
+                        unused: seqState.reportedTrack === track && voiceUnused(note),
+                    });
                 if (drumCache[i] !== color) {
                     if (!ledBudgetTake()) continue;   // cache left stale: retries next tick
                     drumCache[i] = color;
@@ -1198,10 +1190,6 @@ function tickBody(): void {
         appState.initLedIndex = 0;
         chromaticCache.fill(0);
         drumCache.fill(0);
-        if (!seqState.sessionMode) {
-            setButtonLED(MoveUp, WHITE_DIM, true);
-            setButtonLED(MoveDown, WHITE_DIM, true);
-        }
     }
 
     /* Chromatic pad update, on the same ticks: green for sequencer-active or
