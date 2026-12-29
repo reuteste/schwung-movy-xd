@@ -65,6 +65,10 @@ The [manual](https://reuteste.github.io/schwung-movy-xd/manual/) explains all of
 
 Movy XD is made from Movy 0.38.1 and keeps everything it does.
 
+<p align="center">
+  <img src="manual/images/demo.gif" width="600" alt="Animation of what is new: audio tracks, slices, track types, chord pads, pitch, slide and bend for a step, macros, the mixer, saved sounds and stems">
+</p>
+
 **Added**
 
 - **Audio tracks** that record, load, slice and stretch audio
