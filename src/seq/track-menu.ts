@@ -1,46 +1,46 @@
-/* The track menu: Shift + a track button. A list drawn like Settings
- * (flags-view.ts): TYPE and NOTES TO (track/track-type.ts: click, turn the
- * jog to pick, click to set, Back to leave it as it was), FREEZE T3 (UNFREEZE on a frozen track), SAVE SOUND and
- * LOAD SOUND (sound/sound-menu.ts), then PRESSURE, or on an audio track INPUT,
- * IN GAIN and MONITOR (seq/track-menu-below.ts). Jog turns pick a row, a click acts, Back
- * closes. It opens for the pressed track
- * WITHOUT switching to it (user, 2026-11-08): freeze T5 while working on T2.
+/* The track menu: Shift + a track button (list-view.ts). TYPE and NOTES TO
+ * (track/track-type.ts), FREEZE or UNFREEZE, SAVE SOUND and LOAD SOUND
+ * (sound/sound-menu.ts), then the rows of track-menu-below.ts. It opens for
+ * the pressed track WITHOUT switching to it (user, 2026-11-08): freeze T5
+ * while working on T2.
+ *
+ * A click opens a value, the jog picks, a click sets it and Back leaves it.
+ * Knob 1 changes it at once; only TYPE waits for the click, because a type can
+ * cost the synth and is seen on the pads first.
  *
  * Unfreeze with the transport running stops it (the synth reload blocks the
- * audio, lib.rs `unfrz`): the first click arms (`CONFIRM?`, the hint saying
- * play stops), the second unfreezes — Settings' click-twice pattern (migrate-action.ts).
- * TYPE → AUDIO on a track with a synth or clips asks the same way: the synth
- * and MIDI FX are unloaded (seq/audio-track.ts). An audio track has nothing
- * to freeze. */
+ * audio, lib.rs `unfrz`), and TYPE → AUDIO on a track with a synth or clips
+ * unloads the synth and MIDI FX (seq/audio-track.ts): both ask first
+ * (seq/list-input.ts). An audio track has nothing to freeze. */
 
 import { seqState } from './state.js';
 import { isFrozen, freezeConfirm } from './freeze.js';
-import type { FlagsPageVM } from './flags-page-vm.js';
+import type { ListVM } from '../renderer/list-view.js';
+import { listAsk, listMove, listOpened, listQuestion } from './list-input.js';
+import { countDetents } from './detent.js';
+import { appState, VIEW_CHAIN } from '../app/state.js';
+import { selectTrack } from '../track/focus.js';
 import { openSoundList, saveSoundFlow } from '../sound/sound-menu.js';
 import { TRACK_TYPES, TYPE_LABELS, type TrackType, trackType, noteToOf, noteToChoices, isNoteDestination,
          setTrackType, setNoteTo, trackTypeSnapshot } from '../track/track-type.js';
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { recordUiOp } from '../undo/record.js';
 import { audioNeedsConfirm, makeAudioTrack } from './audio-track.js';
-import { TYPE_HINTS, AUDIO_CONFIRM } from './type-picker-vm.js';
+import { TYPE_HINTS } from './type-picker-vm.js';
 import { belowRow, belowChoices, belowCurrent, belowHint, belowSet, belowRowsVM, belowSig, rowCount } from './track-menu-below.js';
 
 /* `pick` >= 0 while a TYPE or NOTES TO value is being chosen: an index into
  * `choices()`. */
-const state = { track: -1, armed: false, row: 0, pick: -1, audioArmed: false };
+const state = { track: -1, row: 0, pick: -1 };
+const turned: number[] = [];
 export const ROW_TYPE = 0, ROW_NOTETO = 1, ROW_FREEZE = 2, ROW_SAVE = 3, ROW_LOAD = 4;
 
-export function trackMenuActive(): boolean {
-    return state.track >= 0;
-}
-
-export function trackMenuTrack(): number {
-    return state.track;
-}
-
+export function trackMenuActive(): boolean { return state.track >= 0; }
+export function trackMenuTrack(): number { return state.track; }
 export function openTrackMenu(track: number): void {
+    listOpened();
     state.track = track;
-    state.armed = false;
+    turned.length = 0;
     state.row = ROW_FREEZE;   // freeze stays one click; TYPE is a jog up
     state.pick = -1;
 }
@@ -49,15 +49,13 @@ export function trackMenuRow(): number { return state.row; }
 
 /** Whether a TYPE or NOTES TO value is being picked (Back cancels it). */
 export function trackMenuPicking(): boolean { return state.pick >= 0; }
-export function trackMenuCancelPick(): void { state.pick = -1; state.audioArmed = false; }
+export function trackMenuCancelPick(): void { state.pick = -1; }
 
 /** The type under the cursor while TYPE is being picked (the SELECT TYPE
  *  screen, seq/type-picker-vm.ts), else null. */
 export function trackMenuTypeCursor(): TrackType | null {
     return state.track >= 0 && state.pick >= 0 && state.row === ROW_TYPE ? TRACK_TYPES[state.pick] ?? null : null;
 }
-export function trackMenuAudioArmed(): boolean { return state.audioArmed; }
-
 
 const noteToLabel = (d: number): string => (d < 0 ? 'OWN' : 'T' + (d + 1));
 
@@ -74,25 +72,35 @@ function current(): string | number {
 }
 
 export function trackMenuJog(delta: number): void {
-    if (state.pick >= 0) {
-        state.audioArmed = false;
-        const n = choices().length;
-        state.pick = Math.max(0, Math.min(n - 1, state.pick + (delta > 0 ? 1 : -1)));
-        return;
-    }
-    state.row = Math.max(0, Math.min(rowCount(state.track) - 1, state.row + (delta > 0 ? 1 : -1)));
-    state.armed = false;
+    if (state.pick >= 0) { state.pick = listMove(state.pick, choices().length, delta); return; }
+    state.row = listMove(state.row, rowCount(state.track), delta);
+    turned.length = 0;
 }
 
-export function closeTrackMenu(): void {
-    state.track = -1;
-    state.armed = false;
-    state.pick = -1;
-    state.audioArmed = false;
+/** Knob 1, in raw encoder units. */
+export function trackMenuKnob(delta: number): void {
+    const row = state.row, list = row === ROW_TYPE || row === ROW_NOTETO || belowRow(row) ? choices() : [];
+    if (list.length === 0) return;
+    /* A long list needs a finer turn, or its far end is out of reach. */
+    const steps = countDetents(turned, 0, delta, list.length > 12 ? 4 : 8);
+    if (steps === 0) return;
+    const at = state.pick >= 0 ? state.pick : Math.max(0, list.indexOf(current()));
+    const to = Math.max(0, Math.min(list.length - 1, at + steps));
+    if (state.pick >= 0 || row === ROW_TYPE) { state.pick = to; return; }
+    if (to !== at) setValue(state.track, list[to], CLOSE.TOUCH_RELEASE);
 }
 
-function stops(): boolean {
-    return isFrozen(state.track) && seqState.playing;
+export function closeTrackMenu(): void { state.track = -1; state.pick = -1; }
+
+function stops(): boolean { return isFrozen(state.track) && seqState.playing; }
+
+/** Freeze or unfreeze, and land on the track: a freeze shows its waveform
+ *  growing while it records, an unfreeze its synth coming back. */
+function freezeRow(t: number, name: string): void {
+    freezeConfirm(t, isFrozen(t), name);
+    closeTrackMenu();
+    selectTrack(t);
+    appState.currentView = VIEW_CHAIN;
 }
 
 /** Jog click on the row. `name` is the track's synth, while it is loaded (the
@@ -104,12 +112,9 @@ export function trackMenuClick(name: string): void {
     if (state.row === ROW_SAVE) { closeTrackMenu(); saveSoundFlow(t); return; }
     if (state.row === ROW_LOAD) { closeTrackMenu(); openSoundList(t); return; }
     if (trackType(t) === 'audio') return;   // nothing to freeze
-    if (stops() && !state.armed) {
-        state.armed = true;
-        return;
-    }
-    freezeConfirm(t, isFrozen(t), name);
-    closeTrackMenu();
+    if (!stops()) { freezeRow(t, name); return; }
+    listAsk({ verb: 'UNFREEZE', name: 'T' + (t + 1), note: 'PLAY STOPS',
+              run: () => freezeRow(t, name), live: () => state.track === t && state.row === ROW_FREEZE && stops() });
 }
 
 /* First click opens the pick on the value as it is; the second sets the
@@ -118,80 +123,76 @@ function pickClick(t: number, synthLoaded: boolean): void {
     const list = choices();
     if (state.pick < 0) {
         state.pick = Math.max(0, list.indexOf(current()));
-        state.audioArmed = false;
         return;
     }
     const v = list[state.pick];
-    if (belowRow(state.row)) { state.pick = -1; if (v !== current()) belowSet(t, state.row, v as number); return; }
-    if (v === 'audio' && v !== current()) {
-        if (!state.audioArmed && audioNeedsConfirm(t, synthLoaded)) { state.audioArmed = true; return; }
-        state.pick = -1;
-        state.audioArmed = false;
-        makeAudioTrack(t);
+    if (state.row === ROW_TYPE && v === 'audio' && v !== current()) {
+        const run = (): void => { state.pick = -1; makeAudioTrack(t); };
+        if (!audioNeedsConfirm(t, synthLoaded)) { run(); return; }
+        listAsk({ verb: 'UNLOAD', name: 'SYNTH AND MIDI FX', run,
+                  live: () => state.track === t && state.row === ROW_TYPE && state.pick >= 0 });
         return;
     }
     state.pick = -1;
-    if (v === undefined || v === current()) return;
+    if (v !== undefined && v !== current()) setValue(t, v, CLOSE.IMMEDIATE);
+}
+
+/** Set the row's value as an edit that closes as `close` says: a click is one
+ *  undo step, and so is a turn of the knob. */
+function setValue(t: number, v: string | number, close: number): void {
+    if (belowRow(state.row)) { belowSet(t, state.row, v as number, close); return; }
     const before = JSON.stringify(trackTypeSnapshot());
     const isType = state.row === ROW_TYPE;
     if (isType) setTrackType(t, v as typeof TRACK_TYPES[number]);
     else if (!setNoteTo(t, v as number)) return;
-    beginEdit({ key: 'tracktype:' + t, verb: isType ? 'TYPE' : 'NOTES TO', target: 'T' + (t + 1),
+    beginEdit({ key: 'tracktype:' + t + state.row, verb: isType ? 'TYPE' : 'NOTES TO', target: 'T' + (t + 1),
                 detail: isType ? TYPE_LABELS[v as typeof TRACK_TYPES[number]] : noteToLabel(v as number),
-                close: CLOSE.IMMEDIATE, seq: false });
+                close, seq: false });
     recordUiOp('tracktype', before, JSON.stringify(trackTypeSnapshot()));
-    endEdit();
+    if (close === CLOSE.IMMEDIATE) endEdit();
 }
 
 /** Changes whenever the menu would draw differently (freeze-screen.ts). */
 export function trackMenuSig(): string {
-    return state.track < 0 ? '' : state.track + ':' + state.row + (state.armed ? 'a' : '') + (isFrozen(state.track) ? 'f' : '')
-        + (seqState.playing ? 'p' : '') + ':' + state.pick + (state.audioArmed ? 'A' : '') + ':' + trackType(state.track) + noteToOf(state.track) + belowSig(state.track);
+    return state.track < 0 ? '' : state.track + ':' + state.row + (listQuestion() ? 'q' : '') + (isFrozen(state.track) ? 'f' : '')
+        + (seqState.playing ? 'p' : '') + ':' + state.pick + ':' + trackType(state.track) + noteToOf(state.track) + belowSig(state.track);
 }
 
-export function buildTrackMenuVM(): FlagsPageVM {
-    const label = 'T' + (state.track + 1);
-    const frozen = isFrozen(state.track);
-    /* An arm the transport no longer needs (Stop pressed meanwhile) is gone. */
-    if (!stops()) state.armed = false;
-    const isAudio = trackType(state.track) === 'audio';
-    if (state.row >= rowCount(state.track)) { state.row = ROW_FREEZE; state.pick = -1; }
-    const freezeHint = isAudio ? 'An audio track plays its recordings: nothing to freeze.'
-        : state.armed ? 'Click again: play stops, the synth comes back.'
-        : frozen ? 'Brings the synth back.' + (stops() ? ' Stops play.' : '')
-                 : 'Records every clip. Saves CPU.';
+export function buildTrackMenuVM(): ListVM {
     const t = state.track;
+    const frozen = isFrozen(t);
+    const isAudio = trackType(t) === 'audio';
+    if (state.row >= rowCount(t)) { state.row = ROW_FREEZE; state.pick = -1; }
+    const row = state.row, picking = state.pick >= 0;
+    const picked = (r: number): string | number | null => (picking && row === r ? choices()[state.pick] ?? null : null);
     const sending = noteToOf(t) >= 0;
-    const typeHint = state.audioArmed ? AUDIO_CONFIRM
-        : sending ? 'Follows ' + noteToLabel(noteToOf(t)) + ', which plays its notes.'
-        : TYPE_HINTS[trackType(t)];
-    const noteHint = state.pick >= 0 && state.row === ROW_NOTETO ? 'Turn to pick, click to set.'
-        : isNoteDestination(t) ? 'Another track sends its notes here.'
-        : 'Plays this track\'s notes on another track\'s synth.';
-    const hints = [typeHint, noteHint, freezeHint, 'Saves this track\'s sound under a name.', 'Puts a saved sound on this track.'];
-    const picking = (row: number): string | number | null =>
-        state.pick >= 0 && state.row === row ? choices()[state.pick] ?? null : null;
-    const pt = picking(ROW_TYPE), pn = picking(ROW_NOTETO);
-    const typeValue = state.audioArmed ? 'CONFIRM?'
-        : pt !== null ? '< ' + TYPE_LABELS[pt as typeof TRACK_TYPES[number]] + ' >'
-        : sending ? '(' + noteToLabel(noteToOf(t)) + ')' : TYPE_LABELS[trackType(t)];
-    const noteValue = pn !== null ? '< ' + noteToLabel(pn as number) + ' >'
-        : isNoteDestination(t) ? '-' : noteToLabel(noteToOf(t));
+    const pt = picked(ROW_TYPE), pn = picked(ROW_NOTETO), pb = picked(row) as number | null;
+    const help = belowRow(row) ? belowHint(t, row, pb) : [
+        sending ? 'Follows ' + noteToLabel(noteToOf(t)) + ', which plays its notes.' : TYPE_HINTS[trackType(t)],
+        isNoteDestination(t) ? 'Another track sends its notes here.' : 'Plays this track\'s notes on another track\'s synth.',
+        isAudio ? 'An audio track plays its recordings: nothing to freeze.'
+            : frozen ? 'Brings the synth back.' + (stops() ? ' Stops play.' : '') : 'Records every clip. Saves CPU.',
+        'Saves this track\'s sound under a name.', 'Puts a saved sound on this track.',
+    ][row];
+    const typeName = (ty: string | number): string => TYPE_LABELS[ty as TrackType];
     return {
+        tab: String(t + 1), name: 'TRACK',
         rows: [
-            { name: 'TYPE', value: typeValue, selected: state.row === ROW_TYPE },
-            { name: 'NOTES TO', value: noteValue, selected: state.row === ROW_NOTETO },
-            { name: (frozen ? 'UNFREEZE ' : 'FREEZE ') + label, value: isAudio ? '-' : state.armed ? 'CONFIRM?' : '>',
-              selected: state.row === ROW_FREEZE },
-            { name: 'SAVE SOUND', value: '>', selected: state.row === ROW_SAVE },
-            { name: 'LOAD SOUND', value: '>', selected: state.row === ROW_LOAD },
-            ...belowRowsVM(t, state.row, picking(state.row) as number | null),
+            { name: 'TYPE', value: pt !== null ? '< ' + typeName(pt) + ' >'
+                : sending ? '(' + noteToLabel(noteToOf(t)) + ')' : typeName(trackType(t)) },
+            { name: 'NOTES TO', value: pn !== null ? '< ' + noteToLabel(pn as number) + ' >'
+                : isNoteDestination(t) ? '-' : noteToLabel(noteToOf(t)) },
+            { name: frozen ? 'UNFREEZE' : 'FREEZE', value: isAudio ? '-' : '>' },
+            { name: 'SAVE SOUND', value: '>' },
+            { name: 'LOAD SOUND', value: '>' },
+            ...belowRowsVM(t, row, pb),
         ],
-        selected: state.row,
-        hint: belowRow(state.row) ? belowHint(t, state.row, picking(state.row) as number | null) : hints[state.row],
+        selected: row,
+        help,
+        hints: picking ? [['JOG', 'CHANGE'], ['CLICK', 'SET']]
+            : [['CLICK', row === ROW_TYPE || row === ROW_NOTETO || belowRow(row) ? 'CHANGE' : row === ROW_FREEZE ? 'START' : 'OPEN'], ['BACK', 'CLOSE']],
+        ask: listQuestion(),
     };
 }
 
-export function resetTrackMenu(): void {
-    closeTrackMenu();
-}
+export function resetTrackMenu(): void { closeTrackMenu(); }

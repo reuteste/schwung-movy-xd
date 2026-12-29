@@ -49,7 +49,7 @@ import {
 } from '../../dist/esm/renderer/schwung-page-batch.js';
 import { resetPorts } from '../../dist/esm/track/registry.js';
 import { serializeUiState, applyUiState, resetUiState } from '../../dist/esm/seq/ui-state.js';
-import { VISIBLE_ROWS, firstVisibleRow, HINT_W, HINT_LINES } from '../../dist/esm/renderer/flags-view.js';
+import { listFirst, listRows, HELP_W, HELP_LINES } from '../../dist/esm/renderer/list-view.js';
 import { wrapWords } from '../../dist/esm/renderer/wrap.js';
 import { fontWidth } from '../../dist/esm/font/index.js';
 import { W } from '../../dist/esm/renderer/layout.js';
@@ -257,8 +257,8 @@ export {
     schwungPageFor, schwungGridReload, schwungGridDrop,
     batchKeys, fill, KEEP_EPOCHS, BATCH_MAX_KEYS, BATCH_VALUE_MAX,
     flagsPageState, flagsRowCount, backupsRowSelected, clickRowSelected, migrateRowSelected, actionRowSelected, flagsPageActive, flagsPageJog, resetFlagsPage,
-    buildFlagsPageVM, VISIBLE_ROWS, firstVisibleRow, resetPorts,
-    wrapWords, HINT_W, HINT_LINES, DETENT_DIV, fontWidth, W,
+    buildFlagsPageVM, listFirst, listRows, resetPorts,
+    wrapWords, HELP_W, HELP_LINES, DETENT_DIV, fontWidth, W,
     serializeUiState, applyUiState, resetUiState,
     readPrefModuleBlacklist, readPrefClickDb, clickVolumeTurn, clickVolumeLabel, resetClickVolume,
     readPrefLink, linkSettingOn, linkSettingToggle, linkSettingTurn, linkSettingLabel, resetLinkSetting, linkRowSelected,

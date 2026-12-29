@@ -3,13 +3,8 @@
 
 import { versionRows } from './version-wire.js';
 import type { VersionWhy } from './version-wire.js';
-
-export interface VersionsRowVM {
-    age: string; why: string; clips: string; seqOnly: boolean;
-}
-export interface VersionsPageVM {
-    rows: VersionsRowVM[]; selected: number; confirming: boolean; empty: boolean;
-}
+import type { ListVM } from '../renderer/list-view.js';
+import { listQuestion } from './list-input.js';
 
 /* Short on purpose: three columns share 128 pixels, and the reason is the least
  * load-bearing of them. PRE- rather than BEFORE because "WIPE" alone reads as
@@ -36,14 +31,15 @@ export function agoLabel(ms: number, now: number): string {
     return Math.floor(d / DAY) + 'D AGO';
 }
 
-export function buildVersionsPageVM(now: number): VersionsPageVM {
+export function buildVersionsPageVM(now: number, selected: number): ListVM {
     const rows = versionRows().map((r) => ({
-        age: agoLabel(r.ms, now),
-        why: WHY_LABEL[r.why],
-        clips: r.clips === 1 ? '1 CLIP' : r.clips + ' CLIPS',
-        /* Neither half: the sequence comes back and everything else stays as
-         * it is. A version carrying chains alone still restores instruments. */
-        seqOnly: !r.ui && !r.ch,
+        name: agoLabel(r.ms, now),
+        mid: WHY_LABEL[r.why],
+        /* The star: neither half beside the sequence, which comes back while
+         * everything else stays as it is. A version carrying chains alone still
+         * restores instruments. */
+        value: (r.clips === 1 ? '1 CLIP' : r.clips + ' CLIPS') + (!r.ui && !r.ch ? '*' : ''),
     }));
-    return { rows, selected: 0, confirming: false, empty: rows.length === 0 };
+    return { tab: 'BACKUPS', rows, selected: Math.max(0, Math.min(selected, rows.length - 1)), empty: 'NO BACKUPS YET',
+             hints: rows.length ? [['CLICK', 'RESTORE'], ['BACK', 'CLOSE']] : [['BACK', 'CLOSE']], ask: listQuestion() };
 }

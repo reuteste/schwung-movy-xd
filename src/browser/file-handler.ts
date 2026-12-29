@@ -6,6 +6,7 @@ import { appState, VIEW_FILE_BROWSE } from '../app/state.js';
 import { dirname } from '../model/path.js';
 import { fileContentAllows } from '../model/file-validate.js';
 import { seqToast } from '../seq/render.js';
+import { listMove, listOpened } from '../seq/list-input.js';
 import type { FileBrowseDecl } from '../types/param.js';
 import { audioBrowseCancel, audioBrowseCursor, audioBrowseDir, audioBrowsePick, isAudioBrowse } from '../seq/audio-browse.js';
 import { previewBegin, previewCursorMoved, previewDirEntered, previewEnd, previewOriginal } from './file-preview.js';
@@ -65,8 +66,9 @@ export function openFileBrowser(
         if (idx >= 0) selectedIndex = idx;
     }
 
+    listOpened();
     appState.fileBrowserState = {
-        paramSlot, componentKey, paramKey, gi,
+        paramSlot, componentKey, paramKey, gi, loadedPath: currentPath,
         root, filter, currentDir: startDir,
         items, selectedIndex, requireContains,
     };
@@ -78,7 +80,7 @@ export function openFileBrowser(
 export function navigateFileBrowser(delta: number): void {
     const state = appState.fileBrowserState;
     if (!state) return;
-    state.selectedIndex = Math.max(0, Math.min(state.items.length - 1, state.selectedIndex + delta));
+    state.selectedIndex = listMove(state.selectedIndex, state.items.length, delta);
     if (isAudioBrowse(state)) audioBrowseCursor(state, Date.now());
     else previewCursorMoved(state, Date.now());
     appState.dirty = true;

@@ -119,7 +119,9 @@ await esbuild.build({
         resolve(root, 'src/renderer/header.ts'),
         resolve(root, 'src/renderer/kit.ts'),
         resolve(root, 'src/renderer/keys-view.ts'),
-        resolve(root, 'src/renderer/browse-view.ts'),
+        resolve(root, 'src/renderer/list-view.ts'),
+        resolve(root, 'src/seq/list-input.ts'),
+        resolve(root, 'src/app/master-nav.ts'),
         resolve(root, 'src/browser/browse-vm.ts'),
         resolve(root, 'src/seq/clip-map-vm.ts'),
         resolve(root, 'src/renderer/clip-map-view.ts'),
@@ -127,7 +129,6 @@ await esbuild.build({
         /* The other browser — the one a file parameter dives into. An entry
          * point for the same reason as its sibling: the screenshot scene has to
          * render it, and folded into a chunk there is no path to import. */
-        resolve(root, 'src/renderer/file-browse-view.ts'),
         resolve(root, 'src/renderer/chain-view.ts'),
         resolve(root, 'src/renderer/overlay.ts'),
         resolve(root, 'src/renderer/leave-modal-view.ts'),
@@ -395,9 +396,7 @@ await esbuild.build({
         resolve(root, 'src/seq/sets-page-vm.ts'),
         resolve(root, 'src/seq/sets-page.ts'),
         resolve(root, 'src/seq/set-lib-session.ts'),
-        resolve(root, 'src/renderer/sets-view.ts'),
         resolve(root, 'src/renderer/button-icons.ts'),
-        resolve(root, 'src/renderer/versions-view.ts'),
         resolve(root, 'src/seq/held.ts'),
         resolve(root, 'src/seq/buttons.ts'),
         resolve(root, 'src/keyboard/leds.ts'),
@@ -457,7 +456,6 @@ await esbuild.build({
         resolve(root, 'src/seq/cpu-scale.ts'),
         resolve(root, 'src/seq/flags-page.ts'),
         resolve(root, 'src/seq/flags-page-vm.ts'),
-        resolve(root, 'src/renderer/flags-view.ts'),
         resolve(root, 'src/renderer/wrap.ts'),
         resolve(root, 'src/renderer/layout.ts'),
         resolve(root, 'src/renderer/value-row.ts'),

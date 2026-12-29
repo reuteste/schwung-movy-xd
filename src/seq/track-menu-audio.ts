@@ -40,24 +40,23 @@ export function audioSig(t: number): string { return JSON.stringify(audioInputOf
 export function audioHint(row: number): string { return HINTS[row - ROW_INPUT] ?? ''; }
 
 /** Set the row's value on track `t`, one undo step. */
-export function audioSet(t: number, row: number, v: number): void {
+export function audioSet(t: number, row: number, v: number, close: number): void {
     const before = JSON.stringify(audioInputSnapshot());
     setAudioInput(t, { ...audioInputOf(t), [FIELDS[row - ROW_INPUT]]: v });
     markUiStateDirty();
-    beginEdit({ key: 'audioinput:' + t, verb: NAMES[row - ROW_INPUT], target: 'T' + (t + 1),
-                detail: audioLabel(row, v), close: CLOSE.IMMEDIATE, seq: false });
+    beginEdit({ key: 'audioinput:' + t + row, verb: NAMES[row - ROW_INPUT], target: 'T' + (t + 1),
+                detail: audioLabel(row, v), close, seq: false });
     recordUiOp('audioinput', before, JSON.stringify(audioInputSnapshot()));
-    endEdit();
+    if (close === CLOSE.IMMEDIATE) endEdit();
 }
 
 /** The three rows; `picked` is the value being picked on the selected row. */
-export function audioRowsVM(t: number, selected: number, picked: number | null): { name: string; value: string; selected: boolean }[] {
+export function audioRowsVM(t: number, selected: number, picked: number | null): { name: string; value: string }[] {
     return NAMES.map((name, i) => {
         const row = ROW_INPUT + i;
-        const sel = selected === row;
         const resampling = row === ROW_MONITOR && audioInputOf(t).mode > 2;
-        const value = sel && picked !== null ? '< ' + audioLabel(row, picked) + ' >'
+        const value = selected === row && picked !== null ? '< ' + audioLabel(row, picked) + ' >'
             : resampling ? '-' : audioLabel(row, audioCurrent(t, row));
-        return { name, value, selected: sel };
+        return { name, value };
     });
 }

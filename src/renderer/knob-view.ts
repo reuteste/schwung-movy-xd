@@ -40,7 +40,7 @@ export function headerRightText(vm: ViewModel, chrome?: PageChrome): string {
 
 export function renderKnobsView(vm: ViewModel, jogTouched = false, slot: number | 'MASTER' = 0,
                                 body: () => void = () => {}, bank?: BankOverride,
-                                chrome?: PageChrome): void {
+                                chrome?: PageChrome, virtual = false): void {
     clear_screen();
 
     /* The held param's readout is the page's own (Schwung's header). */
@@ -85,7 +85,7 @@ export function renderKnobsView(vm: ViewModel, jogTouched = false, slot: number 
 
     // Limit reached + a step held: tell the user only the assigned lanes are editable.
     if (vm.automationHeld && vm.automationPoolFull) drawJogToast(AUTO_LANES + ' AUTOMATION LANES — FULL');
-    else if (jogTouched)      drawHintBar([['CLICK', 'SWAP MODULE']]);
+    else if (jogTouched)      drawHintBar(virtual ? [['CLICK', 'PAGES']] : [['SHIFT+CLICK', 'SWAP'], ['CLICK', 'PAGE']]);
     /* THE FOOTER IS THE LAST RESORT FOR THOSE ROWS, not a layer over them. A
      * toast and a Schwung hint band occupy the same rows (57..63), so one has to lose: it is the footer, because a
      * toast is about THIS MOMENT and the hints are always true. Drawing it last

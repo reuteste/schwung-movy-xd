@@ -1,8 +1,8 @@
 /* Settings page: a scrolling list of actions, opened with Shift+Step 2 and
  * closed with Back.
  *
- * Jog scrolls the selection and the jog click acts on it. The knobs do
- * nothing here.
+ * Jog scrolls the selection and the jog click acts on it. Knob 1 changes the
+ * value of the selected row, where it has one; so does click, turn, click.
  *
  * Sibling of Set Params and Clip Params in the param-page.ts layer, so one Back
  * leaves all three and a track button closes them. No `active` flag lives here:
@@ -10,9 +10,15 @@
  * what a second hand-synced copy of that fact costs. */
 
 import { appState, VIEW_FLAGS } from '../app/state.js';
+import { clickVolumeDb, clickVolumeTurn } from './click-volume.js';
+import { linkSettingToggle, linkSettingTurn } from './link-setting.js';
+import { listMove, listOpened } from './list-input.js';
+import { openParamPage } from './param-page.js';
 
 export const flagsPageState = {
     selected: 0,        // index into ACTION_ROWS
+    /** The jog changes the selected row's value; what it was, for Back. */
+    editing: null as number | null,
 };
 
 export function flagsPageActive(): boolean {
@@ -32,7 +38,7 @@ export function flagsPageActive(): boolean {
 export const ACTION_ROWS = [
     /* First, not last: the device scenarios reach BACKUPS by clamping onto the
      * last row and stepping up one, so MIGRATE FROM MOVE must stay last. */
-    { name: 'CLICK VOLUME', hint: 'Metronome loudness. Turn knob 1: 0 to +11 dB.' },
+    { name: 'CLICK VOLUME', hint: 'How loud the metronome is.' },
     { name: 'LINK', hint: 'Ableton Link: share tempo, Play and audio with Live.' },
     { name: 'BACKUPS', hint: 'Older versions of this set. Restore one.' },
     /* Its hint and value are live (migrate-action.ts); these are the fallback. */
@@ -54,15 +60,44 @@ export function linkRowSelected(): boolean { return rowIs('LINK'); }
 export function backupsRowSelected(): boolean { return rowIs('BACKUPS'); }
 export function migrateRowSelected(): boolean { return rowIs('MIGRATE FROM MOVE'); }
 
-/** Jog: move the selection. Clamped rather than wrapped, so the ends of a list
- *  that will grow stay findable by feel. */
+export function openFlagsPage(): void {
+    listOpened();
+    flagsPageState.editing = null;
+    openParamPage(VIEW_FLAGS);
+}
+
+/** Jog: move the selection, or the value while the row is being changed. */
 export function flagsPageJog(delta: number): void {
-    flagsPageState.selected =
-        Math.max(0, Math.min(flagsRowCount() - 1, flagsPageState.selected + delta));
+    if (flagsPageState.editing !== null) { clickVolumeTurn(delta); return; }
+    flagsPageState.selected = listMove(flagsPageState.selected, flagsRowCount(), delta);
+}
+
+/** Knob 1. */
+export function flagsPageKnob(delta: number): boolean {
+    if (clickRowSelected()) return clickVolumeTurn(delta);
+    return linkRowSelected() && linkSettingTurn(delta);
+}
+
+/** Jog click on a row that holds a value. A switch has nothing to turn to, so
+ *  LINK flips at once. False: the row is not one. */
+export function flagsPageClick(): boolean {
+    if (linkRowSelected()) linkSettingToggle();
+    else if (clickRowSelected()) flagsPageState.editing = flagsPageState.editing === null ? clickVolumeDb() : null;
+    else return false;
+    return true;
+}
+
+/** Back while a value is being changed puts it back as it was. */
+export function flagsPageBack(): boolean {
+    if (flagsPageState.editing === null) return false;
+    clickVolumeTurn(flagsPageState.editing - clickVolumeDb());
+    flagsPageState.editing = null;
+    return true;
 }
 
 /** The selection is NOT reset on leaving — coming back to the page you were
  *  just on should land where you left it, the way a knob page keeps its bank. */
 export function resetFlagsPage(): void {
     flagsPageState.selected = 0;
+    flagsPageState.editing = null;
 }

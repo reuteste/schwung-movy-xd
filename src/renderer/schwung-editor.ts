@@ -21,6 +21,7 @@ import type { SchwungIntent, SchwungPage } from './schwung-page.js';
 import type { SourcePicker } from './schwung-page-source.js';
 import { schwungLib } from './schwung-lib.js';
 import { movyCtx } from './schwung-ctx.js';
+import { listMove, listOpened } from '../seq/list-input.js';
 
 interface EditorState {
     intent: SchwungIntent;
@@ -59,15 +60,15 @@ export function openSchwungEditor(intent: SchwungIntent | null, page: SchwungPag
     if (!Array.isArray(options) || options.length < 2) return false;
     const at = door ? door.index : (typeof intent.index === 'number' ? intent.index : 0);
     const i = Math.max(0, Math.min(options.length - 1, at));
+    listOpened();
     state = { intent, page, options, index: i, mark: i, door };
     return true;
 }
 
 /** Move the cursor. Clamped, not wrapped — the same as every other list here. */
-export function schwungEditorJog(dir: number): void {
+export function schwungEditorJog(delta: number): void {
     if (!state) return;
-    const n = state.options.length;
-    state.index = Math.max(0, Math.min(n - 1, state.index + (dir > 0 ? 1 : -1)));
+    state.index = listMove(state.index, state.options.length, delta);
 }
 
 /** Take the option under the cursor and close. */

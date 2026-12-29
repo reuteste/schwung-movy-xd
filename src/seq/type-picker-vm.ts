@@ -14,7 +14,7 @@ export type TypeIcon = 'keys' | 'drum' | 'note' | 'wave';
 
 export type TypePickerRow = { label: string; icon: TypeIcon; current: boolean; selected: boolean };
 
-export type TypePickerVM = { title: string; rows: TypePickerRow[]; desc: string };
+export type TypePickerVM = { tab: string; rows: TypePickerRow[]; desc: string };
 
 /** What each type does, beside the list. Short: the column is narrow. */
 export const TYPE_HINTS: Record<TrackType, string> = {
@@ -24,8 +24,6 @@ export const TYPE_HINTS: Record<TrackType, string> = {
     mono: 'Melodic, one note at a time. Ties and slides join notes.',
     audio: 'Records the audio input into clips. Plays them through FX 1 and FX 2.',
 };
-
-export const AUDIO_CONFIRM = 'Click again: the synth and MIDI FX are unloaded.';
 
 /** The type AUTO stands for on a track: DRUM when its synth has drum voices. */
 export function resolveType(ty: TrackType, autoDrum: boolean): TrackType {
@@ -38,15 +36,15 @@ export function typeIcon(ty: TrackType, autoDrum: boolean): TypeIcon {
     return ICONS[resolveType(ty, autoDrum)];
 }
 
-/** `cursor`: the row under the jog; `armed`: AUDIO asks before it unloads. */
+/** `cursor`: the row under the jog. */
 export function buildTypePickerVM(track: number, cursor: TrackType, current: TrackType,
-                                  autoDrum: boolean, armed: boolean): TypePickerVM {
+                                  autoDrum: boolean): TypePickerVM {
     return {
-        title: 'SELECT TYPE (T' + (track + 1) + ')',
+        tab: String(track + 1),
         rows: TRACK_TYPES.map((ty) => ({
             label: TYPE_LABELS[ty], icon: typeIcon(ty, autoDrum),
             current: ty === current, selected: ty === cursor,
         })),
-        desc: armed ? AUDIO_CONFIRM : TYPE_HINTS[cursor],
+        desc: TYPE_HINTS[cursor],
     };
 }

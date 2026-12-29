@@ -37,20 +37,19 @@ export function belowHint(t: number, row: number, picked: number | null): string
     return isAudio(t) ? audioHint(row) : HINTS[picked ?? pressureOf(t)];
 }
 
-export function belowSet(t: number, row: number, v: number): void {
-    if (isAudio(t)) { audioSet(t, row, v); return; }
+export function belowSet(t: number, row: number, v: number, close: number): void {
+    if (isAudio(t)) { audioSet(t, row, v, close); return; }
     const before = JSON.stringify(pressureSnapshot());
     setPressure(t, v);
     markUiStateDirty();
     beginEdit({ key: 'pressure:' + t, verb: 'PRESSURE', target: 'T' + (t + 1), detail: PRESSURE_MODES[v],
-                close: CLOSE.IMMEDIATE, seq: false });
+                close, seq: false });
     recordUiOp('pressure', before, JSON.stringify(pressureSnapshot()));
-    endEdit();
+    if (close === CLOSE.IMMEDIATE) endEdit();
 }
 
-export function belowRowsVM(t: number, selected: number, picked: number | null): { name: string; value: string; selected: boolean }[] {
+export function belowRowsVM(t: number, selected: number, picked: number | null): { name: string; value: string }[] {
     if (isAudio(t)) return audioRowsVM(t, selected, picked);
-    const sel = selected === ROW_PRESSURE;
-    const value = sel && picked !== null ? '< ' + PRESSURE_MODES[picked] + ' >' : PRESSURE_MODES[pressureOf(t)];
-    return [{ name: 'PRESSURE', value, selected: sel }];
+    const value = selected === ROW_PRESSURE && picked !== null ? '< ' + PRESSURE_MODES[picked] + ' >' : PRESSURE_MODES[pressureOf(t)];
+    return [{ name: 'PRESSURE', value }];
 }

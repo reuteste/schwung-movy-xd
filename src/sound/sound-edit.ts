@@ -9,26 +9,24 @@ import { appState } from '../app/state.js';
 import { textEntry } from '../renderer/text-entry-lib.js';
 import { seqToast } from '../seq/render.js';
 import { mlog } from '../log.js';
-import { closeSoundList, openSoundList, soundListAskDelete, soundListDeleting, soundListRow, soundListSelected,
-         soundListTrack } from './sound-menu.js';
+import { listAsk } from '../seq/list-input.js';
+import { closeSoundList, openSoundList, soundListRow, soundListSelected, soundListTrack } from './sound-menu.js';
 import { deleteSound, renameSound, safeName, listSounds } from './sound-files.js';
 
-/** Delete pressed: ask. */
-export function soundDeletePress(): void { soundListAskDelete(true); }
-
-/** The click that answers the question. False when none was asked. */
-export function soundDeleteClick(): boolean {
-    if (!soundListDeleting()) return false;
+/** Delete pressed: ask, and delete on the yes. */
+export function soundDeletePress(): void {
     const s = soundListSelected(), t = soundListTrack(), row = soundListRow();
-    const ok = !!s && deleteSound(s.folder);
-    mlog('sound: delete "' + (s?.folder ?? '') + '" ok=' + ok);
-    closeSoundList();
-    openSoundList(t, row);   // says so when that was the last one
-    seqToast(ok ? 'Deleted ' + s!.name : 'DELETE FAILED');
-    return true;
+    if (!s) return;
+    listAsk({ verb: 'DELETE', name: s.name, live: () => soundListTrack() === t, run: () => {
+        const ok = deleteSound(s.folder);
+        mlog('sound: delete "' + s.folder + '" ok=' + ok);
+        closeSoundList();
+        openSoundList(t, row);   // says so when that was the last one
+        seqToast(ok ? 'Deleted ' + s.name : 'DELETE FAILED');
+    } });
 }
 
-/** Shift + click: the keyboard with the sound's name. */
+/** Capture or Shift + click: the keyboard with the sound's name. */
 export function soundRenameFlow(): void {
     const s = soundListSelected(), t = soundListTrack(), row = soundListRow();
     if (!s) return;

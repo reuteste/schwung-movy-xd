@@ -10,6 +10,7 @@ import {
 import { mainPageActive } from './main-page.js';
 import { clipPageActive } from './clip-page.js';
 import { cpuPageActive } from './cpu-page.js';
+import { masterArrows } from '../app/master-nav.js';
 import { flagsPageActive } from './flags-page.js';
 import { appState, VIEW_MIXER, VIEW_SETS } from '../app/state.js';
 import { mixerButtonColor, mixerPaintGrid, mixerPaintRows, mixerPaintSteps } from './mixer-leds.js';
@@ -197,8 +198,10 @@ function paintAffordances(view: number, barOffset: number, maxOff: number, shift
         paint(CC_LEFT, stepRecArrowColor(-1, canLeft, blink));
         paint(CC_RIGHT, stepRecArrowColor(+1, canLeft, blink));
     } else {
-        paint(CC_LEFT, arrowLedColor(-1, barOffset, maxOff));
-        paint(CC_RIGHT, arrowLedColor(+1, barOffset, maxOff));
+        /* Session view: through the master chain (app/master-nav.ts). */
+        const m = seqState.sessionMode ? masterArrows() : { at: barOffset, last: maxOff };
+        paint(CC_LEFT, arrowLedColor(-1, m.at, m.last));
+        paint(CC_RIGHT, arrowLedColor(+1, m.at, m.last));
     }
     paint(CC_SAMPLE, sampleLedColor(trackIsAudio(watchedTrack()))); paint(CC_CAPTURE, captureLedColor(seqState.capPending)); paint(CC_UNDO, undoLedColor(canUndo(), canRedo(), shiftHeld));
     paint(CC_LOOP, seqState.loopMode ? WHITE_BRIGHT : WHITE_DIM);

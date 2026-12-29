@@ -76,9 +76,9 @@ export async function run() {
     menu.openTrackMenu(2);
     eq('open for T3', menu.trackMenuTrack(), 2);
     let vm = menu.buildTrackMenuVM();
-    eq('TYPE and NOTES TO, then FREEZE T3 and the sound rows', vm.rows.map(r => r.name).join('|'), 'TYPE|NOTES TO|FREEZE T3|SAVE SOUND|LOAD SOUND|PRESSURE');
+    eq('TYPE and NOTES TO, then FREEZE and the sound rows', vm.rows.map(r => r.name).join('|'), 'TYPE|NOTES TO|FREEZE|SAVE SOUND|LOAD SOUND|PRESSURE');
     eq('it opens on FREEZE', menu.trackMenuRow(), menu.ROW_FREEZE);
-    eq('the hint says what it does', vm.hint, 'Records every clip. Saves CPU.');
+    eq('the hint says what it does', vm.help, 'Records every clip. Saves CPU.');
     menu.trackMenuClick('Surge');
     eq('a click freezes it', writes.join(' '), 'frz=2');
     eq('and closes the menu', menu.trackMenuActive(), false);
@@ -86,7 +86,7 @@ export async function run() {
     fz.freezeStatusField('frz', '8');            // T4 frozen
     writes.length = 0;
     menu.openTrackMenu(3);
-    eq('a frozen track offers UNFREEZE', menu.buildTrackMenuVM().rows[menu.ROW_FREEZE].name, 'UNFREEZE T4');
+    eq('a frozen track offers UNFREEZE', menu.buildTrackMenuVM().rows[menu.ROW_FREEZE].name, 'UNFREEZE');
     transport.playing = false;
     menu.trackMenuClick('');
     eq('stopped: one click unfreezes', writes.join(' '), 'unfrz=3');
@@ -94,10 +94,11 @@ export async function run() {
     transport.playing = true;
     menu.openTrackMenu(3);
     menu.trackMenuClick('');
-    eq('playing: the first click only arms', writes.length, 0);
-    eq('and asks', menu.buildTrackMenuVM().rows[menu.ROW_FREEZE].value, 'CONFIRM?');
-    eq('saying play stops', menu.buildTrackMenuVM().hint, 'Click again: play stops, the synth comes back.');
-    menu.trackMenuClick('');
+    eq('playing: the click only asks', writes.length, 0);
+    const ask = menu.buildTrackMenuVM().ask;
+    eq('for that track', ask?.verb + ' ' + ask?.name, 'UNFREEZE T4');
+    ok('saying play stops', /PLAY STOPS/i.test(ask?.note ?? ''), ask?.note);
+    (await import('../../dist/esm/seq/list-input.js')).listQuestionInput([0xB0, globalThis.MoveMainButton, 127]);
     eq('the second unfreezes', writes.join(' '), 'unfrz=3');
     menu.openTrackMenu(3);
     menu.trackMenuClick('');

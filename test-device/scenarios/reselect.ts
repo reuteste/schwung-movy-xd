@@ -93,7 +93,8 @@ scenario('reselect', async (t) => {
     /* Chain view → knobs. The bash suite's first jog click, and it is
      * load-bearing: without it the next click lands on the chain page, which
      * DRILLS into the focused module instead of opening a browser (router.ts:
-     * VIEW_CHAIN on a loaded slot goes to VIEW_KNOBS, only VIEW_KNOBS opens). */
+     * VIEW_CHAIN on a loaded slot goes to VIEW_KNOBS, where Shift + click
+     * swaps the module). */
     await dev.tap.jog();
     await t.tx.frames(ACT);
 
@@ -120,7 +121,7 @@ scenario('reselect', async (t) => {
     const browseBefore = (await dev.logLines(BROWSE)).length;
     const hierBefore   = (await dev.logLines(HIER)).length;
 
-    await dev.tap.jog();                      // open the module browser
+    await dev.holdCc(CC_SHIFT, () => dev.tap.jog());   // open the module browser
     /* The confirm must arrive with the browser UP: a click delivered while the
      * view is still VIEW_KNOBS opens the browser a SECOND time instead of
      * confirming (router.ts). The bash suite covered that gap with

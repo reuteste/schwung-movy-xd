@@ -107,7 +107,7 @@ _log('\nTest: both MIDI FX are part of a sound, and leave an audio track');
 _log('\nTest: the track menu');
 {
     tm.openTrackMenu(4);
-    eq('six rows', tm.buildTrackMenuVM().rows.map((r) => r.name).join(','), 'TYPE,NOTES TO,FREEZE T5,SAVE SOUND,LOAD SOUND,PRESSURE');
+    eq('six rows', tm.buildTrackMenuVM().rows.map((r) => r.name).join(','), 'TYPE,NOTES TO,FREEZE,SAVE SOUND,LOAD SOUND,PRESSURE');
     for (let i = 0; i < 5; i++) tm.trackMenuJog(1);
     eq('the jog stops on the last row', tm.trackMenuRow(), tm.ROW_LOAD + 1);
     tm.trackMenuJog(-1);
@@ -116,7 +116,7 @@ _log('\nTest: the track menu');
     ok('and opens the list', menu.soundListActive());
     eq('for that track', menu.soundListTrack(), 4);
     eq('newest first, synth beside it', JSON.stringify(menu.buildSoundListVM().rows[0]),
-       '{"name":"New","value":"Wavetable","selected":true}');
+       '{"name":"New","value":"Wavetable"}');
     menu.soundListJog(1);
     eq('the jog moves the choice', menu.buildSoundListVM().selected, 1);
     eng.params = {};
@@ -161,7 +161,7 @@ _log('\nTest: resting on a sound plays it (X20)');
     eq('no undo step for listening', canUndo(), false);
     eq('its lanes are left alone', validateTrackLane(4, 'synth:gone'), 'hold');
     ok('another track\'s are not', validateTrackLane(3, 'synth:gone') !== 'hold');
-    eq('the hint says it is loading', menu.buildSoundListVM().hint, 'Loading...');
+    eq('the bottom row says it is loading', menu.buildSoundListVM().status, 'LOADING...');
 
     eng.params['ch4:synth:module'] = 'x';
     menu.soundListJog(-1); seqState.chainPending = 1; tick(500, 4);
@@ -169,7 +169,7 @@ _log('\nTest: resting on a sound plays it (X20)');
     seqState.chainPending = 0; tick(500, 2);
     eq('then it does', eng.params['ch4:synth:module'], 'wt');
     tick(10, 4);
-    ok('and says what the click does', menu.buildSoundListVM().hint.startsWith('Pads play it'));
+    eq('and says what the click does', menu.buildSoundListVM().hints[0].join(' '), 'CLICK KEEP');
     ok('pads reach the track', !trackMenuMidi([0x90, 70, 100]) && !trackMenuMidi([0xB0, 85, 127]));
     ok('steps do not', trackMenuMidi([0x90, 20, 100]));
     seqState.sessionMode = true;
@@ -208,7 +208,7 @@ _log('\nTest: resting on a sound plays it (X20)');
     eng.params = {};
     tick(10); tick(500); tick(500);
     ok('not previewed', !pv.previewActive() && eng.params['ch4:synth:module'] === undefined);
-    ok('and says why', menu.buildSoundListVM().hint.startsWith('No preview: wt'));
+    ok('and says why', menu.buildSoundListVM().status.startsWith('No preview: wt'));
 
     /* The list gone some other way (the last sound deleted). */
     seat(); tick(10); tick(500); tick(10, 5);
@@ -222,7 +222,9 @@ _log('\nTest: resting on a sound plays it (X20)');
 _log('\nTest: rename and delete in the list (X21)');
 {
     const { trackMenuMidi } = await import('../../dist/esm/seq/track-menu-input.js');
-    const cc = (d1, d2 = 127) => trackMenuMidi([0xB0, d1, d2]);
+    const li = await import('../../dist/esm/seq/list-input.js');
+    /* As the router hands them on. */
+    const cc = (d1, d2 = 127) => { const e = [0xB0, d1, d2]; li.listShiftMidi(e); return li.listQuestionInput(e) || trackMenuMidi(e); };
     const names = () => files.listSounds().map((s) => s.name).join(',');
     const JOG = globalThis.MoveMainKnob, CLICK = globalThis.MoveMainButton, BACK = globalThis.MoveBack, SHIFT = globalThis.MoveShift;
     const byName = (n) => files.listSounds().find((s) => s.name === n);
@@ -249,11 +251,11 @@ _log('\nTest: rename and delete in the list (X21)');
 
     menu.openSoundList(4);
     cc(119);
-    ok('Delete asks', menu.soundListDeleting() && menu.buildSoundListVM().hint.startsWith('DELETE Lead 1?'));
+    eq('Delete asks', [li.listQuestion()?.verb, menu.buildSoundListVM().ask?.name].join(), 'DELETE,Lead 1');
     cc(JOG, 1);
-    ok('the jog is a no, and does not move', !menu.soundListDeleting() && menu.buildSoundListVM().selected === 0);
+    ok('the jog is a no, and does not move', !li.listQuestion() && menu.buildSoundListVM().selected === 0);
     cc(119); cc(BACK);
-    ok('Back is a no, and the list stays', !menu.soundListDeleting() && menu.soundListActive());
+    ok('Back is a no, and the list stays', !li.listQuestion() && menu.soundListActive());
     eng.params = {};
     cc(119); cc(CLICK);
     eq('a click deletes', names(), 'Old');
@@ -262,6 +264,9 @@ _log('\nTest: rename and delete in the list (X21)');
     ok('Shift + click never loads', !('ch4:synth:module' in eng.params));
     cc(SHIFT, 0);
     globalThis.__textEntryCancel();   // it asks for a new name
+    cc(52);
+    eq('Capture asks for it too', globalThis.__textEntryLast?.initialText, 'Old');
+    globalThis.__textEntryCancel();
     menu.openSoundList(4);
     cc(119); cc(CLICK);
     ok('deleting the last one closes the list', !menu.soundListActive() && names() === '');

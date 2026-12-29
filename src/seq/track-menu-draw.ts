@@ -4,10 +4,11 @@
 
 import { synthModelOf } from '../app/state.js';
 import { trackType } from '../track/track-type.js';
-import { trackMenuActive, trackMenuTrack, trackMenuTypeCursor, trackMenuAudioArmed, buildTrackMenuVM } from './track-menu.js';
+import { trackMenuActive, trackMenuTrack, trackMenuTypeCursor, buildTrackMenuVM } from './track-menu.js';
 import { buildTypePickerVM } from './type-picker-vm.js';
 import { typePreviewPaint } from './type-preview.js';
-import { renderFlagsView } from '../renderer/flags-view.js';
+import { listQuestion } from './list-input.js';
+import { renderList } from '../renderer/list-view.js';
 import { renderTypePicker } from '../renderer/type-picker-view.js';
 
 /** AUTO's answer on `t`: the synth's own drum voices make it a kit. */
@@ -18,8 +19,9 @@ function autoDrum(t: number): boolean {
 export function drawTrackMenu(): void {
     const t = trackMenuTrack();
     const cursor = trackMenuTypeCursor();
-    if (cursor) renderTypePicker(buildTypePickerVM(t, cursor, trackType(t), autoDrum(t), trackMenuAudioArmed()));
-    else renderFlagsView(buildTrackMenuVM(), 'T' + (t + 1));
+    /* A question is asked over the menu's list, as in every other list. */
+    if (cursor && !listQuestion()) renderTypePicker(buildTypePickerVM(t, cursor, trackType(t), autoDrum(t)));
+    else renderList(buildTrackMenuVM());
 }
 
 /** Paints the preview while SELECT TYPE is up; true = it owns the pads. */

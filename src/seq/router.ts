@@ -145,13 +145,14 @@ export function seqHandleMidi(data: number[], shiftHeld: boolean): boolean {
     }
 
     /* Left/Right: step recording (tie the held chord / move the head) takes
-     * them first; then nudge held steps; else bar navigation (engine ready);
-     * else fall through to the existing param page/chain nav. */
+     * them first; then nudge held steps; else bar navigation (engine ready).
+     * In Session view the bars are not on screen: there they move through the
+     * master chain (midi/router.ts). */
     if ((d1 === CC_LEFT || d1 === CC_RIGHT) && d2 > 0) {
         const dir = d1 === CC_RIGHT ? 1 : -1;
         if (stepRecArrow(dir)) return true;
         if (anyStepHeld()) return editNudge(dir, shiftHeld);
-        if (engineReady()) { navigateBar(dir); return true; }
+        if (engineReady() && !seqState.sessionMode) { navigateBar(dir); return true; }
         return false;
     }
 

@@ -53,8 +53,12 @@ export async function run() {
     const src = await import('../../dist/esm/seq/set-source.js');
     const vmm = await import('../../dist/esm/seq/sets-page-vm.js');
     const page = await import('../../dist/esm/seq/sets-page.js');
+    let openId = 'a';
     const ls = await import('../../dist/esm/seq/set-lib-session.js');
     const { appState, VIEW_SETS, VIEW_CHAIN } = await import('../../dist/esm/app/state.js');
+    const li = await import('../../dist/esm/seq/list-input.js');
+    /* The answer to the question on screen, as the router hands it on. */
+    const answer = (cc) => li.listQuestionInput([0xB0, cc, 127]);
 
 {
     _log('\nset library wire:');
@@ -89,33 +93,34 @@ export async function run() {
     f.get = (k) => (k === 'vui' ? vui : get(k));
     const restore = install(f);
     ma.resetMigrateAction(); vr.resetVersionRestore();
+    (await import('../../dist/esm/seq/flags-page.js')).openFlagsPage();
     ma.migrateRowClick('OPEN');
-    eq('the first click only arms', [f.st.sent.length, ma.migrateRowValue()].join(), '0,CONFIRM?');
+    eq('the click only asks', [f.st.sent.length, li.listQuestion()?.verb].join(), '0,MIGRATE');
     const { wrapWords } = await import('../../dist/esm/renderer/wrap.js');
-    const { HINT_W, HINT_LINES } = await import('../../dist/esm/renderer/flags-view.js');
-    const fits = (h) => wrapWords(h, HINT_W).length <= HINT_LINES;
-    ok('the armed hint fits the hint band', fits(ma.migrateRowHint()), ma.migrateRowHint());
-    ma.disarmMigrateRow();
+    const { HELP_W, HELP_LINES } = await import('../../dist/esm/renderer/list-view.js');
+    const fits = (h) => wrapWords(h, HELP_W).length <= HELP_LINES;
+    answer(globalThis.MoveBack);
+    eq('Back runs nothing', [f.st.sent.length, li.listQuestion()].join(), '0,');
     ma.migrateRowClick('OPEN');
-    ma.migrateRowClick('OPEN');
+    answer(globalThis.MoveMainButton);
     ok('the second click runs it, forced', f.st.sent.at(-1).startsWith('migrate ') && f.st.sent.at(-1).endsWith(' force'),
        f.st.sent.at(-1));
     ok('and waits for the open Set', vr.migrationPending());
     const n = f.st.sent.length;
-    ma.migrateRowClick('OPEN'); ma.migrateRowClick('OPEN');
+    ma.migrateRowClick('OPEN'); answer(globalThis.MoveMainButton);
     eq('no second run while one is in flight', f.st.sent.length, n);
     eq('still pending: no reload', vr.restoreTick(), false);
     vui = 'kept';
     eq('the open Set was not one of them: no reload', vr.restoreTick(), false);
     ok('and the wait is over', !vr.migrationPending());
-    ma.migrateRowClick('OPEN'); ma.migrateRowClick('OPEN');
+    ma.migrateRowClick('OPEN'); answer(globalThis.MoveMainButton);
     vui = 'none';
     eq('the open Set was replaced: reload it', vr.restoreTick(), true);
     f.st.wire = 'rev=9 cur=- made=- err=- mig=1760000000000\n';
     lib.libRefresh();
     ok('the done hint says when, and fits', ma.migrateRowHint().startsWith('Ran 20') && fits(ma.migrateRowHint()),
        ma.migrateRowHint());
-    ma.disarmMigrateRow(); vr.resetVersionRestore(); lib.resetLib();
+    appState.currentView = VIEW_CHAIN; vr.resetVersionRestore(); lib.resetLib();
     ok('the never-ran hint fits', fits(ma.migrateRowHint()), ma.migrateRowHint());
     eq('splash: the first start says it is migrating', loadingStage('loading', 0, '3/12'), 'MIGRATING SETS 3/12');
     restore();
@@ -190,14 +195,12 @@ export async function run() {
 {
     _log('\nsets page view model:');
     const rows = [{ id: 'a', clips: 2, depth: 0, name: 'Alpha' }, { id: 'b', clips: 0, depth: 0, name: 'Beta' }];
-    const vm = vmm.buildSetsPageVM(rows, 'b', 9, false);
-    eq('[NEW] first', vm.rows[0].name, vmm.NEW_ROW);
+    const vm = vmm.buildSetsPageVM(rows, 'b', 9);
+    eq('NEW SET first, and no Set of its own', [vm.rows[0].name, vm.pos].join(), 'NEW SET,2/2');
     eq('selection clamps to the list', vm.selected, 2);
-    eq('the open Set is marked', vm.rows.map((r) => r.current).join(','), 'false,false,true');
-    eq('clip counts', vm.rows[1].clips, '2');
-    eq('confirm names the Set', vmm.buildSetsPageVM(rows, 'b', 1, true).confirm, 'DELETE ALPHA?');
-    eq('no confirm on [NEW]', vmm.buildSetsPageVM(rows, 'b', 0, true).confirm, null);
-    eq('before the first answer', vmm.buildSetsPageVM(null, '', 0, false).mode, 'loading');
+    eq('the open Set is marked', vm.rows.map((r) => r.sign ?? '').join(','), 'plus,,here');
+    eq('clip counts', vm.rows[1].value, '2');
+    eq('before the first answer', vmm.buildSetsPageVM(null, '', 0).empty, 'READING SETS...');
 }
 
 {
@@ -217,9 +220,9 @@ export async function run() {
     eq('opens on the open Set', page.setsPageState.selected, 2);
     eq('is a screen', appState.currentView, VIEW_SETS);
 
-    page.setsPageJog(-1, false);
-    page.setsPageJog(-1, false);
-    page.setsPageJog(-1, false);
+    page.setsPageJog(-1);
+    page.setsPageJog(-1);
+    page.setsPageJog(-1);
     eq('jog stops at [NEW]', page.setsPageState.selected, 0);
     page.setsPageClick('a');
     ok('[NEW] sends a dated name', /^new \d{4}-\d\d-\d\d_01$/.test(f.st.sent.at(-1)), f.st.sent.at(-1));
@@ -230,7 +233,7 @@ export async function run() {
     page.openSetsPage(f.st.made);
     eq('back on the page, focus is on the new Set', lib.libState().rows[page.setsPageState.selected - 1].id, f.st.made);
 
-    page.setsPageButton('copy');
+    page.setsPageButton('copy', openId);
     eq('copy names a Copy', f.st.sent.at(-1), `dup ${f.st.sets[0].id} ${f.st.sets[0].name} Copy`);
     tick();
     eq('focus follows the copy', lib.libState().rows[page.setsPageState.selected - 1].id, f.st.made);
@@ -247,7 +250,7 @@ export async function run() {
         eq('[NEW] opens its Set when the session read the answer first', src.wantedSet(), f.st.made);
         eq('and closes the page', appState.currentView, VIEW_CHAIN);
         page.openSetsPage('a');
-        page.setsPageButton('copy');
+        page.setsPageButton('copy', openId);
         lib.libRefresh();
         tick();
         eq('focus follows a copy the session read first', lib.libState().rows[page.setsPageState.selected - 1].id, f.st.made);
@@ -259,13 +262,13 @@ export async function run() {
         page.setsPageState.selected = f.st.sets.findIndex((s) => s.name.endsWith(' Copy')) + 1;
     }
 
-    page.setsPageButton('capture');
+    page.setsPageButton('capture', openId);
     ok('capture opens the keyboard with the name', globalThis.__textEntryLast?.initialText?.endsWith(' Copy'));
     eq('the keyboard has no title to read as part of the name', globalThis.__textEntryLast?.title, '');
     globalThis.__textEntryConfirm('Renamed');
     ok('confirm renames', f.st.sent.at(-1).startsWith('rename ') && f.st.sent.at(-1).endsWith(' Renamed'));
     const before = f.st.sent.length;
-    page.setsPageButton('capture');
+    page.setsPageButton('capture', openId);
     globalThis.__textEntryConfirm('  ');
     eq('an empty name renames nothing', f.st.sent.length, before);
 
@@ -277,7 +280,7 @@ export async function run() {
         ok('the [NEW] Set is dated', !!dated);
         page.setsPageState.selected = lib.libState().rows.findIndex((r) => r.id === dated.id) + 1;
         ok('editable on a Set', page.setsPageEditable());
-        page.setsPageButton('capture');
+        page.setsPageButton('capture', openId);
         const offered = globalThis.__textEntryLast?.initialText;
         ok('a dated Set is offered a generated pair', names.SET_NAME_PAIRS.includes(offered), offered);
         globalThis.__textEntryConfirm(offered);
@@ -289,23 +292,20 @@ export async function run() {
         page.setsPageState.selected = sel;
     }
 
-    /* Delete a Set that is not open: arm, the jog is the confirm's, click. */
+    /* Delete a Set that is not open: ask, and the click is yes. */
     tick();
     const victim = lib.libState().rows[page.setsPageState.selected - 1].id;
-    page.setsPageButton('delete');
-    ok('delete arms', page.setsPageState.confirming);
-    ok('an armed delete leaves nothing to edit', !page.setsPageEditable());
-    const sel = page.setsPageState.selected;
-    page.setsPageJog(1, false);
-    eq('the confirm owns the jog', page.setsPageState.selected, sel);
-    page.setsPageClick('a');
+    page.setsPageButton('delete', openId);
+    eq('delete asks', li.listQuestion()?.verb, 'DELETE');
+    ok('a question leaves nothing to edit', !page.setsPageEditable());
+    answer(globalThis.MoveMainButton);
     eq('the click deletes', f.st.sent.at(-1), 'del ' + victim);
 
     /* Buttons on [NEW] do nothing. */
     page.setsPageState.selected = 0;
     const n0 = f.st.sent.length;
-    page.setsPageButton('copy'); page.setsPageButton('delete');
-    eq('nothing on [NEW]', [f.st.sent.length, page.setsPageState.confirming].join(), `${n0},false`);
+    page.setsPageButton('copy', openId); page.setsPageButton('delete', openId);
+    eq('nothing on [NEW]', [f.st.sent.length, li.listQuestion()].join(), `${n0},`);
 
     /* Open another Set: wanted, and the page closes. */
     tick();
@@ -316,9 +316,9 @@ export async function run() {
     eq('back where we came from', appState.currentView, VIEW_CHAIN);
 
     /* Delete the OPEN Set: switch first, delete once the session has left. */
-    page.openSetsPage('b');
-    page.setsPageButton('delete');
-    page.setsPageClick('b');
+    page.openSetsPage(openId = 'b');
+    page.setsPageButton('delete', openId);
+    answer(globalThis.MoveMainButton);
     ok('the open Set is not deleted yet', !f.st.sent.at(-1).startsWith('del b'));
     ok('a neighbour is wanted', src.wantedSet() !== 'b');
     ls.libraryTick('b', true);
@@ -329,10 +329,10 @@ export async function run() {
     /* The ONLY Set: a replacement is made first. */
     f.st.sets = [{ id: 'z', name: 'Only', clips: 0 }];
     f.publish();
-    page.openSetsPage('z');
+    page.openSetsPage(openId = 'z');
     tick();
-    page.setsPageButton('delete');
-    page.setsPageClick('z');
+    page.setsPageButton('delete', openId);
+    answer(globalThis.MoveMainButton);
     ok('a new Set is made first', f.st.sent.at(-1).startsWith('new '));
     tick();
     eq('which becomes the wanted Set', src.wantedSet(), f.st.made);

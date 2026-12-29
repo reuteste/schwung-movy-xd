@@ -2,13 +2,15 @@
  *
  * On the MACRO page, hold a macro's knob and click the jog: a list of what it
  * turns. The jog picks a parameter, knob 1 sets its FROM (the macro at 0) and
- * knob 2 its TO (at 127); FROM above TO inverts it. The parameter follows the
+ * knob 2 its TO (at 127); FROM above TO inverts it. Clicks go through the two
+ * as well: FROM, TO, done, with the jog turning the value. The parameter follows the
  * turn, so an end is set by ear, and goes back when the cursor moves on or
  * Back closes the list: to where the macro has it if the macro had it, else
  * to the value it was found at. Delete takes the parameter off the macro.
  * One undo step per touch. */
 
-import type { FlagsPageVM } from '../seq/flags-page-vm.js';
+import type { ListVM } from '../renderer/list-view.js';
+import { listMove, listOpened } from '../seq/list-input.js';
 import { countDetents } from '../seq/detent.js';
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { recordUiOp } from '../undo/record.js';
@@ -16,7 +18,8 @@ import { macroMapSnapshot, macroTargets, macroValue, removeTargetAt, setTargetEn
 import { readTarget, targetBounds, targetEnds, targetValue, unitsValue, writeTargetRaw,
          type MacroTarget } from './macro-target.js';
 
-const list = { macro: -1, sel: 0 };
+/* `edit`: the end the jog turns (0 FROM, 1 TO), or -1 while it picks a row. */
+const list = { macro: -1, sel: 0, edit: -1 };
 const accum: number[] = [];
 /* The parameter as it was before the first turn under the cursor. `followed`:
  * it stood where the macro had put it. */
@@ -32,7 +35,8 @@ const current = (): MacroTarget | undefined => macroTargets(list.macro)[list.sel
 /** Open the list for macro `i`; false when it turns nothing. */
 export function openMacroList(i: number): boolean {
     if (macroTargets(i).length === 0) return false;
-    list.macro = i; list.sel = 0; accum.length = 0; heard = null; before = null;
+    listOpened();
+    list.macro = i; list.sel = 0; list.edit = -1; accum.length = 0; heard = null; before = null;
     return true;
 }
 
@@ -57,11 +61,29 @@ function leaveTarget(): void {
     heard = null; accum.length = 0;
 }
 
-export function closeMacroList(): void { leaveTarget(); list.macro = -1; list.sel = 0; }
+export function closeMacroList(): void { leaveTarget(); list.macro = -1; list.sel = 0; list.edit = -1; }
 
 export function macroListJog(delta: number): void {
-    const to = Math.max(0, Math.min(macroTargets(list.macro).length - 1, list.sel + (delta > 0 ? 1 : -1)));
+    if (list.edit >= 0) { macroListTurn(list.edit as 0 | 1, delta * JOG_UNITS); return; }
+    const to = listMove(list.sel, macroTargets(list.macro).length, delta);
     if (to !== list.sel) { leaveTarget(); list.sel = to; }
+}
+
+/* A jog detent is as much as eight encoder units: one step of a short list. */
+const JOG_UNITS = 8;
+
+/** Jog click: change FROM, then TO, then done. One undo step each. */
+export function macroListClick(): void {
+    macroListRelease();
+    list.edit = list.edit === 1 ? -1 : list.edit + 1;
+}
+
+/** Back while an end is being changed only stops changing it. */
+export function macroListStopEdit(): boolean {
+    if (list.edit < 0) return false;
+    macroListRelease();
+    list.edit = -1;
+    return true;
 }
 
 const same = (a: string, b: string): boolean =>
@@ -95,12 +117,13 @@ export function macroListRemove(): void {
     const was = macroMapSnapshot();
     removeTargetAt(list.macro, list.sel);
     record('- ' + x.n.toUpperCase(), was);
+    list.edit = -1;
     const left = macroTargets(list.macro).length;
     if (left === 0) list.macro = -1;
     list.sel = Math.max(0, Math.min(list.sel, left - 1));
 }
 
-export function resetMacroList(): void { list.macro = -1; list.sel = 0; heard = null; before = null; }
+export function resetMacroList(): void { list.macro = -1; list.sel = 0; list.edit = -1; heard = null; before = null; }
 
 /* ── drawing ─────────────────────────────────────────────────────────────── */
 
@@ -111,15 +134,18 @@ function endLabel(x: MacroTarget, v: number): string {
     return v.toFixed(span <= 2 ? 2 : span <= 20 ? 1 : 0);
 }
 
-export function buildMacroListVM(): FlagsPageVM {
+export function buildMacroListVM(): ListVM {
     return {
+        tab: 'M' + (list.macro + 1), name: 'RANGES',
         rows: macroTargets(list.macro).map((x, i) => {
-            const [lo, hi] = targetEnds(x);
+            const [lo, hi] = targetEnds(x), edit = i === list.sel ? list.edit : -1;
+            const a = endLabel(x, lo), b = endLabel(x, hi);
             return { name: ((x.t < 0 ? 'M' : 'T' + (x.t + 1)) + ' ' + x.n.replace(/_/g, ' ')).slice(0, 14),
-                     value: endLabel(x, lo) + ' > ' + endLabel(x, hi), selected: i === list.sel };
+                     value: edit === 0 ? '< ' + a + ' >' : edit === 1 ? '< ' + b + ' >' : a + ' > ' + b };
         }),
         selected: list.sel,
-        hint: 'Knob 1: from. Knob 2: to. Delete: take off.',
-        caps: [[['KNOB 1', 'FROM'], ['KNOB 2', 'TO']], [[{ icon: 'delete' }, 'TAKE OFF']]],
+        help: list.edit === 0 ? 'FROM: the value at 0.' : list.edit === 1 ? 'TO: the value at 127.' : 'Knob 1: from. Knob 2: to.',
+        hints: list.edit >= 0 ? [['JOG', 'CHANGE'], ['CLICK', list.edit === 0 ? 'NEXT' : 'DONE']]
+            : [['CLICK', 'CHANGE'], [{ icon: 'delete' }, 'TAKE OFF']],
     };
 }

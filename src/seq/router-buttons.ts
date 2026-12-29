@@ -20,6 +20,7 @@ import { momentaryDown, momentaryUp } from './momentary.js';
 import { sessionDeleteButton } from './session.js';
 import { sessionButtonDown } from './track-select.js';
 import { seqState } from './state.js';
+import { currentSetUuid } from './set-session.js';
 import { setsPageActive, setsPageButton } from './sets-page.js';
 
 const CC_LOOP = 58;
@@ -67,7 +68,7 @@ export function seqHandleButtonCc(d1: number, d2: number, shiftHeld: boolean): b
      * would be the worst kind of surprise. Presses only: a release falls
      * through, so a hold that began before the page opened still ends. */
     if (setsPageActive() && d2 > 0 && (d1 === CC_CAPTURE || d1 === CC_COPY || d1 === CC_DELETE)) {
-        setsPageButton(d1 === CC_CAPTURE ? 'capture' : d1 === CC_COPY ? 'copy' : 'delete');
+        setsPageButton(d1 === CC_CAPTURE ? 'capture' : d1 === CC_COPY ? 'copy' : 'delete', currentSetUuid());
         appState.dirty = true;
         return true;
     }

@@ -8,21 +8,20 @@ import { clipPageActive } from '../seq/clip-page.js';
 import { buildFlagsPageVM, flagsKnobLevel } from '../seq/flags-page-vm.js';
 import { buildVersionsPageVM } from '../seq/versions-page-vm.js';
 import { versionsPageState } from '../seq/versions-page.js';
-import { renderSetsView } from '../renderer/sets-view.js';
+import { renderList } from '../renderer/list-view.js';
 import { buildSetsPageVM } from '../seq/sets-page-vm.js';
 import { setsPageState, setsPageTick } from '../seq/sets-page.js';
 import { libState } from '../seq/sets-lib.js';
 import { textEntry, textEntryActive } from '../renderer/text-entry-lib.js';
-import { renderVersionsView } from '../renderer/versions-view.js';
 import { renderCpuView, barPixels } from '../renderer/cpu-view.js';
 import { buildCpuPageVM } from '../seq/cpu-page-vm.js';
 import { cpuPageActive } from '../seq/cpu-page.js';
 import { keyboardState, baseNoteFor, layoutOf, padMapFor } from '../keyboard/state.js';
 import { isSounding } from '../keyboard/held-notes.js';
-import { buildBrowseVM } from '../browser/browse-vm.js';
+import { buildBrowseVM, buildFileBrowseVM } from '../browser/browse-vm.js';
 import { buildClipMapVM, clipMapSig } from '../seq/clip-map-vm.js';
 import { renderClipMap } from '../renderer/clip-map-view.js';
-import { CHAIN_SLOTS, isMasterMacroSlot, isMasterMixSlot, isMixSlot, MASTER_FX_SLOTS, CLIP_PARAMS_COMPONENT, MIXER_COMPONENT, SET_PARAMS_COMPONENT, STEP_PARAMS_COMPONENT } from '../chain/config.js';
+import { CHAIN_SLOTS, isMasterMacroSlot, isMasterMixSlot, isMixSlot, isVirtualSlot, MASTER_FX_SLOTS, CLIP_PARAMS_COMPONENT, MIXER_COMPONENT, SET_PARAMS_COMPONENT, STEP_PARAMS_COMPONENT } from '../chain/config.js';
 import { drumPadLedColor } from '../keyboard/leds.js';
 import { drumNoteOfPad, drumNoteOfPhys } from '../keyboard/drum-grid.js';
 import { padVoiceSilent } from '../mixer/pad-mutes.js';
@@ -39,10 +38,8 @@ import { cancelFileBrowser } from '../browser/file-handler.js';
 import { previewTick } from '../browser/file-preview.js';
 import { audioBrowseTick, isAudioBrowse } from '../seq/audio-browse.js';
 import { renderKeysView }  from '../renderer/keys-view.js';
-import { renderBrowseView } from '../renderer/browse-view.js';
 import { renderChainView }    from '../renderer/chain-view.js';
 import type { PageChrome } from '../renderer/schwung-page-chrome.js';
-import { renderFileBrowseView } from '../renderer/file-browse-view.js';
 import { updateKnobLEDsFrom, updateSingleKnobLED } from '../renderer/knob-leds.js';
 import { seqEngineTick, takeLabelSync, requestLabelSync } from '../seq/engine.js';
 import { drumSyncTick, resetDrumSync } from '../seq/drum-sync.js';
@@ -75,7 +72,7 @@ import { stepRecTick } from '../seq/step-rec-view.js';
 import { holdTick, assignActive, assignToastText } from '../lfo/assign-mode.js';
 import { macroFlush } from '../macro/macros.js';
 import { macroPageTick } from '../macro/macro-contract.js';
-import { buildMacroListVM, macroListActive, macroListMacro } from '../macro/macro-ranges.js';
+import { buildMacroListVM, macroListActive } from '../macro/macro-ranges.js';
 import { jogHintTick, jogHintVisible } from './jog-hint.js';
 import { drawActionToast } from '../renderer/overlay.js';
 import { volumeOverlay } from '../mixer/track-volume.js';
@@ -128,10 +125,9 @@ import { freezeToastTrack } from '../seq/freeze-toast.js';
 import { drawFreezeToast } from '../renderer/freeze-toast-view.js';
 import { trackMenuActive } from '../seq/track-menu.js';
 import { drawTrackMenu, trackMenuPadsTick } from '../seq/track-menu-draw.js';
-import { buildSoundListVM, soundListActive, soundListTick, soundListTrack } from '../sound/sound-menu.js';
+import { buildSoundListVM, soundListActive, soundListTick } from '../sound/sound-menu.js';
 import { soundTick } from '../sound/sound-record.js';
 import { previewSettleTick } from '../sound/sound-preview.js';
-import { renderFlagsView } from '../renderer/flags-view.js';
 import { freezeBusyLeds, freezeBusyEnd } from '../seq/freeze-busy.js';
 import { renderFrozenView } from '../renderer/frozen-view.js';
 
@@ -849,16 +845,16 @@ function tickBody(): void {
             if (vst !== _schwungView) { _schwungView = vst; mlog('schwung-view ' + vst); }
         }
         if (appState.currentView === VIEW_BROWSE) {
-            renderBrowseView(buildBrowseVM(seqState.sessionMode ? masterModel : activeModel));
+            renderList(buildBrowseVM(seqState.sessionMode ? masterModel : activeModel));
         } else if (appState.currentView === VIEW_FILE_BROWSE) {
-            if (appState.fileBrowserState) renderFileBrowseView(appState.fileBrowserState);
+            if (appState.fileBrowserState) renderList(buildFileBrowseVM(appState.fileBrowserState));
         } else if (!sessionReady()) {
             /* Ahead of every view: until the Set is in the engine there is
              * nothing truthful to draw, and input is refused anyway. */
             renderLoadingView(sessionPhase(), sessionError(), settleProgress(),
                               sessionFailScope(), loadingWaited, migrationProgress());
         } else if (appState.currentView === VIEW_FLAGS) {
-            renderFlagsView(buildFlagsPageVM());
+            renderList(buildFlagsPageVM());
             /* Knob 1 edits the selected row; its LED is that row's value, dark
              * on a row it cannot change. */
             const nv = flagsKnobLevel();
@@ -867,13 +863,9 @@ function tickBody(): void {
             /* The Sets page's rename: Schwung's keyboard draws the whole screen. */
             textEntry()?.drawTextEntry();
         } else if (appState.currentView === VIEW_SETS) {
-            renderSetsView(buildSetsPageVM(libState()?.rows ?? null, currentSetUuid(),
-                                           setsPageState.selected, setsPageState.confirming));
+            renderList(buildSetsPageVM(libState()?.rows ?? null, currentSetUuid(), setsPageState.selected));
         } else if (appState.currentView === VIEW_VERSIONS) {
-            const vm = buildVersionsPageVM(Date.now());
-            vm.selected = versionsPageState.selected;
-            vm.confirming = versionsPageState.confirming;
-            renderVersionsView(vm);
+            renderList(buildVersionsPageVM(Date.now(), versionsPageState.selected));
         } else if (canvasDiveActive()) {
             /* The module draws the whole screen; modal, like the editor below. */
             renderCanvasDive();
@@ -947,7 +939,7 @@ function tickBody(): void {
                 const chrome = schwungChromeFor(drawnPageOwner, schwungBody, true);
                 renderKnobsView(vm, moduleJogHint(), 'MASTER',
                                 paramBodyFor(drawnPageOwner, schwungBody, lastAutoView),
-                                schwungBankFor(drawnPageOwner, schwungBody), chrome);
+                                schwungBankFor(drawnPageOwner, schwungBody), chrome, isVirtualSlot(MASTER_FX_SLOTS[mIdx]));
                 jogToastShown = moduleJogHint() || !!(chrome && chrome.footer);
             } else {
                 noteRendered(vm);
@@ -1031,7 +1023,8 @@ function tickBody(): void {
             const chromeFooter = !!(chrome && chrome.footer);
             renderKnobsView(vm, moduleJogHint(), appState.activeTrack.index,
                             paramBodyFor(drawnPageOwner, schwungBody, lastAutoView),
-                            schwungBankFor(pageOwner, schwungBody), chrome);
+                            schwungBankFor(pageOwner, schwungBody), chrome,
+                            isVirtualSlot(CHAIN_SLOTS[appState.trackChainIndex[appState.activeTrack.index]]));
             perfPhaseEnd();
             // The pool-full toast shares the bottom rows with the Loop strip;
             // claim them so the strip yields to it (like every other toast).
@@ -1117,8 +1110,8 @@ function tickBody(): void {
          * while open), both under the leave dialog. */
         if (freezeToast >= 0) drawFreezeToast('T' + (freezeToast + 1));
         if (trackMenuActive()) drawTrackMenu();
-        else if (soundListActive()) renderFlagsView(buildSoundListVM(), 'LOAD SOUND T' + (soundListTrack() + 1));
-        else if (macroListActive()) renderFlagsView(buildMacroListVM(), 'M' + (macroListMacro() + 1) + ' RANGES');
+        else if (soundListActive()) renderList(buildSoundListVM());
+        else if (macroListActive()) renderList(buildMacroListVM());
         /* A stems export owns the screen; the power dialog still draws over it. */
         if (stemsView) drawStemsModal(stemsView);
         else if (stemsMenuActive()) drawStemsMenu(stemsMenuView());
@@ -1228,7 +1221,8 @@ function tickBody(): void {
     // The CPU meter owns the whole screen down to row 62, and the strip's
     // per-tick clear would take its label row.
     const isFullScreenView = isBrowseView || appState.currentView === VIEW_CPU
-        || appState.currentView === VIEW_SETS || textEntryActive();
+        || appState.currentView === VIEW_SETS || appState.currentView === VIEW_FLAGS || appState.currentView === VIEW_VERSIONS
+        || trackMenuActive() || soundListActive() || macroListActive() || textEntryActive();
     // The strip repaints outside the dirty-frame block, so anything
     // that owns the whole screen has to be excluded here or the strip draws back
     // over it a few milliseconds later.

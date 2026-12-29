@@ -10,7 +10,6 @@ import { trackRef, TRACK_COUNT } from '../dist/esm/track/ref.js';
 /* A settle window: eight ticks, the page cache's refill divider order. */
 const REFRESH_BULK_TICKS = 8;
 import { FONT_HEIGHT } from '../dist/esm/font/index.js';
-import { HINT_TOP, HINT_LINES } from '../dist/esm/renderer/flags-view.js';
 import { selectTrack, focusGroupStep } from '../dist/esm/track/focus.js';
 import { watchedTrack } from '../dist/esm/seq/watch.js';
 import { MASTER_FX_SLOTS as _MFX_SLOTS } from '../dist/esm/chain/config.js';
@@ -558,7 +557,12 @@ _log('\napp-loop: a knob release that outlives its page does not latch the contr
     }
     sendMidi([0xB0, globalThis.MoveMainButton, 127]);   // jog click, nothing held
     advance(1);
-    eq('...and the next jog click still reaches movy', appState.currentView, VIEW_BROWSE);
+    eq('...and the next jog click opens the page list, not the knob', !!ctl?.pickerOpen, true);
+    sendMidi([0xB0, globalThis.MoveBack, 127]); advance(1);
+    eq('Back closes that list and stays', [!!ctl?.pickerOpen, appState.currentView].join(), 'false,' + VIEW_KNOBS);
+    sendMidi([0xB0, 49, 127]); sendMidi([0xB0, globalThis.MoveMainButton, 127]); sendMidi([0xB0, 49, 0]);
+    advance(1);
+    eq('Shift + click swaps the module, as in the chain', appState.currentView, VIEW_BROWSE);
 }
 
 _log('\napp-loop: knob turn while a step is held writes automation');
@@ -1399,6 +1403,11 @@ _log('\napp-loop: the master chain reaches its LFO page');
     eq('and does not open a module browser', appState.currentView === VIEW_BROWSE, false);
     sendMidi([0xB0, globalThis.MoveMainButton, 127]);
     eq('a second click still opens no browser', appState.currentView === VIEW_BROWSE, false);
+    sendMidi([0xB0, 49, 127]); sendMidi([0xB0, globalThis.MoveMainButton, 127]); sendMidi([0xB0, 49, 0]);
+    eq('nor does Shift + click', appState.currentView === VIEW_BROWSE, false);
+    const lfoPage = pageOwnerOf(appState.masterFxModels[MASTER_LFO_INDEX]).page;
+    if (lfoPage?.ctl.pickerOpen) sendMidi([0xB0, globalThis.MoveBack, 127]);   // the page list
+    eq('and Back from the page list stays on the page', appState.masterDetail, true);
 
     /* The knobs now edit the shim's master LFOs. */
     const lfoModel = appState.masterFxModels[MASTER_LFO_INDEX];
@@ -1695,9 +1704,7 @@ _log('\napp-loop: hold-knob → assign under Schwung pages lands on, and refresh
             eq('no list up: the Loop strip draws', stripOn(), true);
             /* Schwung's section picker: a full-screen list with a footer, the
              * same draw as its enum peek (TURN SET) and a menu page's. */
-            appState.shiftHeld = true;
             sendMidi([0xB0, 3, 127]); advance(1);
-            appState.shiftHeld = false;
             eq('Schwung\'s section picker is up', !!lfoOwner().page.ctl.pickerOpen, true);
             eq('the strip yields to it', stripOn(), false);
             sendMidi([0xB0, globalThis.MoveBack, 127]); advance(1);
@@ -2975,9 +2982,8 @@ _log('\napp-loop: the Settings page owns the whole screen');
     /* Full-width fills only: the band's own glyphs are one-pixel runs, while
      * anything that repaints the bottom of the screen clears the whole width
      * first. The rows the band occupies must survive every tick. */
-    const HINT_BOT = HINT_TOP + HINT_LINES * (FONT_HEIGHT + 2);
-    const swept = painted.filter(([, y, w, h]) => w >= 128 && y + h > HINT_TOP && y < HINT_BOT);
-    eq('nothing sweeps the explanation band away', swept.length, 0);
+    const swept = painted.filter(([, y, w, h]) => w >= 128 && y >= 58);   // the hints' own clear is at 57
+    eq('nothing sweeps the explanation or the hints away', swept.length, 0);
 }
 
 /* ── Scene row: Loop held in Session view ────────────────────────────────── */

@@ -21,10 +21,10 @@ import { deleteWhenLeft } from './set-lib-session.js';
 import { textEntry } from '../renderer/text-entry-lib.js';
 import { renameInitialText } from './set-names.js';
 import { seqToast } from './render.js';
+import { listAsk, listMove, listOpened, listQuestion, listShiftHeld } from './list-input.js';
 
 export const setsPageState = {
     selected: 0,
-    confirming: false,
 };
 
 /* `made` as it stood when a new/dup went out, or null when none is in flight. */
@@ -47,7 +47,6 @@ function rows(): LibRow[] { return libState()?.rows ?? []; }
 
 export function resetSetsPage(): void {
     setsPageState.selected = 0;
-    setsPageState.confirming = false;
     madeBefore = null;
     openMade = false;
     replaceThenDelete = '';
@@ -55,6 +54,7 @@ export function resetSetsPage(): void {
 
 export function openSetsPage(openId: string): void {
     resetSetsPage();
+    listOpened();
     libRefresh();
     seen = libState();
     /* Open on the Set that is open — it is what you came to act on. */
@@ -101,27 +101,19 @@ function send(cmd: string, awaitMade: boolean, open = false): void {
     pollIn = 1;
 }
 
-export function setsPageJog(delta: number, shift: boolean): void {
-    /* The confirm owns the wheel: a list that scrolled under it would delete
-     * whatever the jog happened to land on. */
-    if (setsPageState.confirming) return;
-    const step = shift ? 8 : 1;
-    setsPageState.selected = Math.max(0, Math.min(rows().length, setsPageState.selected + delta * step));
+export function setsPageJog(delta: number): void {
+    setsPageState.selected = listMove(setsPageState.selected, rows().length + 1, delta);
 }
 
 function target(): LibRow | null { return rows()[setsPageState.selected - 1] ?? null; }
 
 /** Whether Capture/Copy/Delete would act right now — what their LEDs say. */
-export function setsPageEditable(): boolean { return !!target() && !setsPageState.confirming; }
+export function setsPageEditable(): boolean { return !!target() && !listQuestion(); }
 
-/** Jog click. Returns true when the page should close (a Set was opened). */
+/** Jog click; with Shift it renames, as Capture does. Returns true when the
+ *  page should close (a Set was opened). */
 export function setsPageClick(openId: string): boolean {
-    if (setsPageState.confirming) {
-        setsPageState.confirming = false;
-        const t = target();
-        if (t) deleteSet(t, openId);
-        return false;
-    }
+    if (listShiftHeld()) { setsPageButton('capture', openId); return false; }
     if (setsPageState.selected === 0) {
         send('new ' + defaultSetName(new Date(), rows()), true, true);
         return false;
@@ -153,21 +145,17 @@ function deleteSet(t: LibRow, openId: string): void {
     }
 }
 
-/** Back cancels an armed confirm; otherwise the param layer handles it. */
-export function setsPageBack(): boolean {
-    if (!setsPageState.confirming) return false;
-    setsPageState.confirming = false;
-    return true;
-}
-
 export type SetsButton = 'capture' | 'copy' | 'delete';
 
-/** Capture renames, Copy duplicates, Delete arms the confirm — all on the Set
+/** Capture renames, Copy duplicates, Delete asks and deletes — all on the Set
  *  under the cursor; nothing on [NEW]. */
-export function setsPageButton(b: SetsButton): void {
+export function setsPageButton(b: SetsButton, openId: string): void {
     const t = target();
-    if (!t || setsPageState.confirming) return;
-    if (b === 'delete') { setsPageState.confirming = true; return; }
+    if (!t) return;
+    if (b === 'delete') {
+        listAsk({ verb: 'DELETE', name: t.name, run: () => deleteSet(t, openId), live: setsPageActive });
+        return;
+    }
     if (b === 'copy') { send('dup ' + t.id + ' ' + dupName(t.name), true); return; }
     const te = textEntry();
     if (!te) { seqToast('RENAME NEEDS NEWER SCHWUNG'); return; }

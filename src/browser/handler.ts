@@ -8,6 +8,7 @@ import { mlog } from '../log.js';
 import { beginEdit, endEdit, CLOSE } from '../undo/group.js';
 import { addModuleOp } from '../undo/group-ops.js';
 import { platform } from '../platform/index.js';
+import { listOpened } from '../seq/list-input.js';
 
 const MODULES_BASE = '/data/UserData/schwung/modules';
 
@@ -53,6 +54,7 @@ export function scanModules(slot: ChainSlot): { id: string; name: string }[] {
  * CHAIN_SLOTS and MASTER_FX_SLOTS so master FX slots browse/load like track
  * slots. */
 export function openBrowser(slot: ChainSlot, paramSlot: number, reload: () => void): void {
+    listOpened();
     browserState.componentKey = slot.componentKey;
     browserState.paramSlot    = paramSlot;
     browserState.reload       = reload;

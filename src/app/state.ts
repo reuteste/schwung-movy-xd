@@ -57,6 +57,8 @@ export interface FileBrowserState {
     items:         FileBrowserItem[];
     selectedIndex: number;
     requireContains?: string;
+    /** The file that is loaded now, where that is known: its row is marked. */
+    loadedPath?:   string | null;
     /* Live preview + the module's browser hooks, while open (browser/file-preview.ts). */
     preview?: import('../browser/file-preview.js').FilePreview;
 }

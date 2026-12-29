@@ -11,8 +11,8 @@ import {
     readPrefClickDb, clickVolumeTurn, clickVolumeLabel, resetClickVolume,
     readPrefLink, linkSettingOn, linkSettingToggle, linkSettingTurn, linkSettingLabel, resetLinkSetting, linkRowSelected,
     flagsKnobLevel,
-    buildFlagsPageVM, VISIBLE_ROWS, firstVisibleRow,
-    wrapWords, HINT_W, HINT_LINES, fontWidth, W,
+    buildFlagsPageVM, listFirst, listRows,
+    wrapWords, HELP_W, HELP_LINES, fontWidth, W,
     readPrefModuleBlacklist, installMockEngine, uninstallMockEngine,
     seqEngineTick, resetSeqEngine,
     openParamPage, closeParamPage, paramPageActive,
@@ -111,32 +111,28 @@ export async function run() {
     eq('settings_has_no_generators_row', vm.rows.map((r) => r.name).join(','), 'CLICK VOLUME,LINK,BACKUPS,MIGRATE FROM MOVE');
     eq('link_row_drawn_off_by_default', vm.rows[1].value, 'OFF');
     eq('backups_row_drawn', vm.rows[2].value, '>');
-    eq('exactly one row is selected', vm.rows.filter((r) => r.selected).length, 1);
-    ok('CLICK VOLUME explains itself', vm.hint.length > 0);
+    eq('the first row is selected', vm.selected, 0);
+    ok('CLICK VOLUME explains itself', vm.help.length > 0);
     eq('and shows the default level', vm.rows[0].value, '0 dB');
 
     /* The band follows the selection, or it is describing a different row than
      * the one under the inverted band. */
     flagsPageJog(1);
-    ok('the link row explains itself', /live/i.test(buildFlagsPageVM().hint), buildFlagsPageVM().hint);
+    ok('the link row explains itself', /live/i.test(buildFlagsPageVM().help), buildFlagsPageVM().help);
     flagsPageJog(1);
-    ok('the backups row explains itself', /version/i.test(buildFlagsPageVM().hint));
+    ok('the backups row explains itself', /version/i.test(buildFlagsPageVM().help));
     flagsPageJog(2);
     const mv = buildFlagsPageVM();
-    ok('the migrate row can be selected', mv.rows[3].selected);
-    ok('and the hint is its own', mv.hint.toLowerCase().includes('from move'), mv.hint);
+    ok('the migrate row can be selected', mv.selected === 3);
+    ok('and the hint is its own', mv.help.toLowerCase().includes('from move'), mv.help);
 
-    /* Scrolling: the list is short, and the window is asserted at a length it
-     * does not have. */
-    ok('the screen fits several rows', VISIBLE_ROWS >= 4);
-    eq('a short list never scrolls', firstVisibleRow(0, 3), 0);
-    eq('a selection near the top does not scroll either', firstVisibleRow(1, 20), 0);
-    const mid = firstVisibleRow(10, 20);
-    ok('a selection in the middle is centred', mid > 0 && mid <= 10);
-    eq('and the last row does not scroll past the end',
-        firstVisibleRow(19, 20), 20 - VISIBLE_ROWS);
-    /* The list has to give the band its two lines back. */
-    ok('the list leaves room for the band', VISIBLE_ROWS >= 4 && VISIBLE_ROWS <= 5);
+    /* Scrolling, at a length this list does not have. */
+    const at = (selected, n) => listFirst({ ...vm, selected, rows: Array(n).fill({ name: 'X' }) });
+    eq('four rows, and two lines of help', listRows(vm), 4);
+    eq('a short list never scrolls', at(0, 3), 0);
+    eq('a selection near the top does not scroll either', at(1, 20), 0);
+    ok('a selection in the middle is centred', at(10, 20) === 8);
+    eq('and the last row does not scroll past the end', at(19, 20), 16);
 
     resetFlagsPage();
     uninstallMockFs();
@@ -260,9 +256,9 @@ export async function run() {
         /* The band is a fixed two lines at the bottom of a 128px screen. A hint
          * that needs a third is not shortened at render time — it is silently
          * cut, and the row ends mid-sentence on the device. */
-        const lines = wrapWords(vm.hint, HINT_W);
-        ok(`${row.name}'s hint fits the band`, lines.length > 0 && lines.length <= HINT_LINES,
-           `${lines.length} lines: ${vm.hint}`);
+        const lines = wrapWords(vm.help, HELP_W);
+        ok(`${row.name}'s hint fits the band`, lines.length > 0 && lines.length <= HELP_LINES,
+           `${lines.length} lines: ${vm.help}`);
         /* A row draws its name from the left and its value from the right edge,
          * and neither is measured against the other — a name one word too long
          * collides rather than wraps. */
@@ -277,8 +273,8 @@ export async function run() {
 {
     _log('\nHint wrapping');
 
-    eq('a short line is one line', wrapWords('abc', HINT_W).length, 1);
-    eq('nothing to say is nothing to draw', wrapWords('', HINT_W).length, 0);
+    eq('a short line is one line', wrapWords('abc', HELP_W).length, 1);
+    eq('nothing to say is nothing to draw', wrapWords('', HELP_W).length, 0);
     /* Greedy, at spaces: breaking mid-word would read as a typo at this size. */
     const two = wrapWords('one two three four five six seven eight nine ten', 40);
     ok('a long line breaks into several', two.length > 1);

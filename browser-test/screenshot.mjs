@@ -187,11 +187,15 @@ const { seqToast, drawSeqToast } = await import('../dist/esm/seq/render.js');
 const { drawStepPiano } = await import('../dist/esm/renderer/step-piano.js');
 const { stepPianoVM, resetStepPiano } = await import('../dist/esm/seq/step-piano.js');
 const { editStepDown, resetStepEdit } = await import('../dist/esm/seq/step-edit.js');
-const { renderFlagsView } = await import('../dist/esm/renderer/flags-view.js');
+const { renderList } = await import('../dist/esm/renderer/list-view.js');
 const { renderTypePicker } = await import('../dist/esm/renderer/type-picker-view.js');
 const { buildTypePickerVM } = await import('../dist/esm/seq/type-picker-vm.js');
 const { openTrackMenu, trackMenuJog, trackMenuClick, buildTrackMenuVM, closeTrackMenu } = await import('../dist/esm/seq/track-menu.js');
-const { renderSetsView }  = await import('../dist/esm/renderer/sets-view.js');
+const { buildBrowseVM, buildFileBrowseVM } = await import('../dist/esm/browser/browse-vm.js');
+const { browserState } = await import('../dist/esm/browser/state.js');
+const { buildVersionsPageVM } = await import('../dist/esm/seq/versions-page-vm.js');
+const { buildSoundListVM } = await import('../dist/esm/sound/sound-menu.js');
+const { listAsk, listOpened } = await import('../dist/esm/seq/list-input.js');
 const { buildSetsPageVM } = await import('../dist/esm/seq/sets-page-vm.js');
 const { renderCpuView }   = await import('../dist/esm/renderer/cpu-view.js');
 const { renderFrozenView } = await import('../dist/esm/renderer/frozen-view.js');
@@ -243,9 +247,6 @@ const { setSurfaceReader } = await import('../dist/esm/model/drum-declared.js');
 const { surfaceOf }        = await import('../dist/esm/renderer/schwung-voices.js');
 const { renderKeysView }   = await import('../dist/esm/renderer/keys-view.js');
 const { renderLoadingView } = await import('../dist/esm/renderer/loading-view.js');
-const { renderVersionsView } = await import('../dist/esm/renderer/versions-view.js');
-const { renderBrowseView } = await import('../dist/esm/renderer/browse-view.js');
-const { renderFileBrowseView } = await import('../dist/esm/renderer/file-browse-view.js');
 const { renderChainView }  = await import('../dist/esm/renderer/chain-view.js');
 const { buildStepPageVM }  = await import('../dist/esm/seq/step-page-vm.js');
 const { headerOnlyVM }     = await import('../dist/esm/seq/header-vm.js');
@@ -319,8 +320,16 @@ Date.now = () => (nowOverride === null ? REAL_NOW() : nowOverride);
 
 /* Each helper sets lastRender so the post-state settle repaints THIS view. */
 function showKeys()  { lastRender = () => renderKeysView(model.getModuleName(), 60, midiName); lastRender(); }
-function showBrowse(vm) { lastRender = () => renderBrowseView(vm); lastRender(); }
-const namesOf = (s) => s.split('|').map((name) => ({ name }));
+/* A list, as it stood when the scene was set up. */
+function showList(vm) { lastRender = () => renderList(vm); lastRender(); }
+/* The module browser on `componentKey`, with `loaded` in its slot. */
+function showBrowse(componentKey, names, browseIndex, loaded) {
+    const saved = { ...browserState };
+    Object.assign(browserState, { componentKey, browseIndex, modules: names.map((name) => ({ id: name === 'NONE' ? '' : name, name })) });
+    const vm = buildBrowseVM({ getModuleId: () => loaded, getModuleName: () => loaded });
+    Object.assign(browserState, saved);
+    showList(vm);
+}
 function showChain(chainIndex, jogTouched, activeSlot) {
     const label = 'T' + ((activeSlot ?? 0) + 1);
     lastRender = () => renderChainView(
@@ -405,30 +414,18 @@ function applyView(preset) {
             lastRender = () => renderLoadingView('failed', 'ENGINE MISMATCH', null, 'engine');
             lastRender(); break;
         case 'versions_empty':
-            lastRender = () => renderVersionsView(
-                { rows: [], selected: 0, confirming: false, empty: true });
-            lastRender(); break;
         case 'versions_list':
-            lastRender = () => renderVersionsView({
-                rows: [
-                    /* The widest age label beside a wide reason — the pair that
-                     * used to read as one word, "JUST NOWPRE-UNDO", when the
-                     * reason column started at 41. WHY_X is what keeps them apart. */
-                    { age: 'JUST NOW', why: 'PRE-UNDO',   clips: '6 CLIPS', seqOnly: false },
-                    { age: '18M AGO',  why: 'AUTOSAVE',   clips: '6 CLIPS', seqOnly: false },
-                    { age: '1H AGO',   why: 'PRE-WIPE',   clips: '6 CLIPS', seqOnly: false },
-                    { age: '3H AGO',   why: 'AUTOSAVE',   clips: '4 CLIPS', seqOnly: false },
-                    { age: 'OLDEST',   why: 'FOUND',      clips: '5 CLIPS', seqOnly: true  },
-                    { age: '2D AGO',   why: 'ON EXIT',    clips: '5 CLIPS', seqOnly: false },
-                ], selected: 2, confirming: false, empty: false });
-            lastRender(); break;
-        /* The confirm must say what a restore does NOT cover — Schwung's own
+        /* The question must say what a restore does NOT cover — Schwung's own
          * four track slots live in Move's set file, out of movy's reach. */
-        case 'versions_confirm':
-            lastRender = () => renderVersionsView({
-                rows: [{ age: '2M AGO', why: 'OPENED', clips: '6 CLIPS', seqOnly: false }],
-                selected: 0, confirming: true, empty: false });
-            lastRender(); break;
+        case 'versions_confirm': {
+            const vm = buildVersionsPageVM(Date.now(), 0);
+            const rows = [['JUST NOW', 'PRE-UNDO', '6 CLIPS'], ['18M AGO', 'AUTOSAVE', '6 CLIPS'], ['1H AGO', 'PRE-WIPE', '6 CLIPS'],
+                          ['3H AGO', 'AUTOSAVE', '4 CLIPS'], ['OLDEST', 'FOUND', '5 CLIPS*'], ['2D AGO', 'ON EXIT', '5 CLIPS']];
+            if (preset !== 'versions_empty') Object.assign(vm, { selected: 2, hints: [['CLICK', 'RESTORE'], ['BACK', 'CLOSE']],
+                rows: rows.map(([name, mid, value]) => ({ name, mid, value })) });
+            if (preset === 'versions_confirm') vm.ask = { verb: 'RESTORE', name: '1H AGO', note: 'SCHWUNG SLOTS NOT INCLUDED' };
+            showList(vm); break;
+        }
         /* movy's own Sets (WP4): [NEW], newest first, a duplicate after its
          * source, the open Set's dot at the end, the icon footer. */
         case 'sets_list': {
@@ -439,8 +436,7 @@ function applyView(preset) {
                 { id: 'a', clips: 0, depth: 0, name: '2026-10-10_01' },
                 { id: 'o', clips: 7, depth: 0, name: 'Set 39' },
             ];
-            lastRender = () => renderSetsView(buildSetsPageVM(rows, 'b', 2, false));
-            lastRender(); break;
+            showList(buildSetsPageVM(rows, 'b', 2)); break;
         }
         /* A name too long for its count gives up the count, never its end;
          * the open Set keeps its dot either way. */
@@ -450,32 +446,29 @@ function applyView(preset) {
                 { id: 'm', clips: 9, depth: 0, name: 'Medium length name here' },
                 { id: 's', clips: 1, depth: 0, name: 'Short' },
             ];
-            lastRender = () => renderSetsView(buildSetsPageVM(rows, 'l', 1, false));
-            lastRender(); break;
+            showList(buildSetsPageVM(rows, 'l', 1)); break;
         }
         case 'sets_confirm': {
             const rows = [
                 { id: 'b', clips: 12, depth: 0, name: 'Night Drive' },
                 { id: 'a', clips: 0, depth: 0, name: '2026-10-10_01' },
             ];
-            lastRender = () => renderSetsView(buildSetsPageVM(rows, 'a', 1, true));
-            lastRender(); break;
+            listAsk({ verb: 'DELETE', name: 'Night Drive', run() {}, live: () => true });
+            showList(buildSetsPageVM(rows, 'a', 1));
+            listOpened(); break;
         }
         /* A list longer than the screen: its scrollbar, long names cut clear of it. */
-        case 'browse_scrolled':  showBrowse({ slot: 'FX 1', icon: 'effect', loaded: 12, loadedName: 'Module 13', index: 12,
-            modules: Array.from({ length: 24 }, (_, i) => (
-                { name: i % 3 ? 'Module ' + (i + 1) : 'A Module With A Rather Long Name ' + (i + 1) })) }); break;
-        case 'browse_empty':     showBrowse({ slot: 'SYNTH', icon: 'synth', loaded: -1, loadedName: '', index: 0, modules: [] }); break;
-        case 'browse_view':      showBrowse({ slot: 'SYNTH', icon: 'synth', loaded: 7, loadedName: 'Forge', index: 8,
-            modules: namesOf('NONE|303|9W9|Braids|Chordism|Dexed|DrumRack32|Forge|Hera|Mini-JV|MrDrums|MrSample|OB-Xd|Plaits|Surge XT|Wurl') }); break;
+        case 'browse_scrolled':  showBrowse('fx1', Array.from({ length: 24 }, (_, i) =>
+            i % 3 ? 'Module ' + (i + 1) : 'A Module With A Rather Long Name ' + (i + 1)), 12, 'Module 14'); break;
+        case 'browse_empty':     showBrowse('synth', [], 0, ''); break;
+        case 'browse_view':      showBrowse('synth', 'NONE|303|9W9|Braids|Chordism|Dexed|DrumRack32|Forge|Hera|Mini-JV|MrDrums|MrSample|OB-Xd|Plaits|Surge XT|Wurl'.split('|'), 8, 'Forge'); break;
         /* Everything on screen: no scrollbar, the rows reach the edge. */
-        case 'browse_short':     showBrowse({ slot: 'MIDI FX', icon: 'midi', loaded: 0, loadedName: 'NONE', index: 1,
-            modules: namesOf('NONE|Arp|Chord Memory') }); break;
+        case 'browse_short':     showBrowse('midi_fx1', ['NONE', 'Arp', 'Chord Memory'], 1, ''); break;
         /* The other browser: the one a FILE parameter opens, which is what "hold
          * the knob and click the jog" lands on. The cursor sits on a file rather
          * than the ".." row so the selection bar is over a loadable entry. */
         case 'file_browse':
-            lastRender = () => renderFileBrowseView({
+            showList(buildFileBrowseVM({
                 paramSlot: 0, componentKey: 'synth', paramKey: 'sample', gi: 12,
                 root: '/data/UserData/UserLibrary/Samples',
                 filter: ['.wav', '.aif'],
@@ -488,9 +481,9 @@ function applyView(preset) {
                     { name: 'Snare Rim C.wav',  path: '/x/Snare Rim C.wav',  isDir: false },
                     { name: 'Tom Low D.wav',    path: '/x/Tom Low D.wav',    isDir: false },
                 ],
-                selectedIndex: 2,
-            });
-            lastRender(); break;
+                selectedIndex: 2, loadedPath: '/x/Snare Rim C.wav',
+            }));
+            break;
         /* Font charts: every glyph of each font, reviewed as pixels. The 5x3 one
          * also pins the signed/numeric strings the step cells draw, which is
          * where a swallowed minus and a top-aligned '+' were found. */
@@ -624,8 +617,7 @@ function applyView(preset) {
             resetFlagsPage();
             const scrolled = preset === 'flags-scrolled';
             flagsPageState.selected = scrolled ? flagsRowCount() - 1 : 0;
-            lastRender = () => renderFlagsView(buildFlagsPageVM());
-            lastRender();
+            showList(buildFlagsPageVM());
             break;
         }
         case 'cpu-movy-tracks':
@@ -771,23 +763,21 @@ function applyView(preset) {
         /* Shift + track button: the track menu, drawn like Settings. */
         case 'track_menu':
         case 'track_menu_unfreeze': {
-            const un = preset === 'track_menu_unfreeze';
-            const vm = { rows: [{ name: 'TYPE', value: 'AUTO', selected: false },
-                                { name: 'NOTES TO', value: 'OWN', selected: false },
-                                { name: (un ? 'UNFREEZE' : 'FREEZE') + ' T3', value: un ? 'CONFIRM?' : '>', selected: true },
-                                { name: 'SAVE SOUND', value: '>', selected: false },
-                                { name: 'LOAD SOUND', value: '>', selected: false },
-                                { name: 'PRESSURE', value: 'POLY', selected: false }],
-                         selected: 2, hint: un ? 'Click again: play stops, the synth comes back.' : 'Records every clip. Saves CPU.' };
-            lastRender = () => renderFlagsView(vm, 'T3');
-            lastRender();
+            openTrackMenu(2);
+            const vm = buildTrackMenuVM();
+            closeTrackMenu();
+            if (preset === 'track_menu_unfreeze') {
+                vm.rows[2].name = 'UNFREEZE';
+                vm.ask = { verb: 'UNFREEZE', name: 'T3', note: 'PLAY STOPS' };
+            }
+            showList(vm);
             break;
         }
         /* TYPE being picked: the jog shows the value between arrows. */
         /* SELECT TYPE (X3): the cursor on MONO, the dot on AUTO, which a
          * kit synth resolves to DRUM (its icon). */
         case 'track_menu_type': {
-            const vm = buildTypePickerVM(2, 'mono', 'auto', true, false);
+            const vm = buildTypePickerVM(2, 'mono', 'auto', true);
             lastRender = () => renderTypePicker(vm);
             lastRender();
             break;
@@ -800,19 +790,13 @@ function applyView(preset) {
             trackMenuClick('');
             const vm = buildTrackMenuVM();
             closeTrackMenu();
-            lastRender = () => renderFlagsView(vm, 'T3');
-            lastRender();
+            showList(vm);
             break;
         }
         /* LOAD SOUND: saved sounds, newest first, the synth beside each. */
         case 'sound_list': {
-            const vm = { rows: [{ name: 'Acid Bass', value: 'Wavetable', selected: true },
-                                { name: 'Glass Pad', value: 'Obxd', selected: false },
-                                { name: 'Kit 808', value: 'DR32', selected: false }],
-                         selected: 0, hint: 'Click: load. Shift + click: rename. Delete: delete.',
-                         caps: [[['CLICK', 'LOAD'], [{ icon: 'delete' }, 'DELETE']], [['SHIFT+CLICK', 'RENAME']]] };
-            lastRender = () => renderFlagsView(vm, 'LOAD SOUND T3');
-            lastRender();
+            showList({ ...buildSoundListVM(), tab: '3', selected: 0,
+                       rows: [['Acid Bass', 'Wavetable'], ['Glass Pad', 'Obxd'], ['Kit 808', 'DR32']].map(([name, value]) => ({ name, value })) });
             break;
         }
         /* A frozen track: the waveform of the clip it plays (a four-beat
@@ -1344,8 +1328,7 @@ function applyView(preset) {
             macroRanges.openMacroList(0);
             const vm = macroRanges.buildMacroListVM();
             macroRanges.resetMacroList(); macroMod.resetMacros();
-            lastRender = () => renderFlagsView(vm, 'M1 RANGES');
-            lastRender();
+            showList(vm);
             break;
         }
 

@@ -508,7 +508,7 @@ _origLog('\nTest: SETS page steady-state cost');
     const { paramStats, resetParamStats } = await import('../dist/esm/host/param.js');
     const { resetLib, libState } = await import('../dist/esm/seq/sets-lib.js');
     const { setsPageTick } = await import('../dist/esm/seq/sets-page.js');
-    const { renderSetsView } = await import('../dist/esm/renderer/sets-view.js');
+    const { renderList } = await import('../dist/esm/renderer/list-view.js');
     const { buildSetsPageVM } = await import('../dist/esm/seq/sets-page-vm.js');
     const wire = (n) => 'rev=1 cur=s0 made=- err=-\n'
         + Array.from({ length: n }, (_, i) => `s${i}\t${i}\t0\tSet number ${i}\n`).join('');
@@ -525,7 +525,7 @@ _origLog('\nTest: SETS page steady-state cost');
         answer = wire(n); resetLib();
         for (let i = 0; i < 20; i++) setsPageTick();
         fillRectCount = 0;
-        renderSetsView(buildSetsPageVM(libState().rows, 's0', 3, false));
+        renderList(buildSetsPageVM(libState().rows, 's0', 3));
         return fillRectCount;
     };
     /* Both lists scroll, so both draw the scrollbar; what is left over is the
@@ -746,12 +746,12 @@ _origLog('\nTest: freeze per-tick cost');
     /* The module browser and the clip's steps: drawn on a repaint only. The
      * check for a repaint of the steps runs every tick the page is up. */
     {
-        const { renderBrowseView } = await import('../dist/esm/renderer/browse-view.js');
+        const { renderList } = await import('../dist/esm/renderer/list-view.js');
         const { buildClipMapVM, clipMapSig } = await import('../dist/esm/seq/clip-map-vm.js');
         const { renderClipMap } = await import('../dist/esm/renderer/clip-map-view.js');
         fillRectCount = 0;
-        renderBrowseView({ slot: 'SYNTH', icon: 'synth', loaded: 3, loadedName: 'WEIRD DREAMS', index: 3,
-                           modules: Array.from({ length: 87 }, () => ({ name: 'WEIRD DREAMS' })) });
+        renderList({ tab: 'SYNTH', name: 'WEIRD DREAMS', icon: 'synth', large: true, selected: 3, hints: [['CLICK', 'LOAD'], ['BACK', 'CANCEL']],
+                     rows: Array.from({ length: 87 }, (_, i) => ({ name: 'WEIRD DREAMS', sign: i === 3 ? 'here' : undefined })) });
         check('module browser fill_rect per repaint', fillRectCount, 700);
         const occ = [...seqState.occ];
         seqState.occ.fill(0xff); seqState.loopStart = 0; seqState.lenSteps = 256;

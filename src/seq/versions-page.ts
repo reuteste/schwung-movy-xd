@@ -1,10 +1,5 @@
 /* The BACKUPS page: a scrolled list of this Set's kept versions, and the one
- * gesture that puts one back.
- *
- * A restore replaces live work, so this is the only list on the device that
- * asks twice. Everything else here is the settings page's shape — jog scrolls,
- * Back leaves — because they are the same gesture and must not behave
- * differently under one wheel.
+ * gesture that puts one back. A restore replaces live work, so it asks first.
  *
  * The Set's uuid arrives as an argument rather than being read here: this
  * module would otherwise import the set lifecycle. */
@@ -13,10 +8,11 @@ import { appState, VIEW_VERSIONS } from '../app/state.js';
 import { openParamPage } from './param-page.js';
 import { refreshVersionRows, versionRows } from './version-wire.js';
 import { restoreVersion } from './version-restore.js';
+import { agoLabel } from './versions-page-vm.js';
+import { listAsk, listMove, listOpened } from './list-input.js';
 
 export const versionsPageState = {
     selected: 0,
-    confirming: false,
 };
 
 export function versionsPageActive(): boolean {
@@ -25,6 +21,7 @@ export function versionsPageActive(): boolean {
 
 export function openVersionsPage(): void {
     resetVersionsPage();
+    listOpened();
     /* Once, here: the page's viewmodel is rebuilt every frame and must not buy
      * an engine read per repaint. */
     refreshVersionRows();
@@ -33,38 +30,19 @@ export function openVersionsPage(): void {
 
 export function resetVersionsPage(): void {
     versionsPageState.selected = 0;
-    versionsPageState.confirming = false;
 }
 
-/** Jog scrolls one row; Shift+jog jumps eight, because 32 versions is eight
- *  screens of plain scrolling — the level-skip idiom the cursor pagination
- *  already established. */
-export function versionsPageJog(delta: number, shift: boolean): void {
-    /* The confirm owns the wheel while it is armed. A list that scrolled under
-     * it would restore whatever the jog happened to land on. */
-    if (versionsPageState.confirming) return;
-    const max = Math.max(0, versionRows().length - 1);
-    const step = shift ? 8 : 1;
-    versionsPageState.selected =
-        Math.max(0, Math.min(max, versionsPageState.selected + delta * step));
+export function versionsPageJog(delta: number): void {
+    versionsPageState.selected = listMove(versionsPageState.selected, versionRows().length, delta);
 }
 
-/** Jog click: the first press arms the confirm, the second asks for the
- *  restore. The reload follows when the engine answers (`restoreTick`). */
+/** Jog click asks; the yes asks the engine for the restore. The reload follows
+ *  when it answers (`restoreTick`). */
 export function versionsPageClick(uuid: string): void {
     const rec = versionRows()[versionsPageState.selected];
     if (!rec) return;
-    if (!versionsPageState.confirming) {
-        versionsPageState.confirming = true;
-        return;
-    }
-    versionsPageState.confirming = false;
-    restoreVersion(uuid, rec.n);
-}
-
-/** Back cancels an armed confirm; otherwise the param layer handles it. */
-export function versionsPageBack(): boolean {
-    if (!versionsPageState.confirming) return false;
-    versionsPageState.confirming = false;
-    return true;
+    /* The note is the honest half: Schwung's own four track slots live in
+     * Move's set file, which movy cannot write. */
+    listAsk({ verb: 'RESTORE', name: agoLabel(rec.ms, Date.now()), note: 'SCHWUNG SLOTS NOT INCLUDED',
+              run: () => restoreVersion(uuid, rec.n), live: versionsPageActive });
 }

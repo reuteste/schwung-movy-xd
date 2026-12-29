@@ -29,7 +29,8 @@ import { clearWidgets, isWidgetAvailable } from '../renderer/schwung-widgets.js'
 import { lastParamBody, lastSchwungPage, lastDrawnCells } from './param-body.js';
 
 import { laneKeysForTrack } from '../seq/automation.js';
-import { setsPageState } from '../seq/sets-page.js';
+import { setsPageActive, setsPageState } from '../seq/sets-page.js';
+import { listQuestion } from '../seq/list-input.js';
 import { textEntry, textEntryActive } from '../renderer/text-entry-lib.js';
 
 export function init(): void {
@@ -52,7 +53,7 @@ export function init(): void {
                      masterSlot: appState.masterChainIndex };
         },
         ready:         () => sessionReady(),
-        sets:          () => ({ selected: setsPageState.selected, confirming: setsPageState.confirming,
+        sets:          () => ({ selected: setsPageState.selected, confirming: setsPageActive() && !!listQuestion(),
                                 keyboard: textEntryActive(),
                                 buffer: textEntryActive() ? textEntry()?.getTextEntryBuffer() ?? null : null }),
         view:          () => viewName(appState.currentView),

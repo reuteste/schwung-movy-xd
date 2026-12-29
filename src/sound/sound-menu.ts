@@ -6,7 +6,7 @@
  * Back to leave. A load is one undo entry whose two sides are whole sound
  * records (`sound` ui field), so undo is just another load.
  *
- * Delete, then a click, deletes the sound under the cursor; Shift + click
+ * Delete asks and deletes the sound under the cursor; Capture or Shift + click
  * renames it (X21, sound-edit.ts). Resting on a sound plays it on the track
  * (X20, sound-preview.ts); the click then keeps it. */
 
@@ -14,7 +14,8 @@ import { appState, VIEW_CHAIN } from '../app/state.js';
 import { textEntry } from '../renderer/text-entry-lib.js';
 import { seqToast } from '../seq/render.js';
 import { freezeGuard } from '../seq/freeze.js';
-import type { FlagsPageVM } from '../seq/flags-page-vm.js';
+import type { ListVM } from '../renderer/list-view.js';
+import { listMove, listOpened, listQuestion } from '../seq/list-input.js';
 import { selectTrack } from '../track/focus.js';
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { recordUiOp } from '../undo/record.js';
@@ -24,7 +25,7 @@ import { previewKeep, previewCancel, previewListOpened, previewLoading, previewM
          rereadTrack } from './sound-preview.js';
 import { freeName, listSounds, writeSound, type StoredSound } from './sound-files.js';
 
-const list = { track: -1, rows: [] as StoredSound[], sel: 0, deleting: false };
+const list = { track: -1, rows: [] as StoredSound[], sel: 0 };
 
 export function soundListActive(): boolean { return list.track >= 0; }
 export function soundListTrack(): number { return list.track; }
@@ -55,7 +56,8 @@ export function saveSoundFlow(track: number): void {
 export function openSoundList(track: number, sel = 0): void {
     const rows = listSounds();
     if (rows.length === 0) { seqToast('No saved sounds'); return; }
-    list.track = track; list.rows = rows; list.deleting = false;
+    listOpened();
+    list.track = track; list.rows = rows;
     list.sel = Math.max(0, Math.min(rows.length - 1, sel));
     previewListOpened();
 }
@@ -64,20 +66,17 @@ export function openSoundList(track: number, sel = 0): void {
  *  click or its own keyboard gives the track its sound back. */
 export function soundListTick(keyboardUp: boolean, nowMs: number = Date.now()): void {
     if (!soundListActive() && !keyboardUp) previewCancel();
-    previewTick(list.track, list.deleting ? null : soundListSelected(), nowMs);
+    previewTick(list.track, listQuestion() ? null : soundListSelected(), nowMs);
 }
 
 /** The sound under the cursor, or null with the list closed. */
 export function soundListSelected(): StoredSound | null { return list.rows[list.sel] ?? null; }
 export function soundListRow(): number { return list.sel; }
-export function soundListDeleting(): boolean { return list.deleting; }
-export function soundListAskDelete(on: boolean): void { list.deleting = on && soundListActive(); }
 
-export function closeSoundList(): void { list.track = -1; list.rows = []; list.sel = 0; list.deleting = false; }
+export function closeSoundList(): void { list.track = -1; list.rows = []; list.sel = 0; }
 
 export function soundListJog(delta: number): void {
-    if (list.deleting) { list.deleting = false; return; }   // the question's "no", not a move
-    list.sel = Math.max(0, Math.min(list.rows.length - 1, list.sel + (delta > 0 ? 1 : -1)));
+    list.sel = listMove(list.sel, list.rows.length, delta);
 }
 
 /** Load `rec` onto `track` as one undoable edit. */
@@ -104,25 +103,25 @@ export function soundListClick(): void {
     appState.currentView = VIEW_CHAIN;
 }
 
-export function buildSoundListVM(): FlagsPageVM {
-    const refused = previewRefusal(list.track);
-    /* Nothing to say but what the buttons do. */
-    const plain = !list.deleting && !previewLoading() && !refused
-        && soundListSelected()?.folder !== previewPlaying();
+export function buildSoundListVM(): ListVM {
+    const playing = soundListSelected()?.folder === previewPlaying();
+    const status = previewLoading() ? 'LOADING...'
+        : playing ? (previewMissing().length ? 'MISSING: ' + previewMissing().join(', ') : '')
+        : previewRefusal(list.track);
     return {
-        rows: list.rows.map((r, i) => ({ name: r.name, value: r.synth, selected: i === list.sel })),
+        tab: String(list.track + 1), name: 'LOAD SOUND', large: true,
+        rows: list.rows.map((r) => ({ name: r.name, value: r.synth })),
         selected: list.sel,
-        hint: list.deleting ? 'DELETE ' + (list.rows[list.sel]?.name ?? '').slice(0, 14) + '? Click: yes. Jog or Back: no.'
-            : previewLoading() ? 'Loading...'
-            : soundListSelected()?.folder === previewPlaying() ? (previewMissing().length ? 'Missing: ' + previewMissing().join(', ') : 'Pads play it. Click: keep. Back: old sound.')
-            : refused || 'Click: load. Shift + click: rename. Delete: delete.',
-        caps: plain ? [[['CLICK', 'LOAD'], [{ icon: 'delete' }, 'DELETE']], [['SHIFT+CLICK', 'RENAME']]] : undefined,
+        status: status || undefined,
+        /* Once it plays, the click keeps what is heard. */
+        hints: [['CLICK', playing ? 'KEEP' : 'LOAD'], [{ icon: 'capture' }, 'NAME'], [{ icon: 'delete' }, 'DEL']],
+        ask: listQuestion(),
     };
 }
 
 /** Changes whenever the list would draw differently. */
 export function soundListSig(): string {
-    return list.track < 0 ? '' : 'L' + list.track + ':' + list.sel + ':' + list.rows.length + (list.deleting ? 'd' : '')
+    return list.track < 0 ? '' : 'L' + list.track + ':' + list.sel + ':' + list.rows.length + (listQuestion() ? 'q' : '')
         + (previewLoading() ? '~' : previewPlaying()) + previewRefusal(list.track);
 }
 

@@ -3,7 +3,8 @@
  * passes, so an end can be set against the running Set; every other press the
  * list does not use is swallowed, and releases pass. */
 
-import { closeMacroList, macroListActive, macroListJog, macroListRelease, macroListRemove, macroListTurn } from './macro-ranges.js';
+import { closeMacroList, macroListActive, macroListClick, macroListJog, macroListRelease, macroListRemove,
+         macroListStopEdit, macroListTurn } from './macro-ranges.js';
 
 const CC_DELETE = 119, CC_PLAY = 85, CC_KNOB1 = 71;
 const signed = (d2: number): number => (d2 >= 1 && d2 <= 63 ? d2 : d2 >= 65 ? d2 - 128 : 0);
@@ -19,7 +20,8 @@ export function macroListMidi(data: number[]): boolean {
             if (k < 2 && signed(d2)) macroListTurn(k as 0 | 1, signed(d2));
             return true;
         }
-        if (d1 === MoveBack && d2 > 0) { closeMacroList(); return true; }
+        if (d1 === MoveBack && d2 > 0) { if (!macroListStopEdit()) closeMacroList(); return true; }
+        if (d1 === MoveMainButton && d2 > 0) { macroListClick(); return true; }
         if (d1 === CC_DELETE && d2 > 0) { macroListRemove(); return true; }
         if (d1 === CC_PLAY) return false;
         return d2 > 0;

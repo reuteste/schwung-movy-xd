@@ -51,13 +51,13 @@ import { mixerGridInput } from '../seq/mixer-grid.js';
 import { mixerJog, mixerKnobTouch, mixerKnobTurn } from '../seq/mixer-input.js';
 import { noteViewActive } from '../seq/note-view.js';
 import { clipPageActive, clipPageRelease } from '../seq/clip-page.js';
-import { clickVolumeTurn } from '../seq/click-volume.js';
-import { backupsRowSelected, clickRowSelected, flagsPageActive, flagsPageJog, linkRowSelected, migrateRowSelected } from '../seq/flags-page.js';
-import { linkSettingToggle, linkSettingTurn } from '../seq/link-setting.js';
+import { backupsRowSelected, flagsPageActive, flagsPageBack, flagsPageClick, flagsPageJog, flagsPageKnob, migrateRowSelected } from '../seq/flags-page.js';
+import { listMove, listQuestionInput, listShiftMidi } from '../seq/list-input.js';
+import { masterArrows, masterDetailActive, masterGridActive, masterModel, masterOnScreen, masterStep } from '../app/master-nav.js';
 import { migrateRowClick } from '../seq/migrate-action.js';
-import { setsPageActive, setsPageBack, setsPageClick, setsPageJog } from '../seq/sets-page.js';
+import { setsPageActive, setsPageClick, setsPageJog } from '../seq/sets-page.js';
 import { textEntry, textEntryActive } from '../renderer/text-entry-lib.js';
-import { openVersionsPage, versionsPageActive, versionsPageBack, versionsPageClick, versionsPageJog }
+import { openVersionsPage, versionsPageActive, versionsPageClick, versionsPageJog }
     from '../seq/versions-page.js';
 import { cpuPageActive } from '../seq/cpu-page.js';
 import { closeParamPage, paramPageActive } from '../seq/param-page.js';
@@ -171,7 +171,6 @@ function synthModel() {
     return synthModelOf(appState.activeTrack.index);
 }
 
-function masterModel() { return appState.masterFxModels[appState.masterChainIndex]; }
 
 /* The model the 8 knobs edit and the screen shows: the master FX slot while the
  * master chain is on screen (Session mode), otherwise the active track slot. */
@@ -210,12 +209,6 @@ function frozenChainRefuses(): boolean {
     return t >= 0 && freezeGuard(t);
 }
 
-/* The master slot grid is on screen (jog scrolls slots, click adds/drills). */
-function masterGridActive(): boolean { return masterChainActive() && !appState.masterDetail; }
-
-/* A master slot's module detail page is on screen (jog scrolls param banks). */
-function masterDetailActive(): boolean { return masterChainActive() && appState.masterDetail; }
-
 /* Reset whenever the session is live, so each boot logs its own refusal. */
 let refusedThisBoot = false;
 
@@ -225,6 +218,7 @@ export function onMidiMessageInternal(data: number[]): void {
      * a pad under a finger sends it all the time. */
     if ((data[0] & 0xF0) === 0xA0) return;
     ledsTouch();
+    listShiftMidi(data);
     /* Before any dispatch, including the paths that swallow input: a button
      * whose press is swallowed by a modal is still physically down, and its LED
      * must not stay dim under the finger. */
@@ -278,6 +272,8 @@ export function onMidiMessageInternal(data: number[]): void {
         if (freezeSwallows(data)) { appState.dirty = true; return; }
     }
 
+    /* A list's question comes before the list, whichever list it is. */
+    if (listQuestionInput(data)) return;
     /* The track menu (Shift + track button) owns input while it is open. */
     if (trackMenuMidi(data)) { appState.dirty = true; return; }
     /* So does a macro's range list (hold its knob + jog click). */
@@ -735,11 +731,9 @@ export function onMidiMessageInternal(data: number[]): void {
             return;
         }
         if (flagsPageActive()) {
-            // Knob 1 edits the selected row: CLICK VOLUME's level, LINK's
-            // on/off. Everything else is consumed anyway, so a stray turn
-            // cannot reach the module underneath.
-            if (k === 0 && clickRowSelected() && clickVolumeTurn(delta)) appState.dirty = true;
-            if (k === 0 && linkRowSelected() && linkSettingTurn(delta)) appState.dirty = true;
+            // Knob 1 edits the selected row. Everything else is consumed
+            // anyway, so a stray turn cannot reach the module underneath.
+            if (k === 0 && flagsPageKnob(delta)) appState.dirty = true;
             return;
         }
         if (cpuPageActive()) {
@@ -849,11 +843,9 @@ export function onMidiMessageInternal(data: number[]): void {
          * The ladder is Schwung's own `applyInput`, not a copy — see
          * schwung-page.ts. movy asks and obeys.
          */
-        /* An armed restore confirm is movy's own layer too, and the innermost
-         * one on this page: Back must cancel the restore before it leaves the
-         * page, or the only way out of a confirm is to perform it. */
-        if (versionsPageActive() && versionsPageBack()) { appState.dirty = true; return; }
-        if (setsPageActive() && setsPageBack()) { appState.dirty = true; return; }
+        /* A value being changed is movy's own layer too, and the innermost one
+         * on this page: Back leaves the value before it leaves the page. */
+        if (flagsPageActive() && flagsPageBack()) { appState.dirty = true; return; }
         /* The divable editor is movy's own layer, so it comes down before we
          * ask Schwung about its layers. */
         if (schwungEditorActive()) { schwungEditorCancel(); appState.dirty = true; return; }
@@ -936,8 +928,7 @@ export function onMidiMessageInternal(data: number[]): void {
             appState.dirty = true;
             return;
         }
-        if (flagsPageActive() && linkRowSelected()) {
-            linkSettingToggle();
+        if (flagsPageActive() && flagsPageClick()) {
             appState.dirty = true;
             return;
         }
@@ -1049,23 +1040,17 @@ export function onMidiMessageInternal(data: number[]): void {
              * door page to enter, its own picker to choose from, or a KNOB
              * UNDER THE HAND whose parameter dives.
              *
-             * Deliberately NOT the fourth rung of Schwung's ladder — a click
-             * with nothing held opens its section picker, and that is movy's
-             * module browser on both these views. Taking it would trade a
-             * gesture people use for one they have never had. Left with movy
-             * until the collision is decided.
+             * With nothing held it opens Schwung's section picker, where the
+             * module's pages are what is on screen.
              */
             /*
-             * SHIFT+CLICK IS THE SECTION PICKER, which is Schwung's own idiom
-             * ("Shift+Click is the section picker, EVERYWHERE" — page_input).
-             * Taken only on VIEW_KNOBS: on VIEW_CHAIN Shift+click already opens
-             * movy's module browser, and that gesture is older and more used.
-             *
-             * The plain no-knob-held click stays movy's on both views for the
-             * same reason — it is the module browser, and Schwung's fourth rung
-             * would have taken it.
+             * THE PLAIN CLICK ON A MODULE'S PAGES IS THE SECTION PICKER, and
+             * Shift + click swaps the module there as it does in the chain:
+             * one gesture for one job, against Schwung's own idiom of
+             * Shift + click for the picker.
              */
-            const wantPicker = appState.shiftHeld && appState.currentView === VIEW_KNOBS;
+            const wantPicker = !appState.shiftHeld
+                && (seqState.sessionMode ? masterDetailActive() : appState.currentView === VIEW_KNOBS);
             /* Same gate as Back: a page that exists is not a page you are
              * looking at, and a click on movy's own screens is movy's. */
             const onSchwungView = appState.currentView === VIEW_KNOBS
@@ -1073,9 +1058,10 @@ export function onMidiMessageInternal(data: number[]): void {
                                || appState.currentView === VIEW_CLIP_PARAMS
                                || appState.currentView === VIEW_MAIN_PARAMS;
             if (onSchwungView && spc
-                && (wantPicker || spc.ctl.pickerOpen || spc.ctl.isDoor()
+                && (wantPicker || spc.ctl.pickerOpen || (!appState.shiftHeld && spc.ctl.isDoor())
                     || spc.ctl.state.touched >= 0)) {
-                const intent = spc.click(wantPicker);
+                /* Schwung's own ladder says which of these it is. */
+                const intent = spc.click();
                 appState.dirty = true;
                 /* A divable param opens its list, or — with no options, as a
                  * filepath has none — movy's file browser, bound to the
@@ -1113,9 +1099,9 @@ export function onMidiMessageInternal(data: number[]): void {
                     owner.page?.ctl.selectionChanged();
                 }
             }
-        } else if (masterChainActive()) {
+        } else if (masterOnScreen()) {
             // Master FX chain, mirroring the track chain:
-            //  - in the detail page, a click opens the browser to swap the module
+            //  - in the detail page, Shift + click opens the browser to swap the module
             //    (browseOrigin VIEW_CHAIN + masterDetail kept → Back returns to detail);
             //  - on the grid, an empty slot (or Shift) opens the browser to add/swap,
             //    and a loaded slot drills into its detail page.
@@ -1184,8 +1170,8 @@ export function onMidiMessageInternal(data: number[]): void {
                     appState.dirty = true;
                 }
             } else if (!isLfoSlot(chainIndex())) {
-                // VIEW_KNOBS with no file param held → module browser (the LFO
-                // slot has no module to swap, so a click is a no-op there).
+                // VIEW_KNOBS, Shift held (or no page to pick a section of) →
+                // module browser. The LFO slot has no module to swap.
                 openBrowser(CHAIN_SLOTS[chainIndex()], appState.activeTrack.index, () => activeModel()?.reload());
                 appState.browseOrigin = VIEW_KNOBS;
             }
@@ -1210,19 +1196,13 @@ export function onMidiMessageInternal(data: number[]): void {
              * because the jog is the page's ONLY navigation — the other two
              * param pages put every parameter under a knob and leave the jog to
              * the chain nav underneath. */
-            /* Shift+jog jumps a screen: 32 versions is eight screens of plain
-             * scrolling, and the level-skip idiom is already established by the
-             * cursor pagination. */
-            /* The whole delta, never its sign: movy-host sums a tick's detents
-             * into one packet (host/deltas.c), so a fast spin arrives as one
-             * event of many rows and the sign alone moved one. */
             if (setsPageActive()) {
-                setsPageJog(delta, appState.shiftHeld);
+                setsPageJog(delta);
                 appState.dirty = true;
                 return;
             }
             if (versionsPageActive()) {
-                versionsPageJog(delta, appState.shiftHeld);
+                versionsPageJog(delta);
                 appState.dirty = true;
                 return;
             }
@@ -1232,10 +1212,8 @@ export function onMidiMessageInternal(data: number[]): void {
                 return;
             }
             if (cpuPageActive()) return;   // sixteen columns fit; nothing to scroll
-            if (masterDetailActive()) {
-                pageOwnerOf(masterModel()).changePage(delta > 0 ? 1 : -1);
-            } else if (masterGridActive()) {
-                appState.masterChainIndex = Math.max(0, Math.min(LAST_MASTER_INDEX, appState.masterChainIndex + (delta > 0 ? 1 : -1)));
+            if (masterOnScreen()) {
+                masterStep(delta > 0 ? 1 : -1);
             } else if (appState.currentView === VIEW_CHAIN) {
                 const dir = delta > 0 ? 1 : -1;
                 /* An audio track's waveform slot has two knob pages (X9): the
@@ -1275,7 +1253,7 @@ export function onMidiMessageInternal(data: number[]): void {
                 const o = mainParamsOwner();
                 o.changePage(delta > 0 ? 1 : -1);
             } else if (appState.currentView === VIEW_BROWSE) {
-                browserState.browseIndex = Math.max(0, Math.min(browserState.modules.length - 1, browserState.browseIndex + delta));
+                browserState.browseIndex = listMove(browserState.browseIndex, browserState.modules.length, delta);
             } else if (appState.currentView === VIEW_FILE_BROWSE) {
                 navigateFileBrowser(delta);
             }
@@ -1287,10 +1265,8 @@ export function onMidiMessageInternal(data: number[]): void {
     /* Left/Right — master FX slot nav in session mode; page nav in VIEW_KNOBS;
      * chain-slot nav in VIEW_CHAIN. */
     if (d1 === MoveLeft && d2 > 0) {
-        if (masterDetailActive()) {
-            pageOwnerOf(masterModel()).changePage(-1);
-        } else if (masterGridActive()) {
-            appState.masterChainIndex = Math.max(0, appState.masterChainIndex - 1);
+        if (seqState.sessionMode) {
+            if (masterArrows().at > 0) masterStep(-1);
         } else if (appState.currentView === VIEW_CHAIN) {
             if (stepPageAvailable() && !stepPageState.selected && chainIndex() === 0) setStepPageSelected(true);
             else if (!(stepPageAvailable() && stepPageState.selected)) setChainIndex(Math.max(0, chainIndex() - 1));
@@ -1303,10 +1279,8 @@ export function onMidiMessageInternal(data: number[]): void {
         return;
     }
     if (d1 === MoveRight && d2 > 0) {
-        if (masterDetailActive()) {
-            pageOwnerOf(masterModel()).changePage(1);
-        } else if (masterGridActive()) {
-            appState.masterChainIndex = Math.min(LAST_MASTER_INDEX, appState.masterChainIndex + 1);
+        if (seqState.sessionMode) {
+            if (masterArrows().at < masterArrows().last) masterStep(1);
         } else if (appState.currentView === VIEW_CHAIN) {
             if (stepPageAvailable() && stepPageState.selected) setStepPageSelected(false);
             else setChainIndex(Math.min(LAST_CHAIN_INDEX, chainIndex() + 1));

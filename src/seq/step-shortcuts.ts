@@ -6,18 +6,19 @@
  * that is not is Clip Params, which edits a single clip and so has nowhere to
  * point in Session view. */
 
-import { appState, VIEW_MAIN_PARAMS, VIEW_CLIP_PARAMS, VIEW_FLAGS } from '../app/state.js';
+import { appState, VIEW_MAIN_PARAMS, VIEW_CLIP_PARAMS, VIEW_CPU, VIEW_FLAGS, VIEW_MIXER, VIEW_SETS } from '../app/state.js';
 import { beginGesture } from '../undo/edit.js';
 import { trackLabel } from '../undo/label.js';
 import {
     MAIN_PAGE_STEPS, STEP_CLIP_PARAMS, STEP_FLAGS, STEP_METRO, STEP_SETS,
     STEP_FULL_VEL, STEP_DOUBLE_LOOP, STEP_QUANTIZE, STEP_CPU, STEP_MIXER, STEP_STEMS,
 } from './constants.js';
-import { mixerOpen } from './mixer-page.js';
+import { mixerClose, mixerOpen } from './mixer-page.js';
 import { openCpuPage } from './cpu-page.js';
 import { openSetsPage } from './sets-page.js';
 import { currentSetUuid } from './set-session.js';
-import { openParamPage } from './param-page.js';
+import { closeParamPage, openParamPage } from './param-page.js';
+import { openFlagsPage } from './flags-page.js';
 import { seqCmd } from './engine.js';
 import { doubleLoop } from './loop-mode.js';
 import { seqToast } from './render.js';
@@ -29,10 +30,23 @@ import { watchedTrack } from './watch.js';
 import { mlog } from '../log.js';
 import { openStemsMenu } from './stems-menu.js';
 
+/** The page a shifted step opens, or -1. (The STEMS dialog closes itself.) */
+function pageOfStep(step: number): number {
+    if (step in MAIN_PAGE_STEPS) return VIEW_MAIN_PARAMS;
+    return step === STEP_SETS ? VIEW_SETS : step === STEP_FLAGS ? VIEW_FLAGS : step === STEP_CLIP_PARAMS ? VIEW_CLIP_PARAMS
+        : step === STEP_MIXER ? VIEW_MIXER : step === STEP_CPU ? VIEW_CPU : -1;
+}
+
 /* Shift + step button = Move's shifted step functions. Step 10 toggles Full
  * Velocity; further entries (Double Loop = Step 15, Quantize = Step 16) land
  * in later steps. Steps 5/7/9 (0-indexed 4/6/8) open the Main Params page. */
 export function shiftStepFunction(step: number): void {
+    /* The press that opened a page closes it. */
+    if (pageOfStep(step) === appState.currentView) {
+        if (step === STEP_MIXER) mixerClose(); else closeParamPage();
+        appState.dirty = true;
+        return;
+    }
     if (step in MAIN_PAGE_STEPS) {
         openParamPage(VIEW_MAIN_PARAMS);
         appState.dirty = true;
@@ -48,7 +62,7 @@ export function shiftStepFunction(step: number): void {
         return;
     }
     if (step === STEP_FLAGS) {
-        openParamPage(VIEW_FLAGS);
+        openFlagsPage();
         appState.dirty = true;
         return;
     }

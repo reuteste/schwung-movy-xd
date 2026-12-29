@@ -15,7 +15,7 @@ export async function run() {
     const { refreshVersionRows, resetVersionWire } = await import('../../dist/esm/seq/version-wire.js');
     const { agoLabel, buildVersionsPageVM }
         = await import('../../dist/esm/seq/versions-page-vm.js');
-    const { versionsPageState, versionsPageJog, versionsPageBack, resetVersionsPage }
+    const { versionsPageState, versionsPageJog, resetVersionsPage }
         = await import('../../dist/esm/seq/versions-page.js');
 
     const NOW = 1788892154000;
@@ -34,36 +34,25 @@ export async function run() {
     installMockFs({});
     const engine = installMockEngine();
     resetVersionWire();
-    eq('an empty set says so', buildVersionsPageVM(NOW).empty, true);
+    eq('an empty set says so', buildVersionsPageVM(NOW, 0).rows.length + buildVersionsPageVM(NOW, 0).empty, '0NO BACKUPS YET');
 
     engine.versions = '2 3 ' + (NOW - 2 * MIN) + ' pre-wipe 2 1 0\n1 1 0 adopted 1 0 0';
     refreshVersionRows();
-    const vm = buildVersionsPageVM(NOW);
+    const vm = buildVersionsPageVM(NOW, 0);
     eq('two rows', vm.rows.length, 2);
-    eq('newest first', vm.rows[0].why, 'PRE-WIPE');
-    eq('shows the clip count', vm.rows[0].clips, '2 CLIPS');
-    eq('one clip is singular', vm.rows[1].clips, '1 CLIP');
-    /* A version with no ui half restores the sequence alone, and the row has to
+    eq('newest first', vm.rows[0].mid, 'PRE-WIPE');
+    eq('shows the clip count', vm.rows[0].value, '2 CLIPS');
+        /* A version with no ui half restores the sequence alone, and the row has to
      * say so — a user restoring one expects their instruments back too. */
-    eq('a version with no ui half is marked', vm.rows[1].seqOnly, true);
-    eq('and one with a ui half is not', vm.rows[0].seqOnly, false);
+    eq('a version with no ui half is marked', vm.rows[1].value, '1 CLIP*');
 
     resetVersionsPage();
-    versionsPageJog(1, false);
+    versionsPageJog(1);
     eq('jog moves one row', versionsPageState.selected, 1);
-    versionsPageJog(1, false);
+    versionsPageJog(1);
     eq('and clamps at the end', versionsPageState.selected, 1);
-    versionsPageJog(-1, false);
+    versionsPageJog(-1);
     eq('and back up', versionsPageState.selected, 0);
-
-    /* The confirm owns the jog: a list that scrolled under an armed confirm
-     * would restore whatever the jog happened to land on. */
-    versionsPageState.confirming = true;
-    versionsPageJog(1, false);
-    eq('an armed confirm freezes the selection', versionsPageState.selected, 0);
-    ok('and Back cancels it', versionsPageBack());
-    eq('the confirm is gone', versionsPageState.confirming, false);
-    ok('a second Back is not consumed', !versionsPageBack());
 
     resetVersionWire();
     uninstallMockEngine();
@@ -99,17 +88,17 @@ export async function run() {
     /* The page repaints every frame. A menu that asked the engine per frame
      * would cost 3-5 ms of the tick that samples MIDI. */
     const before = engine.getParamCalls;
-    for (let i = 0; i < 10; i++) buildVersionsPageVM(Date.now());
+    for (let i = 0; i < 10; i++) buildVersionsPageVM(Date.now(), 0);
     eq('ten frames cost no engine reads', engine.getParamCalls, before);
 
-    /* SEQ ONLY means neither half came with it. A version that carries chains
+    /* The star means neither half came with it. A version that carries chains
      * alone still restores instruments, so it is not seq-only. */
     engine.versions = '5 9 0 adopted 1 0 0';
     refreshVersionRows();
-    eq('neither half reads as SEQ ONLY', buildVersionsPageVM(Date.now()).rows[0].seqOnly, true);
+    ok('neither half gets the star', buildVersionsPageVM(Date.now(), 0).rows[0].value.endsWith('*'));
     engine.versions = '5 9 0 adopted 1 0 1';
     refreshVersionRows();
-    eq('chains alone is not SEQ ONLY', buildVersionsPageVM(Date.now()).rows[0].seqOnly, false);
+    ok('chains alone does not', !buildVersionsPageVM(Date.now(), 0).rows[0].value.endsWith('*'));
 
     resetVersionWire();
     uninstallMockEngine();

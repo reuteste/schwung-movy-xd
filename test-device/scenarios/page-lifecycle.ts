@@ -46,6 +46,7 @@
  *       with no navigation. That is the shape the item is about: after a cold
  *       boot no chain slot is active at all.
  */
+import { CC_SHIFT } from '../sets-nav.js';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { scenario } from '../runner.js';
@@ -198,7 +199,8 @@ scenario('page-lifecycle', async (t) => {
      * that arrives at a page which never heard the press leaves the pressed
      * page holding the slot FOREVER. movy's jog-click guard reads
      * `ctl.state.touched >= 0` as "a knob is under the hand" and gives the
-     * click to the page — so the module browser never opens again.
+     * click to the page — so the module browser never opens again (Shift +
+     * click there; the plain click is the page list, which latches the same).
      *
      * WHY THE DEVICE, when `browser-test/app-loop.mjs` already holds it: the
      * page that hears the press and the one that hears the release are
@@ -220,7 +222,7 @@ scenario('page-lifecycle', async (t) => {
     await t.tx.frames(ACT);
     const beforeClick = await pageNow();
     t.note('viewBeforeLatchClick', beforeClick?.view);
-    await dev.tap.jog();
+    await dev.holdCc(CC_SHIFT, () => dev.tap.jog());
     await t.tx.frames(ACT);
     const afterClick = await pageNow();
     t.note('viewAfterLatchClick', afterClick?.view);

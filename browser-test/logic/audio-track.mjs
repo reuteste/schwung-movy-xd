@@ -14,6 +14,7 @@ _log('\nlogic: AUDIO tracks (R5)');
 
 const tt = await import('../../dist/esm/track/track-type.js');
 const menu = await import('../../dist/esm/seq/track-menu.js');
+const li = await import('../../dist/esm/seq/list-input.js');
 const at = await import('../../dist/esm/seq/audio-track.js');
 const ses = await import('../../dist/esm/seq/session.js');
 const col = await import('../../dist/esm/seq/colors.js');
@@ -47,15 +48,15 @@ _log('\nTest: TYPE → AUDIO');
         eq('undo takes it back', tt.trackType(2), 'auto');
 
         toAudio('OB-Xd');
-        eq('a track with a synth asks first', menu.buildTrackMenuVM().rows[0].value, 'CONFIRM?');
-        ok('saying what goes', /unloaded/.test(menu.buildTrackMenuVM().hint));
+        const asked = () => { const a = menu.buildTrackMenuVM().ask; return a ? a.verb + ' ' + a.name : ''; };
+        eq('a track with a synth asks first, saying what goes', asked(), 'UNLOAD SYNTH AND MIDI FX');
         eq('not yet', tt.trackType(2), 'auto');
-        menu.trackMenuCancelPick();
+        li.listQuestionInput([0xB0, globalThis.MoveBack, 127]);
         eq('Back leaves it', tt.trackType(2), 'auto');
-        ok('and the confirm', menu.buildTrackMenuVM().rows[0].value !== 'CONFIRM?');
+        eq('and the question, back to the choice', asked() + menu.trackMenuTypeCursor(), 'audio');
         menu.closeTrackMenu();
         toAudio('OB-Xd');
-        menu.trackMenuClick('OB-Xd');
+        li.listQuestionInput([0xB0, globalThis.MoveMainButton, 127]);
         eq('the second click makes it AUDIO', tt.trackType(2), 'audio');
         menu.closeTrackMenu();
         undoOnce();
