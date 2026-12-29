@@ -4,8 +4,8 @@
  * waits for the transport, starts on the next downbeat and stops on Stop or
  * on disarm; every track that made a sound becomes its own WAV. This file
  * reads what the status line says, raises the toasts, and arms / disarms
- * (Shift + Step 13, or STEMS on the Set page's second page). With the
- * transport stopped the same press EXPORTS the active clips instead: every
+ * (from the dialog of Shift + Step 13, stems-menu.ts). With the
+ * transport stopped the same click EXPORTS the active clips instead: every
  * track's selected clip from the top, silent, two passes of the longest one,
  * and it stops by itself (movy-dsp `stemsx`). Arming is not a
  * Set edit: never saved with the Set, never undone. MASTER (a master.wav too)
@@ -25,8 +25,8 @@ import { appState } from '../app/state.js';
 export type StemsPhase = 'off' | 'arming' | 'armed' | 'rec' | 'saving';
 
 const PHASES: Record<string, StemsPhase> = { '-': 'off', a: 'arming', w: 'armed', r: 'rec', c: 'saving' };
-/* An arm the status has not answered yet: the cell and the shortcut treat it
- * as armed, so a second press disarms instead of arming twice. */
+/* An arm the status has not answered yet: the dialog treats it as armed, so a
+ * second click disarms instead of arming twice. */
 const PENDING_MS = 3000;
 
 let phase: StemsPhase = 'off';
@@ -109,12 +109,9 @@ export function stemsExportView(): { pct: number; secs: number; saving: boolean 
     return { pct: Math.max(0, exportPct), secs: phase === 'rec' ? secs : 0, saving: phase === 'saving' };
 }
 
-/** The STEMS cell: OFF, ARMED, REC m:ss, EXPORT n%, SAVING. */
-export function stemsLabel(): string {
-    const p = stemsPhase();
-    if (exportPct >= 0 && p !== 'saving') return 'EXPORT ' + exportPct + '%';
-    if (p === 'rec') return 'REC ' + Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
-    return p === 'off' ? 'OFF' : p === 'saving' ? 'SAVING' : 'ARMED';
+/** The running take's time, `1:15`. */
+export function stemsTime(): string {
+    return Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0');
 }
 
 export function stemsMaster(): boolean {

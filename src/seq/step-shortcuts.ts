@@ -27,7 +27,7 @@ import { writeClipQuant } from './clip-quant.js';
 import { armQuantOverlay } from './quant-overlay.js';
 import { watchedTrack } from './watch.js';
 import { mlog } from '../log.js';
-import { toggleStems } from './stems-gesture.js';
+import { openStemsMenu } from './stems-menu.js';
 
 /* Shift + step button = Move's shifted step functions. Step 10 toggles Full
  * Velocity; further entries (Double Loop = Step 15, Quantize = Step 16) land
@@ -79,7 +79,7 @@ export function shiftStepFunction(step: number): void {
     } else if (step === STEP_QUANTIZE) {
         cycleQuantize();
     } else if (step === STEP_STEMS) {
-        toggleStems();
+        openStemsMenu();
     }
 }
 

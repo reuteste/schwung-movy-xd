@@ -1,5 +1,5 @@
-/* The export modal: while Shift + Step 13 exports the active clips (stems.ts,
- * transport stopped), movy is busy for the export's length and says so. The
+/* The export modal: while stems export the active clips (stems.ts, transport
+ * stopped), movy is busy for the export's length and says so. The
  * screen shows the progress and the time; every press is swallowed except
  * Back, which stops the export and keeps what was recorded. Releases pass, so
  * nothing held when it opened is stranded; the power and leave dialogs still

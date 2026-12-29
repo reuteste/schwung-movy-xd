@@ -264,7 +264,7 @@ Shift | **Shift** + **step 16** | Goes to the next setting: 0 %, the Set's own v
 Shift | **Shift** + **step 5**, **7** or **9** | Opens the page with the settings of the whole Set. The **jog wheel** turns to its second page.
 }}
 <dl class="knobs"><dt>TEMPO</dt><dd>20 to 300 BPM</dd><dt>SWING</dt><dd>50 is straight</dd><dt>QUANT</dt><dd>Quantize of new clips</dd><dt>ROOT, KEY</dt><dd>The key: 13 scales from Major to Chromatic</dd><dt>MODE, LAYOUT</dt><dd>The order of the notes on the <a href="#pads">pads</a></dd><dt>REC LEN</dt><dd>How long a <a href="#recording">recording</a> into an empty clip is</dd></dl>
-<p style="margin-top:18px">The second page has the settings of the <a href="#chords">chord pads</a> and the <a href="#stems">stems</a>.</p>
+<p style="margin-top:18px">The second page has the settings of the <a href="#chords">chord pads</a>.</p>
 </div><div class="stackd">{{screen page_setparams | The Set page}}</div></div>
 </div></section>
 
@@ -436,12 +436,14 @@ Track buttons | In the mixer, press a **track button** | Launches this row on al
 <div class="two"><div>
 <p>Records every track to a WAV file of its own, for mixing on a computer.</p>
 {{do
-Shift | **Shift** + **step 13** while nothing plays | Exports the selected clip of every track, silently and in real time: two passes of the longest clip. **Back** ends it early.
-Shift | **Shift** + **step 13** while the Set plays | Records from the next bar until you stop, or press it again.
+Shift | **Shift** + **step 13** | Opens the stems. **Back** closes them.
+Jog wheel | In the stems, turn the **jog wheel** | Switches `MASTER` on or off: a file of the whole mix, next to those of the tracks.
+Jog wheel | In the stems, click the **jog wheel** while nothing plays | Exports the selected clip of every track, silently and in real time: two passes of the longest clip. **Back** ends it early.
+Jog wheel | In the stems, click the **jog wheel** while the Set plays | Records from the next bar until you stop. To end it sooner, press **Shift** + **step 13** again and click.
 }}
-<p>Every track is recorded with its effects, level, pan and mute, before the master effects. The returns of the send effects and the master get files too. All files begin at the same moment. `MASTER` on the second page of the <a href="#setpage">Set page</a> leaves the master out.</p>
+<p>Every track is recorded with its effects, level, pan and mute, before the master effects. The returns of the send effects get files too. All files begin at the same moment.</p>
 <p>The files are in a folder on Move, `/data/UserData/movy-xd/exports/`. Copy them with Schwung Manager. They need about 10 MB per track and minute.</p>
-</div><div class="stackd">{{screen stems_export | The export of the stems}}</div></div>
+</div><div class="stackd">{{screen stems_menu | The stems, before an export}}{{screen stems_export | The export of the stems}}</div></div>
 </div></section>
 
 <section id="generators"><div class="in"><h2>Generators</h2>

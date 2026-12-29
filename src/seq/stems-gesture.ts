@@ -1,6 +1,6 @@
-/* Record stems: the two doors (Shift + Step 13, and STEMS on the Set page)
- * and what they hand the arm — the Set's name and each track's name and
- * colour as movy shows them (seq/stems.ts does the rest). */
+/* Record stems: what the dialog's click does (stems-menu.ts) and what it hands
+ * the arm — the Set's name and each track's name and colour as movy shows
+ * them (seq/stems.ts does the rest). */
 
 import { appState } from '../app/state.js';
 import { trackType } from '../track/track-type.js';
@@ -26,7 +26,7 @@ export function stemChannels(): StemChannel[] {
     return out;
 }
 
-/** Shift + Step 13: off and stopped, export the active clips; off and
+/** Off and stopped, export the active clips; off and
  *  playing, arm a take from the next bar; on, stop (or cancel) it. */
 export function toggleStems(nowMs = Date.now()): void {
     const p = stemsPhase();
@@ -34,11 +34,4 @@ export function toggleStems(nowMs = Date.now()): void {
     if (p !== 'off' && p !== 'saving') { disarmStems(); return; }
     if (seqState.playing) armStems(currentSetName(), stemChannels(), nowMs);
     else exportStems(currentSetName(), stemChannels(), nowMs);
-}
-
-/** The Set page's STEMS cell: 1 starts (an export when stopped, a take when
- *  playing), 0 stops. */
-export function setStemsArmed(on: boolean, nowMs = Date.now()): void {
-    if (on === (stemsPhase() !== 'off')) return;
-    toggleStems(nowMs);
 }

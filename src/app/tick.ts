@@ -90,7 +90,8 @@ import { previewStripTick } from '../ai/preview-render.js';
 import { leaveModalActive, leaveModalLabels, leaveModalSel, leaveModalTitle, leaveModalNote } from './leave-modal.js';
 import { drawLeaveModal } from '../renderer/leave-modal-view.js';
 import { stemsExportView } from '../seq/stems.js';
-import { drawStemsModal } from '../renderer/stems-modal-view.js';
+import { stemsMenuActive, stemsMenuTick, stemsMenuView } from '../seq/stems-menu.js';
+import { drawStemsMenu, drawStemsModal } from '../renderer/stems-modal-view.js';
 import { captureOverlayActive } from '../seq/capture.js';
 import { buildCaptureVM } from '../seq/capture-vm.js';
 import { drawCaptureOverlay } from '../renderer/capture-overlay.js';
@@ -756,6 +757,7 @@ function tickBody(): void {
     /* Wall-clock, unlike the toast's tick counter — see quant-overlay.ts. The
      * expiry sets appState.dirty itself, so the view underneath repaints once. */
     quantOverlayTickAt(Date.now());
+    stemsMenuTick();
     seqHeaderTick();
     const toastShowing = seqToastActive();
     const toastVersion = seqToastVersion();
@@ -1096,7 +1098,7 @@ function tickBody(): void {
         if (vol) drawVolumeOverlay(vol);
         const freezeToast = freezeToastTrack();
         const stemsView = stemsExportView();
-        viewCovered = !!vol || quantOverlayActive() || undoToastActive() || leaveModalActive() || !!stemsView
+        viewCovered = !!vol || quantOverlayActive() || undoToastActive() || leaveModalActive() || !!stemsView || stemsMenuActive()
             || trackMenuActive() || soundListActive() || macroListActive() || freezeToast >= 0;
         if (assignActive()) { drawActionToast(assignToastText()); jogToastShown = true; }
         if (toastShowing) drawSeqToast();
@@ -1118,6 +1120,7 @@ function tickBody(): void {
         else if (macroListActive()) renderFlagsView(buildMacroListVM(), 'M' + (macroListMacro() + 1) + ' RANGES');
         /* A stems export owns the screen; the power dialog still draws over it. */
         if (stemsView) drawStemsModal(stemsView);
+        else if (stemsMenuActive()) drawStemsMenu(stemsMenuView());
         if (leaveModalActive()) drawLeaveModal(leaveModalLabels(), leaveModalSel(), leaveModalTitle(), leaveModalNote());
         lastToastShowing = toastShowing;
         lastToastVersion = toastVersion;

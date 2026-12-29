@@ -31,8 +31,6 @@ import { REC_LEN_BARS, REC_LEN_LABELS } from './main-page-constants.js';
 import { createVirtualSource, type VirtualCellSpec } from '../renderer/schwung-virtual-source.js';
 import type { PageParamSource } from '../renderer/schwung-page-source.js';
 import { SET_PARAMS_COMPONENT } from '../chain/config.js';
-import { stemsLabel, stemsMaster, setStemsMaster, stemsPhase } from './stems.js';
-import { setStemsArmed } from './stems-gesture.js';
 
 const CHORD_SOURCE_NAMES = ['USER', 'KEY'];
 const asIndex = (v: string): number => Math.round(Number(v)) || 0;
@@ -127,25 +125,6 @@ const cells: VirtualCellSpec[] = [
         key: 'voicing', name: 'Chord Voicing', shortName: 'VOICING', type: 'enum', options: VOICING_NAMES,
         get: () => String(keyboardState.voicing),
         set: (v) => applyChordSetting('voicing', asIndex(v), VOICING_NAMES.length),
-    },
-    /* Record stems (seq/stems.ts): arming is not a Set edit, so neither cell
-     * opens an undo gesture. The header reads the take's time while it runs. */
-    {
-        key: 'stems', name: 'Record Stems', shortName: 'STEMS', type: 'enum', options: ['OFF', 'ARM'],
-        peek: false,
-        get: () => (stemsPhase() === 'off' ? '0' : '1'),
-        set: (v) => setStemsArmed(asIndex(v) === 1),
-        format: (raw, surface) => {
-            if (raw === null) return null;
-            const label = stemsLabel();
-            return surface === 'header' ? label : label.startsWith('REC') ? 'REC' : label.startsWith('EXPORT') ? 'EXP' : label === 'SAVING' ? 'SAVE' : label === 'ARMED' ? 'ARM' : 'OFF';
-        },
-    },
-    {
-        key: 'stemsmaster', name: 'Stems Master', shortName: 'MASTER', type: 'enum', options: ['OFF', 'ON'],
-        peek: false,
-        get: () => (stemsMaster() ? '1' : '0'),
-        set: (v) => setStemsMaster(asIndex(v) === 1),
     },
 ];
 

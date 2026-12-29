@@ -91,6 +91,7 @@ import { deleteActive, markDeleteActed } from '../seq/edit-ops.js';
 import { seqToast } from '../seq/render.js';
 import { aiRunningInput } from '../ai/job.js';
 import { stemsModalInput } from '../seq/stems-modal.js';
+import { stemsMenuInput } from '../seq/stems-menu.js';
 import { aiPreviewActive } from '../ai/preview.js';
 import { previewInput } from '../ai/preview-input.js';
 import { leaveModalActive, openLeaveModal, closeLeaveModal, leaveModalMove, leaveModalConfirm, leaveModalPass,
@@ -303,6 +304,7 @@ export function onMidiMessageInternal(data: number[]): void {
     if (aiRunningInput(data)) return;
     /* So does a stems export: Back stops it (seq/stems-modal.ts). */
     if (stemsModalInput(data)) { appState.dirty = true; return; }
+    if (stemsMenuInput(data, appState.shiftHeld)) return;
     /* The AI preview keeps the jog (switch/commit), Back (commit) and idles
      * the knobs; everything else edits the clip underneath. */
     if (previewInput(data)) { appState.dirty = true; return; }

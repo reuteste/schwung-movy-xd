@@ -32,6 +32,11 @@ far. Earlier work is summarised in the timeline below for context.
 - **The SONG, GEN and hold bands are 7 px high**, like every other bottom band,
   so their letters no longer touch the edge. The scene numbers stand further
   apart, so a long song shows a few less at once.
+- **Stems have one place, Shift + Step 13.** It opens a dialog instead of
+  starting at once: the jog wheel turns MASTER on or off, a click exports the
+  selected clips, or records from the next bar while the Set plays. During a
+  recording the dialog shows its time and the click stops it. STEMS and MASTER
+  are gone from the second page of Set Parameters.
 
 ### Fixed
 

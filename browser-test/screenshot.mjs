@@ -46,7 +46,7 @@ const PRESETS = [
     'ai_preview_orig', 'ai_preview_opt1', 'ai_preview_opt3', 'ai_preview_var8', 'ai_preview_scrolled', 'ai_hold_progress_50', 'ai_hold_variation_50', 'ai_hold_double_50', 'ai_hold_newclip_50',
     'cpu-movy-tracks', 'cpu-unsplit-module', 'cpu-overscale',
     'cpu-empty', 'cpu-sends', 'cpu-sends-quiet', 'cpu-master', 'cpu-frozen', 'leave_modal',
-    'power_modal', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
+    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
     'undo_empty', 'undo_unavailable', 'clip-undo-toast', 'track_volume_unity',
     'track_volume_quiet', 'track_volume_min', 'track_volume_max', 'master_volume',
     'font_5x3_all', 'font_small_all', 'font_big_all_1', 'font_big_all_2', 'page_body', 'page_body_panel',
@@ -106,7 +106,7 @@ const BASE = {
     'flags-top': 'test8', 'flags-scrolled': 'test8', gen_preview_knob: 'test8',
     ai_preview_orig: 'test8', ai_preview_opt1: 'test8', ai_preview_opt3: 'test8', ai_preview_var8: 'test8', ai_preview_scrolled: 'test8', ai_hold_progress_50: 'test8', ai_hold_variation_50: 'test8', ai_hold_double_50: 'test8', ai_hold_newclip_50: 'test8',
                                                                             lfo_chain: 'test8',         lfo_assign_toast: 'test8',
-    leave_modal: 'test8', power_modal: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
+    leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
     master_volume: 'test8',
     track_volume_unity: 'test8', track_volume_quiet: 'test8',
     track_volume_min: 'test8', track_volume_max: 'test8',
@@ -204,7 +204,7 @@ const { flagsPageState, resetFlagsPage, flagsRowCount } = await import('../dist/
 const { armQuantOverlay, buildQuantOverlayVM, resetQuantOverlay } =
     await import('../dist/esm/seq/quant-overlay.js');
 const { drawUndoOverlay } = await import('../dist/esm/renderer/undo-overlay.js');
-const { drawStemsModal } = await import('../dist/esm/renderer/stems-modal-view.js');
+const { drawStemsMenu, drawStemsModal } = await import('../dist/esm/renderer/stems-modal-view.js');
 const { undoToastVM } = await import('../dist/esm/undo/label.js');
 const { buildCaptureVM }     = await import('../dist/esm/seq/capture-vm.js');
 const { setCaptureStateForTest } = await import('../dist/esm/seq/capture.js');
@@ -738,7 +738,24 @@ function applyView(preset) {
             lastRender();
             break;
         }
-        /* Shift + Step 13, stopped: the stems export owns the screen. */
+        /* Shift + Step 13: the stems dialog, stopped, playing, and over a take. */
+        case 'stems_menu':
+        case 'stems_menu_off':
+        case 'stems_menu_rec':
+        case 'stems_menu_armed': {
+            showChain(1, false);
+            const base = lastRender;
+            const v = {
+                stems_menu: { title: 'EXPORT STEMS', master: true, note: '', click: 'EXPORT' },
+                stems_menu_off: { title: 'RECORD STEMS', master: false, note: '', click: 'RECORD' },
+                stems_menu_rec: { title: 'RECORDING STEMS', master: null, note: '1:15', click: 'STOP' },
+                stems_menu_armed: { title: 'STEMS ARMED', master: null, note: 'STARTS ON THE NEXT BAR', click: 'STOP' },
+            }[preset];
+            lastRender = () => { base(); drawStemsMenu(v); };
+            lastRender();
+            break;
+        }
+        /* Its click, stopped: the export owns the screen. */
         case 'stems_export':
         case 'stems_saving': {
             showChain(1, false);

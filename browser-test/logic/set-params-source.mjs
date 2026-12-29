@@ -39,8 +39,8 @@ _log('\nTest: the synthesised contract');
 
     const source = setParamsSource();
     const hier = JSON.parse(source.getParam(SET_PARAMS_COMPONENT + ':ui_hierarchy'));
-    eq('the root level lists all thirteen keys (two pages: X6, then Record stems)', hier.levels.root.knobs.join(','),
-       'tempo,swing,quant,root,key,mode,layout,reclen,chordrows,chordsrc,voicing,stems,stemsmaster');
+    eq('the root level lists all eleven keys (page 2: the chords, X6)', hier.levels.root.knobs.join(','),
+       'tempo,swing,quant,root,key,mode,layout,reclen,chordrows,chordsrc,voicing');
 
     const params = JSON.parse(source.getParam(SET_PARAMS_COMPONENT + ':chain_params'));
     /* SP-57: the big face, and the reading it prints. Schwung's big cell draws
@@ -51,7 +51,7 @@ _log('\nTest: the synthesised contract');
     eq('ROOT draws big too', params.find((x) => x.key === 'root').display, 'big');
     ok('chain_params is an ARRAY, not a keyed object (the same bug class Clip Params found)',
        Array.isArray(params));
-    eq('one entry per cell', params.length, 13);
+    eq('one entry per cell', params.length, 11);
 
     ok('LINK is gone (retired with Move, WP9)', !params.some((p) => p.key === 'link'));
     const root = params.find((p) => p.key === 'root');
@@ -60,7 +60,7 @@ _log('\nTest: the synthesised contract');
      * "PLAYOU" and "Note Mode" into "NMODE" before this was declared
      * (measured on the first baseline, reviewed by eye before accepting it). */
     eq('every cell declares its own short_name', params.map((p) => p.short_name).join(','),
-       'TEMPO,SWING,QUANT,ROOT,KEY,MODE,LAYOUT,REC LEN,ROWS,SOURCE,VOICING,STEMS,MASTER');
+       'TEMPO,SWING,QUANT,ROOT,KEY,MODE,LAYOUT,REC LEN,ROWS,SOURCE,VOICING');
 }
 
 /* ── LAYOUT's option list is a FUNCTION, resolved against the CURRENT mode ── */

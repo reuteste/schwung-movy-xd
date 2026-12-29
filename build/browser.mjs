@@ -348,6 +348,8 @@ await esbuild.build({
         resolve(root, 'src/seq/stems-arm.ts'),
         resolve(root, 'src/seq/stems-gesture.ts'),
         resolve(root, 'src/seq/stems-modal.ts'),
+        resolve(root, 'src/seq/stems-menu.ts'),
+        resolve(root, 'src/midi/router.ts'),        // real presses, for the dialog
         resolve(root, 'src/renderer/stems-modal-view.ts'),
         resolve(root, 'src/seq/freeze-pads.ts'),
         resolve(root, 'src/seq/freeze-busy.ts'),
