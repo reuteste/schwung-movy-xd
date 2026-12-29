@@ -85,6 +85,41 @@ export async function run() {
     eq('unknown status key ignored', seqState.engineTick, 9);
     delete engine.status.future_key;
 
+    /* A field whose text did not change is not read again — which must never
+     * leave the UI's own guess standing, nor a field that moved in the text. */
+    {
+        const { READ_ON_CHANGE, parseStatusForTest: parse } = await import('../../dist/esm/seq/engine.js');
+        const { occHasStep, occToggleStep } = await import('../../dist/esm/seq/state.js');
+        const A = 'play=1 occ=80' + '0'.repeat(62) + ' act=60 sess=ff.2.-.3';
+        parse(A);
+        occToggleStep(5);
+        seqState.playing = false;
+        parse(A);
+        eq('a step the engine did not take goes dark again', occHasStep(5), false);
+        eq('and a press it did not take is undone', seqState.playing, true);
+        const row = seqState.session[0];
+        parse(A);
+        ok('an unchanged field is not read again', seqState.session[0] === row);
+        parse('play=1 act=62');            // shorter: the fields move up
+        parse(A);
+        eq('a field that moved in the text is read', [activeHasNote(0, 60), activeHasNote(0, 62)].join(), 'true,false');
+        resetSeqState();
+        parse(A);
+        eq('a fresh mirror reads the same text again', [occHasStep(0), activeHasNote(0, 60), seqState.soundingTracks].join(), 'true,true,1');
+
+        /* Nobody else writes them: a write elsewhere is a guess that an
+         * unchanged status would no longer correct. */
+        const { readdirSync, readFileSync } = await import('node:fs');
+        const root = new URL('../../src/', import.meta.url);
+        const names = [...new Set(Object.values(READ_ON_CHANGE))].join('|');
+        const write = new RegExp(`seqState\\.(${names})(\\[[^\\]]*\\])?(\\.\\w+)?\\s*([-+|&^]?=(?!=)|\\+\\+|--|\\.(fill|set|add|delete|clear|push)\\()`);
+        ok('the check sees a write', write.test('seqState.occ[1] ^= 2') && write.test('seqState.session[t].exist = 1') && !write.test('seqState.dirty === x'));
+        const bad = readdirSync(root, { recursive: true })
+            .filter((f) => f.endsWith('.ts') && !/^seq\/(state|engine-status)\.ts$/.test(f))
+            .filter((f) => write.test(readFileSync(new URL(f, root), 'utf8')));
+        eq('no other file writes a field read on change', bad.join(), '');
+    }
+
     /* `unop` is reported on every status until the next no-op replaces it
      * (the engine no longer drains it), so the UI acts on a CHANGE, once. */
     while (takeNoopSnapId() >= 0) { /* drain */ }

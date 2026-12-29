@@ -34,9 +34,10 @@ let ccPresses = new Set<number>();
 export function mixerSlotBank(): number { return slotBank; }
 
 /** What a step does: the track it addresses and whether it solos (odd steps,
- *  counted from 0) or mutes (even). */
-export function mixerStepTarget(step: number): { track: number; solo: boolean } {
-    return { track: mixerFirstTrack() + (step >> 1), solo: (step & 1) === 1 };
+ *  counted from 0) or mutes (even). `first`: for a caller asking for all 16 —
+ *  finding it means finding the mixer's page. */
+export function mixerStepTarget(step: number, first = mixerFirstTrack()): { track: number; solo: boolean } {
+    return { track: first + (step >> 1), solo: (step & 1) === 1 };
 }
 
 /** The first of the eight tracks the knobs (and so the pad columns) address. */

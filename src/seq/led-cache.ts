@@ -21,6 +21,34 @@ const lastButtonLed = new Map<number, number>();
 const FRAME_BUDGET = 40;
 let sentThisFrame = 0;
 
+/* WHEN THE LIGHTS ARE PAINTED. A light changes because a control was moved, the
+ * engine said something new, or the UI changed by itself; working out all ~80 of
+ * them on every tick (~400 a second) was a fifth of the tick. So they are
+ * painted on the tick after a touch — input (midi/router.ts, external.ts) and a
+ * status read (engine.ts) — and otherwise every PAINT_TICKS, the pace the status
+ * is read at, so that a cause nobody named here is at most ~10 ms late. */
+export const PAINT_TICKS = 4;
+let touched = true;
+let sincePaint = 0;
+
+/** Something the lights show may have changed. */
+export function ledsTouch(): void { touched = true; }
+
+/** Once per tick, before anything touches: paint the lights this tick? */
+export function ledsDue(): boolean {
+    if (!touched && ++sincePaint < PAINT_TICKS) return false;
+    touched = false;
+    sincePaint = 0;
+    return true;
+}
+
+/* No room left in this frame: what did not fit goes out on the next one. */
+function full(n = 1): boolean {
+    if (sentThisFrame + n <= FRAME_BUDGET) return false;
+    touched = true;
+    return true;
+}
+
 /* Reset the per-tick send budget. Call once at the top of each LED frame. */
 export function ledFrameReset(): void { sentThisFrame = 0; }
 
@@ -36,14 +64,14 @@ export function ledFrameReset(): void { sentThisFrame = 0; }
  *  written its own cache, nothing ever repainted. Symptom on device: come back
  *  from background and every pad is black while the buttons are fine. */
 export function ledBudgetTake(n = 1): boolean {
-    if (sentThisFrame + n > FRAME_BUDGET) return false;
+    if (full(n)) return false;
     sentThisFrame += n;
     return true;
 }
 
 export function cachedSetLED(note: number, color: number): void {
     if (lastNoteLed.get(note) === color) return;
-    if (sentThisFrame >= FRAME_BUDGET) return; // over budget: retry next tick
+    if (full()) return; // over budget: retry next tick
     lastNoteLed.set(note, color);
     setLED(note, color, true);
     sentThisFrame++;
@@ -56,7 +84,7 @@ export function cachedSetButtonLED(cc: number, color: number): void {
      * light up — and one already bright for a state reason is left alone. */
     if (color === WHITE_DIM && buttonHeld(cc)) color = WHITE_BRIGHT;
     if (lastButtonLed.get(cc) === color) return;
-    if (sentThisFrame >= FRAME_BUDGET) return; // over budget: retry next tick
+    if (full()) return; // over budget: retry next tick
     lastButtonLed.set(cc, color);
     setButtonLED(cc, color, true);
     sentThisFrame++;
@@ -82,7 +110,7 @@ export function cachedSetAnimLED(note: number, base: number, animColor: number, 
     const prev = lastAnimLed.get(note);
     if (channel === ANIM_NONE) {
         if (prev && prev.base === base && prev.anim === ANIM_NONE) return;
-        if (sentThisFrame >= FRAME_BUDGET) return;
+        if (full()) return;
         emitLed(note, base, ANIM_NONE);
         lastAnimLed.set(note, { base, anim: ANIM_NONE, animColor: base });
         sentThisFrame++;
@@ -90,14 +118,15 @@ export function cachedSetAnimLED(note: number, base: number, animColor: number, 
     }
     // Animated: ensure the base is established first (handshake).
     if (!prev || prev.base !== base) {
-        if (sentThisFrame >= FRAME_BUDGET) return;
+        if (full()) return;
         emitLed(note, base, ANIM_NONE);
         lastAnimLed.set(note, { base, anim: ANIM_NONE, animColor: base });
         sentThisFrame++;
+        touched = true;
         return; // animation goes out next tick
     }
     if (prev.anim === channel && prev.animColor === animColor) return;
-    if (sentThisFrame >= FRAME_BUDGET) return;
+    if (full()) return;
     emitLed(note, animColor, channel);
     lastAnimLed.set(note, { base, anim: channel, animColor });
     sentThisFrame++;
@@ -108,4 +137,4 @@ export function cachedSetAnimLED(note: number, base: number, animColor: number, 
 /** Every button movy has lit (freeze-busy.ts darkens them all). */
 export function ledCachedButtons(): number[] { return [...lastButtonLed.keys()]; }
 
-export function seqLedsInvalidate(): void { lastNoteLed.clear(); lastButtonLed.clear(); lastAnimLed.clear(); }
+export function seqLedsInvalidate(): void { touched = true; lastNoteLed.clear(); lastButtonLed.clear(); lastAnimLed.clear(); }

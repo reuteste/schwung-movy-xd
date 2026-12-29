@@ -11,7 +11,7 @@ import { fontPrint, fontWidth } from '../font/index.js';
 import { SONG_GAP, songBandTokens, songBandVisible, songTerminal } from './song.js';
 import { seqState } from './state.js';
 
-export { drawLoopStrip, playheadX, stripPlayheadX, stripWindow } from './loop-strip.js';
+export { drawLoopStrip, leaveLoopStrip, loopStripTick, playheadX, stripPlayheadX, stripWindow } from './loop-strip.js';
 
 const DEFAULT_MS = 300;
 

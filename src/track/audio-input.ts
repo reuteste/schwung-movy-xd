@@ -39,11 +39,15 @@ export function restoreAudioInputs(o: unknown): void {
 
 /* What the engine holds; a fresh engine has every track at the default. */
 const sent: string[] = new Array(TRACK_COUNT).fill('0 0 0');
+/* The settings `sent` was last compared with: a change makes a new object. */
+const seen: (AudioInput | null)[] = new Array(TRACK_COUNT).fill(null);
 
 /** `ainp` per track that changed. Per tick. */
 export function audioInputSyncTick(param: (k: string, v: string) => void): void {
     for (let t = 0; t < TRACK_COUNT; t++) {
         const a = inputs[t];
+        if (seen[t] === a) continue;
+        seen[t] = a;
         const v = a.mode + ' ' + a.gain + ' ' + a.mon;
         if (sent[t] === v) continue;
         sent[t] = v;
@@ -51,4 +55,4 @@ export function audioInputSyncTick(param: (k: string, v: string) => void): void 
     }
 }
 
-export function resetAudioInputSync(): void { sent.fill('0 0 0'); }
+export function resetAudioInputSync(): void { sent.fill('0 0 0'); seen.fill(null); }

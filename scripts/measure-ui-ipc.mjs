@@ -11,20 +11,23 @@
  * - engine render wall / peak per block (`chwall`) and the master stage inside
  *   it (`mfxcost`);
  * - movy-host's whole audio-thread frame work (STATE work_avg/max_us);
- * - pad to sound, timed by the ENGINE (`padlat`, pad_latency.rs), in blocks.
+ * - pad to sound, timed by the ENGINE (`padlat`, pad_latency.rs), in blocks;
+ * - `idle`: the tick with the Set stopped, on the chain page and with the mixer
+ *   open — what the UI costs while nothing changes.
  * Muted throughout: mute is applied after render, and chpeak inside it. */
 import { StandaloneTransport } from '../test-device/dist/transport-standalone.js';
 import { Device } from '../test-device/dist/device.js';
 import { Probe } from '../test-device/dist/probe.js';
 import { setRunMute } from '../test-device/dist/engine.js';
 import * as fixture from '../test-device/dist/fixture.js';
-import { CC_PLAY } from '../test-device/dist/midi.js';
+import { CC_BACK, CC_PLAY, STEP_NOTE_BASE } from '../test-device/dist/midi.js';
 
 const args = process.argv.slice(2);
 const ti = args.indexOf('--trials');
 const TRIALS = ti >= 0 ? Number(args[ti + 1]) : 20;
 const host = args.find((a, i) => !a.startsWith('--') && i !== ti + 1) ?? 'move.local';
 const PAD = 68;   // pad 1, on track 1
+const CC_SHIFT = 49;
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : NaN; };
 const nums = (lines, key) => lines.map((l) => Number(new RegExp(`\\b${key}=([0-9.]+)`).exec(l)?.[1])).filter(Number.isFinite);
@@ -72,6 +75,21 @@ async function measure(tx) {
     const refresh = nums((await dev.logLines('perf_refresh_ms=')).slice(before.refresh), 'perf_refresh_ms');
     const ipc = (await dev.logLines('perf_ipc calls/tick=')).slice(before.ipc);
 
+    /* perf_ipc comes every 120 ticks, so ~4 s hold a dozen of them. The rate is
+     * 1000 / periodMs: perf_tick_rate counts model ticks, two a tick here. */
+    const idleTick = async () => {
+        await tx.frames(700);
+        const from = await count('perf_ipc calls/tick=');
+        await tx.frames(1500);
+        const lines = (await dev.logLines('perf_ipc calls/tick=')).slice(from);
+        return { tickMs: median(nums(lines, 'tick_ms')), ipcMs: median(nums(lines, 'ipc_ms')),
+                 periodMs: median(nums(lines, 'period_ms')), samples: lines.length };
+    };
+    const idle = { chain: await idleTick() };
+    await dev.holdCc(CC_SHIFT, () => dev.tap.note(STEP_NOTE_BASE + 3, 127));   // Shift + Step 4
+    idle.mixer = await idleTick();
+    await dev.tap.cc(CC_BACK);
+
     /* Engine-side (pad_latency.rs): both hosts call on_midi before the
      * frame's render, so the same block counter times both. */
     await dev.param.set('padlat', '0');
@@ -90,6 +108,7 @@ async function measure(tx) {
         renderWallUs: median(walls), renderPeakUs: peaks.length ? Math.max(...peaks) : NaN,
         masterUs: median(masters), chainsWallUs: median(walls.map((w, i) => w - (masters[i] ?? 0))),
         frameWorkAvgUs: workAvg.length ? median(workAvg) : null, frameWorkMaxUs: workMax.length ? Math.max(...workMax) : null,
+        idle,
         padBlocks: plNum('med'), padBlocksMax: plNum('max'), padTrials: `${plNum('n')}/${TRIALS}`,
         samples: { tick: tick.length, refresh: refresh.length, ipc: ipc.length, wall: walls.length },
     };

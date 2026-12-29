@@ -20,6 +20,10 @@ export const EXT_DRUM_BASE = 36;
 let pushed = '';
 let pushedCc = '';
 let ccKey = '';
+/* What `pushed` was written from (pad-route.ts does the same): the chain and
+ * the rack, which is a new object when it changes. -2 = write it out. */
+let fromChain = -2;
+let fromDrum: DrumConfig | null = null;
 
 /** The pitch an external key plays on this drum rack, or -1 for a key with no pad. */
 export function extDrumPitch(note: number, cfg: DrumConfig): number {
@@ -27,10 +31,8 @@ export function extDrumPitch(note: number, cfg: DrumConfig): number {
     return pad >= 1 && pad <= cfg.padCount ? drumNoteOfPad(pad, cfg) : -1;
 }
 
-function buildMap(): string {
-    const t = appState.activeTrack.index;
-    const drum = drumConfigFor(t);
-    const parts: number[] = [chainInstance(noteDest(t))];
+function buildMap(chain: number, drum: DrumConfig | null): string {
+    const parts: number[] = [chain];
     if (drum && drum.padCount < 1) return '-1';   // a rack with no pads: the bare chain would play it melodically
     if (drum) for (let pad = 1; pad <= drum.padCount; pad++) parts.push(drumNoteOfPad(pad, drum));
     return parts.join(',');
@@ -47,10 +49,17 @@ export function claimedCcs(): string {
 }
 
 export function syncExtRoute(send: (key: string, value: string) => void): void {
-    const next = buildMap();
-    if (next !== pushed) {
-        pushed = next;
-        send('extmap', next);
+    const t = appState.activeTrack.index;
+    const drum = drumConfigFor(t);
+    const chain = chainInstance(noteDest(t));
+    if (chain !== fromChain || drum !== fromDrum) {
+        fromChain = chain;
+        fromDrum = drum;
+        const next = buildMap(chain, drum);
+        if (next !== pushed) {
+            pushed = next;
+            send('extmap', next);
+        }
     }
     const key = macroMapEpoch() + ':' + macroLearnIdx();
     if (key === ccKey) return;
@@ -65,6 +74,7 @@ export function syncExtRoute(send: (key: string, value: string) => void): void {
  *  or pressure still held there — and on whatever a MIDI Out module feeds. */
 export function releaseExtRoute(send: (key: string, value: string) => void): void {
     pushed = '-1';
+    fromChain = -2;
     send('extmap', pushed);
 }
 
@@ -72,6 +82,7 @@ export function releaseExtRoute(send: (key: string, value: string) => void): voi
  *  one was told. */
 export function resetExtRoute(): void {
     pushed = '';
+    fromChain = -2;
     pushedCc = '';
     ccKey = '';
 }

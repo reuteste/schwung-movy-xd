@@ -67,6 +67,8 @@ const { seqState, resetSeqState, occHasStep } = await import('../dist/esm/seq/st
 const { resetSeqEngine } = await import('../dist/esm/seq/engine.js');
 const { padVoiceSilent } = await import('../dist/esm/mixer/pad-mutes.js');
 const { seqToastText } = await import('../dist/esm/seq/render.js');
+/* The most ticks a light may lag a change made without input or a status. */
+const { PAINT_TICKS } = await import('../dist/esm/seq/led-cache.js');
 const { resetSetSession } = await import('../dist/esm/seq/set-session.js');
 const { CC_NOTE_SESSION, STEP_NOTE_BASE } = await import('../dist/esm/seq/constants.js');
 const { anyStepHeld, STEP_AUTO_MS } = await import('../dist/esm/seq/step-edit.js');
@@ -388,10 +390,10 @@ _log('\napp-loop: a muted pad greys, but plays green and selects white');
     /* Playing beats muted: a voice the sequencer is sounding must still be
      * green. */
     seqState.activeNotes[NOTE_SNARE] = 1;    // track 0's voice, as `act=` lands it
-    advance(2);
+    advance(PAINT_TICKS);
     eq('green while its gate is open', padColor(PAD_SNARE), GREEN);
     seqState.activeNotes[NOTE_SNARE] = 0;
-    advance(2);
+    advance(PAINT_TICKS);
     eq('grey again when it closes', padColor(PAD_SNARE), GREY);
 
     /* Selection beats muted too — the pad the drum lane edits is white even
@@ -689,7 +691,7 @@ _log('\napp-loop: drum LED cleanup on entry');
     ledByPad[72] = 99;
     // Force re-entry by resetting drumActive so tick re-enters the drum branch
     appState.drumActive = false;
-    advance(1);
+    advance(PAINT_TICKS);
     eq('non-grid pad cleared to Black on drum entry', ledByPad[72], 0);
 }
 
@@ -2196,11 +2198,11 @@ _log('\napp-loop: step recording paints a blinking red head');
     eq('head lit red despite the frozen engine tick', head(), C_REC_RED);
 
     t += 250;
-    advance(1);
+    advance(PAINT_TICKS);
     eq('head dark on the other half of the blink', head() !== C_REC_RED, true);
 
     t += 250;
-    advance(1);
+    advance(PAINT_TICKS);
     eq('head red again — it really blinks', head(), C_REC_RED);
 
     /* Move the head with a rest and confirm the red follows it. */
@@ -2239,7 +2241,7 @@ _log('\napp-loop: step recording advertises the arrows it can act on');
         buttonLeds[CC_LEFT], WHITE_OFF);
 
     t += 250;
-    advance(1);
+    advance(PAINT_TICKS);
     eq('Right blinks rather than sitting lit', buttonLeds[CC_RIGHT], WHITE_DIM);
     eq('Left stays dark through the blink', buttonLeds[CC_LEFT], WHITE_OFF);
 
@@ -2251,7 +2253,7 @@ _log('\napp-loop: step recording advertises the arrows it can act on');
         buttonLeds[CC_LEFT], WHITE_BRIGHT);
 
     t += 250;
-    advance(1);
+    advance(PAINT_TICKS);
     eq('Left blinks too', buttonLeds[CC_LEFT], WHITE_DIM);
 
     sendMidi([0xB0, 86, 0]);             // release Rec
@@ -2314,7 +2316,7 @@ _log('\napp-loop: loop-mode bars pulse on the firmware channels, not on any tick
     // Time passing sends nothing further: the pulse is not redrawn per frame.
     msgs.length = 0;
     t += 250;
-    advance(2);
+    advance(PAINT_TICKS);
     eq('no LED traffic while only the clock moves', msgs.length, 0);
 
     /* Leaving Loop mode must repaint the step row. The bars were written through
@@ -3110,7 +3112,7 @@ _log('\napp-loop: the CPU page lights its own step LED');
     eq('open, the icon is full bright', buttonLeds[CC_CPU_ICON], WHITE_BRIGHT);
 
     appState.currentView = closeParamPage();
-    advance(2);
+    advance(PAINT_TICKS);
     eq('closed again, it goes dark', buttonLeds[CC_CPU_ICON], WHITE_OFF);
 
     /* Settings, through the same paint path. */
@@ -3119,7 +3121,7 @@ _log('\napp-loop: the CPU page lights its own step LED');
     advance(2);
     eq('the settings icon lights when its page opens', buttonLeds[CC_FLAGS_ICON], WHITE_BRIGHT);
     appState.currentView = closeParamPage();
-    advance(2);
+    advance(PAINT_TICKS);
     eq('and goes dark again', buttonLeds[CC_FLAGS_ICON], WHITE_OFF);
 }
 

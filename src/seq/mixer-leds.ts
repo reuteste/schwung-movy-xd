@@ -47,8 +47,9 @@ export function mixerStepLed(track: number, solo: boolean, muted: boolean, soloe
 }
 
 export function mixerPaintSteps(setLed: AnimSetter): void {
+    const first = mixerFirstTrack();
     for (let i = 0; i < NUM_STEP_BUTTONS; i++) {
-        const { track, solo } = mixerStepTarget(i);
+        const { track, solo } = mixerStepTarget(i, first);
         const led = mixerStepLed(track, solo, seqState.muted[track] === true, isSoloed(track));
         setLed(STEP_NOTE_BASE + i, led.base, led.anim, led.channel);
     }

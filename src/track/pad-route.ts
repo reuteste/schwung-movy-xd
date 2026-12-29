@@ -12,10 +12,13 @@
  * current; the mapping itself stays here, where scale, octave, layout and drum
  * lane live.
  *
- * **Pushed by comparison, not by event.** The map is rebuilt each tick and sent
+ * **Pushed by comparison, not by event.** The map is compared each tick and sent
  * only when it differs from what was last sent. Enumerating the things that
  * change it — track switch, octave, root, scale, layout, drum lane, module
  * change — is a list that would silently rot; comparing the actual value cannot.
+ * What is compared first is what the 32 pads are read FROM — the chain, and the
+ * rack or the keyboard's own pad map, which are new objects when they change —
+ * so writing the map out is left for the ticks where one of them did.
  */
 
 import { appState, synthModelOf } from '../app/state.js';
@@ -27,7 +30,8 @@ import { padsPlayNotes } from '../seq/router-pads.js';
 import type { DrumConfig } from '../types/param.js';
 import { chainInstance } from './ref.js';
 import { noteDest, trackIsMono } from './track-type.js';
-import { chordSlotAt } from '../keyboard/state.js';
+import { chordSlotAt, layoutOf, padMapFor } from '../keyboard/state.js';
+import { LAYOUT_CHORDS } from '../keyboard/layouts.js';
 import { chordNotes } from '../keyboard/chords.js';
 import { chordRecActive, chordRecFollow } from '../keyboard/chord-pads.js';
 import { padsTaken } from '../seq/pads-taken.js';
@@ -39,6 +43,11 @@ const PAD_COUNT = 32;
 let pushed = '';
 let pushedVel = '';
 
+/* What `pushed` was written from: the chain, and the rack (drum) or pad map
+ * (melodic) its notes came from. `null` = write the map out and compare it. */
+let fromChain = -1;
+let fromNotes: DrumConfig | Int16Array | null = null;
+
 /* The active track's drum rack, or null when its synth is melodic. Read from
  * the SYNTH slot like every other drum question, so browsing an
  * FX page cannot change what a pad plays. */
@@ -46,7 +55,7 @@ export function drumConfigFor(track: number): DrumConfig | null {
     return synthModelOf(track)?.getDrumConfig() ?? null;
 }
 
-/** Rebuild the map string for the active track. `-1` chain = the UI keeps pads
+/** The chain that plays the active track's pads. `-1` = the UI keeps pads
  *  (host track, no movy chain selected, or the pads are not playing notes at
  *  all — in Session view they are the clip grid, and the engine cannot see a UI
  *  mode, so launching a clip sounded the synth underneath it).
@@ -62,9 +71,7 @@ export function drumConfigFor(track: number): DrumConfig | null {
  *  button, so pressing Shift and a pad inside one tick period (~5-15 ms) can
  *  still let the engine answer the press; holding Shift first, as the gesture
  *  is played, cannot. */
-function buildMap(): string {
-    const t = appState.activeTrack.index;
-    const drum = drumConfigFor(t);
+function padChain(t: number, drum: DrumConfig | null): number {
     /* A held button the engine cannot see takes the pads back on a drum track
      * for as long as it is down: Shift makes them a SELECTOR, Mute makes the
      * press a per-voice MUTE. Both are silent actions, and silence has to be
@@ -80,7 +87,11 @@ function buildMap(): string {
     /* A screen that swallows pad presses in the UI (the track menu with its
      * SELECT TYPE preview, the rename keyboard): no answer from the engine. */
     const owns = padsPlayNotes() && !shiftSelect && !muteGesture && !padsTaken();
-    const chain = owns ? chainInstance(noteDest(t)) : -1;
+    return owns ? chainInstance(noteDest(t)) : -1;
+}
+
+/** The map string for the active track: the chain, then a note per pad. */
+function buildMap(t: number, drum: DrumConfig | null, chain: number): string {
     const parts: (string | number)[] = [chain];
     for (let i = 0; i < PAD_COUNT; i++) {
         const pad = PAD_MIN + i;
@@ -121,11 +132,20 @@ export function engineOwnsPads(track: number): boolean {
  *  than assuming the engine's default. */
 export function syncPadRoute(send: (key: string, value: string) => void): void {
     const t = appState.activeTrack.index;
-    chordRecFollow(t, drumConfigFor(t) !== null);
-    const next = buildMap();
-    if (next !== pushed) {
-        pushed = next;
-        send('padmap', next);
+    const drum = drumConfigFor(t);
+    chordRecFollow(t, drum !== null);
+    const chain = padChain(t, drum);
+    /* Chord pads carry notes of their own (chordEntry), so that layout is
+     * written out every tick. */
+    const notes = drum ?? (layoutOf(t) === LAYOUT_CHORDS ? null : padMapFor(t));
+    if (notes === null || notes !== fromNotes || chain !== fromChain) {
+        fromNotes = notes;
+        fromChain = chain;
+        const next = buildMap(t, drum, chain);
+        if (next !== pushed) {
+            pushed = next;
+            send('padmap', next);
+        }
     }
     const vel = seqState.fullVelocity ? '1' : '0';
     if (vel !== pushedVel) {
@@ -145,11 +165,13 @@ export function syncPadRoute(send: (key: string, value: string) => void): void {
  *  it feeds — before the engine is unloaded. */
 export function releasePadRoute(send: (key: string, value: string) => void): void {
     pushed = [-1, ...new Array(PAD_COUNT).fill(-1)].join(',');
+    fromNotes = null;
     send('padmap', pushed);
 }
 
 export function resetPadRoute(): void {
     pushed = '';
     pushedVel = '';
+    fromNotes = null;
     resetPressureSync();
 }

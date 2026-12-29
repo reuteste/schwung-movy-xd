@@ -31,8 +31,9 @@ import { resetLocalWrites, stampLocalWrites } from './local-writes.js';
 import { resetNoteView } from './note-view.js';
 import { resetStepPiano } from './step-piano.js';
 import { requestLabelSync } from './label-sync.js';
+import { ledsTouch } from './led-cache.js';
 
-export { parseStatusForTest, takeGoneSnapId, takeNoopSnapId } from './engine-status.js';
+export { READ_ON_CHANGE, parseStatusForTest, takeGoneSnapId, takeNoopSnapId } from './engine-status.js';
 export { requestLabelSync, takeLabelSync } from './label-sync.js';
 
 /* Ticks between parses of a moved snapshot. The audio thread publishes ~344
@@ -138,6 +139,7 @@ function readSnapshot(): void {
     lastSnapSeq = snap.seq;
     lastServed = snap.served;
     parseStatus(snap.text, snap.served);
+    ledsTouch();
 }
 
 function boot(): void {

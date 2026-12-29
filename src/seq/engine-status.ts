@@ -67,6 +67,19 @@ export function takeGoneSnapId(): number {
  * transitions are always logged. */
 let lastEnginePlay: boolean | null = null;
 
+/* Fields read again only when their text changed: most of a status says what
+ * the last one said, and it is parsed ~95 times a second. Only a field that
+ * nothing but the status writes may be here — the UI answers a press by writing
+ * its own guess into the mirror, and a guess the engine turns down has to be
+ * put right by a text that did NOT change. Field → the mirror's name, which
+ * browser-test/logic/seq-engine.mjs checks for other writers (`occ` has one,
+ * occToggleStep, and it forgets the texts). */
+export const READ_ON_CHANGE: Readonly<Record<string, string>> = {
+    tick: 'engineTick', pos: 'posTick', step: 'curStep', ext: 'extSync', rec: 'recording', cin: 'countingIn',
+    metro: 'metro', dirty: 'dirty', sess: 'session', act: 'activeNotes', occ: 'occ', legs: 'legs', nh: 'noteHash',
+    alanes: 'autoAssigned', aauto: 'autoActive', hvel: 'holdVel', hlmax: 'holdMaxGate', chpend: 'chainPending', sbad: 'setBad',
+};
+
 export function parseStatus(s: string, served = Infinity): void {
     seqState.engineOk = true;
     audioStatusBegin();
@@ -82,10 +95,16 @@ export function parseStatus(s: string, served = Infinity): void {
     seqState.cpuMask = '';
     seqState.cpuSend = '';
     seqState.cpuMaster = '';
-    for (const kv of s.split(' ')) {
+    const was = seqState.statusRead;
+    const fields = s.split(' ');
+    for (let i = 0; i < fields.length; i++) {
+        const kv = fields[i];
+        if (was[i] === kv) continue;
+        was[i] = '';
         const eq = kv.indexOf('=');
         if (eq <= 0) continue;
         const key = kv.slice(0, eq);
+        if (READ_ON_CHANGE[key]) was[i] = kv;
         const val = kv.slice(eq + 1);
         if (key === 'play') seqState.playing = val === '1';
         else if (key === 'tick') seqState.engineTick = Number(val) || 0;
@@ -224,6 +243,7 @@ export function parseStatus(s: string, served = Infinity): void {
             }
         }
     }
+    was.length = fields.length;   // a longer one's tail says nothing about the next
     adoptLoopWindow();   // a window the UI has not seen before takes the view with it
     if (lastEnginePlay !== seqState.playing) {
         mlog('seq: play=' + (seqState.playing ? 1 : 0));
@@ -237,6 +257,7 @@ export function parseStatusForTest(s: string): void { parseStatus(s); }
 
 /** A fresh engine session: nothing seen yet. */
 export function resetEngineStatus(): void {
+    seqState.statusRead = [];
     lastEnginePlay = null;
     /* A new engine starts its chain generation at 0 again; carrying the old
      * value across would read as a change and dirty the set for nothing. */

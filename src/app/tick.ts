@@ -65,7 +65,7 @@ import { loadingStage, loadingWaitMs, renderLoadingView, splashDue } from '../re
 import { migrationProgress } from '../seq/migrate-action.js';
 import { captureTick } from '../seq/capture.js';
 import { seqLedsTick, seqLedsInvalidate, displayHoldNotes } from '../seq/leds.js';
-import { ledBudgetTake, ledFrameReset } from '../seq/led-cache.js';
+import { ledBudgetTake, ledFrameReset, ledsDue } from '../seq/led-cache.js';
 import { seqSetLane } from '../seq/router.js';
 import { audioClipSettings } from '../seq/audio-clip-state.js';
 import { audioStepsLane } from '../seq/audio-steps-pads.js';
@@ -116,7 +116,7 @@ import { stepPianoVM, stepPianoKey } from '../seq/step-piano.js';
 import { drawStepPiano } from '../renderer/step-piano.js';
 import { perfProbeEnter, perfProbeTick, perfPhase, perfPhaseEnd } from './perf-probe.js';
 import {
-    drawLoopStrip, drawSeqToast, drawSeqHeader, songBandTick,
+    leaveLoopStrip, loopStripTick, drawSeqToast, drawSeqHeader, songBandTick,
     seqToastActive, seqToastTick, seqToastVersion,
     seqHeaderActive, seqHeaderTick,
 } from '../seq/render.js';
@@ -456,6 +456,9 @@ function tickBody(): void {
      * not reach seqLedsTick would leave it exhausted and silently stop every
      * LED on the device. */
     ledFrameReset();
+    /* Asked before the status is read: the lights it changes are painted on the
+     * next tick, not on the one that already paid for reading it. */
+    const lightsTouched = ledsDue();
     perfPhase('seqengine');
     // Keep the engine mirror synced first (flushes any queued command, polls
     // status) — the mock/real engine reports transport + step state regardless
@@ -626,7 +629,8 @@ function tickBody(): void {
         if (!seqState.sessionMode) { appState.initLedsDone = false; appState.initLedIndex = 0; chromaticCache.fill(0); }
         appState.dirty = true;
     }
-    seqLedsTick(appState.shiftHeld, appState.currentView, seqState.barOffset, maxBarOffset());
+    const paintLights = lightsTouched || appState.dirty;
+    if (paintLights) seqLedsTick(appState.shiftHeld, appState.currentView, seqState.barOffset, maxBarOffset());
     /* SELECT TYPE's pads preview (X3) owns the pads while it is up; when it
      * goes, every pad painter repaints from scratch. */
     const typePreview = trackMenuPadsTick((i, c) => ledBudgetTake() && (setLED(PAD_MIN + i, c, true), true));
@@ -1133,8 +1137,9 @@ function tickBody(): void {
     }
 
     /* ── Drum pad LEDs ──────────────────────────────────────────────────────
-     * Painted every tick (not just on dirty frames) so a pad turns green the
-     * moment its note sounds — from the sequencer gate (activeHasNote) or from
+     * Painted outside the dirty frame, whenever the lights are due
+     * (led-cache.ts), so a pad turns green the moment its note sounds — from
+     * the sequencer gate (activeHasNote) or from
      * the user physically holding it (the live-note ledger) — and reverts when it
      * stops. Green wins over the white "selected" pad and the resting track
      * color (priority lives in drumPadLedColor). In Session mode the clip grid
@@ -1168,7 +1173,7 @@ function tickBody(): void {
             }
             const track = appState.activeTrack.index;
             const sel   = synthModel!.getDrumCurrentPhysPad();
-            for (let i = 0; i <= PAD_MAX - PAD_MIN && !typePreview; i++) {
+            for (let i = 0; i <= PAD_MAX - PAD_MIN && !typePreview && paintLights; i++) {
                 const p = PAD_MIN + i;
                 // The note this pad plays — the same lookup drumPadLedColor and
                 // the engine's pad map use, so "is it sounding" cannot disagree
@@ -1199,12 +1204,12 @@ function tickBody(): void {
         }
     }
 
-    /* Per-tick chromatic pad update: green for sequencer-active or physically-
-     * held notes, white for lastHeld set or step-hold overlay (holdNotes),
+    /* Chromatic pad update, on the same ticks: green for sequencer-active or
+     * physically-held notes, white for lastHeld set or step-hold overlay (holdNotes),
      * normal scale coloring otherwise. Runs outside the dirty-frame guard so
      * the sequencer's active-note LEDs update at poll rate (~24 Hz) without
      * requiring a full UI redraw. Cache diff prevents redundant LED sends. */
-    if (!seqState.sessionMode && !isDrum && appState.initLedsDone && !typePreview) {
+    if (paintLights && !seqState.sessionMode && !isDrum && appState.initLedsDone && !typePreview) {
         const track     = appState.activeTrack.index;
         const map       = padMapFor(track);
         const holdNotes = seqState.holdStep >= 0 && seqState.holdNotes.length > 0
@@ -1226,8 +1231,9 @@ function tickBody(): void {
     }
 
     /* Loop Overview strip overlays the bottom of the param view whenever the
-     * sequencer is live; a toast temporarily covers it. Drawn every tick (not
-     * just on dirty frames) so the playhead sweeps continuously. Hidden on the
+     * sequencer is live; a toast temporarily covers it. Asked every tick (not
+     * just on dirty frames) so the playhead sweeps continuously, and drawn when
+     * it moved (loopStripTick). Hidden on the
      * master chain (Session mode) — it tracks the watched track's clip, which
      * is irrelevant while editing master FX. */
     const isBrowseView = appState.currentView === VIEW_BROWSE || appState.currentView === VIEW_FILE_BROWSE;
@@ -1235,7 +1241,7 @@ function tickBody(): void {
     // per-tick clear would take its label row.
     const isFullScreenView = isBrowseView || appState.currentView === VIEW_CPU
         || appState.currentView === VIEW_SETS || textEntryActive();
-    // The strip repaints every tick, outside the dirty-frame block, so anything
+    // The strip repaints outside the dirty-frame block, so anything
     // that owns the whole screen has to be excluded here or the strip draws back
     // over it a few milliseconds later.
     /* A Schwung page drawing into the bottom band (peek, picker, hint, a menu
@@ -1256,14 +1262,15 @@ function tickBody(): void {
             const key = stepPianoKey(piano);
             if (viewRepainted || key !== pianoShown) drawStepPiano(piano);
             pianoShown = key;
+            leaveLoopStrip();
         } else {
             leavePiano(viewRepainted);
             /* A box over the view stops the note view's per-tick paint, or its
              * notes and playhead draw through the box (the AI preview shows
              * its candidates in the note view). */
             if (noteViewActive() && !viewCovered) noteViewTick(viewRepainted && !noteViewInFrame);
-            if (aiPreviewActive()) previewStripTick(viewRepainted);
-            else drawLoopStrip();
+            if (aiPreviewActive()) { previewStripTick(viewRepainted); leaveLoopStrip(); }
+            else loopStripTick(viewRepainted);
             /* A frozen track's playhead is the strip's, up through its wave. */
             const ft = appState.activeTrack.index;
             if (frozenVM && !viewCovered && !noteViewActive() && appState.currentView === VIEW_CHAIN
@@ -1274,6 +1281,7 @@ function tickBody(): void {
         }
     } else {
         leavePiano(viewRepainted);
+        leaveLoopStrip();
     }
 
     /* Song band: Session view only, and on its own schedule — on the frames the

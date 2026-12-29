@@ -91,6 +91,7 @@ import { MACRO_COUNT, macroLearnIdx, setMacroLearn } from '../macro/macros.js';
 import { masterScope, trackScope } from '../lfo/scope.js';
 import { deleteActive, markDeleteActed } from '../seq/edit-ops.js';
 import { seqToast } from '../seq/render.js';
+import { ledsTouch } from '../seq/led-cache.js';
 import { aiRunningInput } from '../ai/job.js';
 import { stemsModalInput } from '../seq/stems-modal.js';
 import { stemsMenuInput } from '../seq/stems-menu.js';
@@ -220,6 +221,10 @@ let refusedThisBoot = false;
 
 export function onMidiMessageInternal(data: number[]): void {
     if (!data || data.length < 3) return;
+    /* Pad pressure is the engine's (pad_pressure.rs). Nothing here reads it, and
+     * a pad under a finger sends it all the time. */
+    if ((data[0] & 0xF0) === 0xA0) return;
+    ledsTouch();
     /* Before any dispatch, including the paths that swallow input: a button
      * whose press is swallowed by a modal is still physically down, and its LED
      * must not stay dim under the finger. */

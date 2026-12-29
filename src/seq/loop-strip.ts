@@ -68,6 +68,25 @@ export function drawLoopStrip(): void {
     if (px >= 0) fill_rect(px, STRIP_Y - 2, 1, 4, 1);
 }
 
+/* What the strip on screen shows; `sel` -2 = not on screen. Everything it draws
+ * follows from these. */
+const shown = { empty: false, first: 0, last: 0, sel: -2, px: -1 };
+
+/** Per tick: draw the strip where it changed or the view was painted over it.
+ *  Any pixel drawn sends the whole display to the glass, so a stopped clip must
+ *  draw none. */
+export function loopStripTick(viewRepainted: boolean): void {
+    const empty = seqState.lenSteps === 0, sel = seqState.barOffset;
+    const first = loopStartBar(), last = loopEndBar(), px = stripPlayheadX();
+    const s = shown;
+    if (!viewRepainted && s.px === px && s.sel === sel && s.first === first && s.last === last && s.empty === empty) return;
+    s.empty = empty; s.first = first; s.last = last; s.sel = sel; s.px = px;
+    drawLoopStrip();
+}
+
+/** Something else has the strip's rows: draw it afresh when they come back. */
+export function leaveLoopStrip(): void { shown.sel = -2; }
+
 /* Playhead sweep x on screen: continuous, confined to the active window's
  * segments; -1 when stopped. The note view draws its playhead at the same x. */
 export function stripPlayheadX(): number {

@@ -60,20 +60,24 @@ export function baseNoteFor(track: number): number {
  * track's pads are ever drawn or played, and the LED loop asks for the map on
  * every tick (~205 Hz) — rebuilding 32 entries each time would be waste. The
  * key is what the map depends on rather than the track, so two tracks alike in it
- * legitimately share one map. */
-let cacheKey = '';
+ * legitimately share one map. Compared field by field: the pads ask 64 times a
+ * tick, and building a string to compare cost more than the rest of the pads.
+ * The map is never written after it is built, so the same array is the same
+ * mapping (track/pad-route.ts relies on it). */
+const cacheKey = { mode: -1, layout: -1, scale: -1, base: -1, rows: -1 };
 let cacheMap: Int16Array | null = null;
 let builds = 0;
 
 export function padMapFor(track: number): Int16Array {
+    const { mode, scale } = keyboardState;
     const base = baseNoteFor(track);
     const layout = layoutOf(track);
     const rows = chordRowCount(keyboardState.chordRows[track]);
-    const key = keyboardState.mode + ':' + layout + ':' +
-                keyboardState.scale + ':' + base + ':' + rows;
-    if (cacheMap === null || key !== cacheKey) {
-        cacheKey = key;
-        cacheMap = buildPadMap(keyboardState.mode, layout, keyboardState.scale, base, rows);
+    const k = cacheKey;
+    if (cacheMap === null || k.base !== base || k.layout !== layout || k.scale !== scale
+        || k.mode !== mode || k.rows !== rows) {
+        k.mode = mode; k.layout = layout; k.scale = scale; k.base = base; k.rows = rows;
+        cacheMap = buildPadMap(mode, layout, scale, base, rows);
         builds++;
     }
     return cacheMap;
@@ -88,4 +92,4 @@ export function chordSlotAt(track: number, i: number): number {
 export function padMapBuildCount(): number { return builds; }
 
 /** Test hook: drop the cache so a following build is guaranteed. */
-export function resetPadMapCache(): void { cacheKey = ''; cacheMap = null; }
+export function resetPadMapCache(): void { cacheMap = null; }

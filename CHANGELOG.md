@@ -47,6 +47,9 @@ far. Earlier work is summarised in the timeline below for context.
   from 12 ms to 0.2 ms in a Set with all 128 clips filled. When older steps had
   to go, the screen says `NO OLDER STEPS`.
 - Saving no longer turns the whole Set into text on the audio thread.
+- **Screen, lights and knobs answer faster.** Movy XD no longer works everything out
+  again while nothing changes. On the Move a pass of the screen and lights takes 1.8 ms
+  instead of 2.7, and with the mixer open 2.9 ms instead of 4.9.
 - A synth that listens to aftertouch now reacts when you press a pad harder. Set
   `PRESSURE` to `OFF` for the sound of before.
 - **Double copies all of the loop**: its locks, chance, conditions and ties too, not

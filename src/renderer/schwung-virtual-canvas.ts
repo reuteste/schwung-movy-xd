@@ -32,24 +32,33 @@ export function withCanvasPages(base: PageParamSource, componentKey: string,
     const bare = (k: string): string => (k.startsWith(prefix) ? k.slice(prefix.length) : k);
     const canvasKeys = new Set(pages.map((p) => p.canvasKey));
 
+    /* Asked every 8 ticks (`fixed` in schwung-virtual-source.ts): the levels
+     * never change, and the cells are parsed again only when their text did. */
+    let levelsJson = '';
+    let cellsFrom: string | null = null, cellsJson: string | null = null;
+
     /* Levels in page order: `root` first, because the planner walks the levels
      * object in insertion order and names a walk root's page itself. */
     function hierarchyJson(): string {
+        if (levelsJson) return levelsJson;
         const levels: Record<string, unknown> = {};
         pages.forEach((p, i) => {
             levels[i === 0 ? 'root' : p.canvasKey] = { knobs: [...p.knobs], params: [p.canvasKey] };
         });
-        return JSON.stringify({ levels });
+        levelsJson = JSON.stringify({ levels });
+        return levelsJson;
     }
 
     function chainParamsJson(): string | null {
         const raw = base.getParam(PARAMS_KEY);
-        if (raw === null) return null;
+        if (raw === cellsFrom) return cellsJson;
+        cellsFrom = raw;
+        if (raw === null) return cellsJson = null;
         const cells = JSON.parse(raw) as unknown[];
         for (const p of pages) {
             cells.push({ key: p.canvasKey, name: p.name, type: 'canvas', as_page: true, page_first: true });
         }
-        return JSON.stringify(cells);
+        return cellsJson = JSON.stringify(cells);
     }
 
     return {

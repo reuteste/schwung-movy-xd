@@ -18,7 +18,11 @@ export interface SeqUiState {
     linkPeers: number;       // other Link peers in the session (from `lkp=`)
     swingPct: number;        // engine swing %, 50..80 (from `swing=`)
     recLenBars: number;      // REC LEN: bars of a first take, 0 = grow (from `rlen=`)
+    /* The last status, field by field: the texts engine-status.ts need not
+     * read again. Part of the mirror because it says what the mirror holds. */
+    statusRead: string[];
     activeNotes: Uint8Array; // track*128 + pitch, 1 = sounding (from `act=`)
+    soundingTracks: number;  // bit t set = track t has a note in activeNotes
 
     /* watched clip (active track's selected clip) */
     /* The track the engine says these fields describe. NOT "the track being
@@ -162,7 +166,9 @@ function defaults(): SeqUiState {
         linkPeers: 0,
         swingPct: 50,
         recLenBars: 0,
+        statusRead: [],
         activeNotes: new Uint8Array(TRACK_COUNT * 128),
+        soundingTracks: 0,
         reportedTrack: 0,
         curStep: 0,
         lenSteps: 0,
@@ -386,6 +392,7 @@ export function occSum(bytes: Uint8Array = seqState.occ): number {
 export function occToggleStep(step: number): void {
     if (step < 0 || step > 255) return;
     seqState.occ[step >> 3] ^= 0x80 >> (step & 7);
+    seqState.statusRead = [];   // a guess: the next status decides, changed or not
 }
 
 /** Whether `step` ties or slides into the next note. */
@@ -411,16 +418,19 @@ export function occFromHex(hex: string): void {
 }
 
 /* Parse the engine's `act=` value (4 comma-separated tracks, dot-separated
- * pitches) into the reused activeNotes buffer. Called once per status poll. */
+ * pitches) into the reused activeNotes buffer. Called when the value changed. */
 export function activeFromStr(s: string): void {
     seqState.activeNotes.fill(0);
+    seqState.soundingTracks = 0;
     const tracks = s.split(',');
     for (let t = 0; t < TRACK_COUNT; t++) {
         const g = tracks[t];
         if (!g) continue;
         for (const ps of g.split('.')) {
             const p = Number(ps);
-            if (p >= 0 && p < 128) seqState.activeNotes[t * 128 + p] = 1;
+            if (!(p >= 0 && p < 128)) continue;
+            seqState.activeNotes[t * 128 + p] = 1;
+            seqState.soundingTracks |= 1 << t;
         }
     }
 }

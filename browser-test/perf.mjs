@@ -234,6 +234,53 @@ _origLog('\nTest 5: sequencer perf budgets');
     check('loop strip fill_rect calls', fillRectCount, 40);
     _origLog(`    (strip: ${fillRectCount} fill_rect)`);
 
+    /* A pixel drawn sends the whole display to the glass, so the strip draws
+     * only when it moves: never while stopped, once per playhead pixel while
+     * playing (one bar across 128 pixels, 384 ticks). */
+    {
+        const { loopStripTick, leaveLoopStrip } = await import('../dist/esm/seq/render.js');
+        let draws = 0;
+        const run = (n, each) => {
+            draws = 0;
+            for (let i = 0; i < n; i++) { each(i); fillRectCount = 0; loopStripTick(false); if (fillRectCount) draws++; }
+            return draws;
+        };
+        seqState.playing = false; seqState.lenSteps = 16; seqState.loopStart = 0; seqState.barOffset = 0;
+        leaveLoopStrip(); loopStripTick(false);
+        check('loop strip draws while stopped (50 ticks)', run(50, () => {}), 0);
+        seqState.playing = true;
+        check('loop strip draws over a playing bar (384 ticks)', run(384, (i) => { seqState.posTick = i; }), 128);
+        seqState.playing = false; seqState.posTick = 0;
+    }
+
+    /* The mixer: its pads and steps ask which tracks the knobs hold once per
+     * paint, not once per light, and its page's description — asked for every 8
+     * ticks — is not written out again. */
+    {
+        const { mixerPaintGrid, mixerPaintSteps } = await import('../dist/esm/seq/mixer-leds.js');
+        const { mixerSource } = await import('../dist/esm/mixer/mixer-contract.js');
+        const { pageOwnerForComponent } = await import('../dist/esm/app/page-owner-virtual.js');
+        const { schwungPageFor } = await import('../dist/esm/renderer/schwung-grid.js');
+        const { MASTER_PAGE_TRACK } = await import('../dist/esm/app/page-owner.js');
+        const { MIXER_COMPONENT } = await import('../dist/esm/chain/config.js');
+        const owner = pageOwnerForComponent(MIXER_COMPONENT);
+        for (let i = 0; i < 12 * 60 && !owner.page; i++) owner.poll();
+        const page = schwungPageFor(MASTER_PAGE_TRACK, MIXER_COMPONENT, null, null);
+        const keyAt = page.keyAt;
+        let asked = 0;
+        page.keyAt = (i) => { asked++; return keyAt(i); };
+        mixerPaintGrid(() => {}); mixerPaintSteps(() => {});
+        page.keyAt = keyAt;
+        check('mixer lights: page lookups per paint', asked || 99, 2);
+        const src = mixerSource(), stringify = JSON.stringify;
+        src.getParam('ui_hierarchy'); src.getParam('chain_params');
+        let written = 0;
+        JSON.stringify = (...a) => { written++; return stringify(...a); };
+        for (let i = 0; i < 50; i++) { src.getParam('ui_hierarchy'); src.getParam('chain_params'); }
+        JSON.stringify = stringify;
+        check('mixer page: descriptions written in 50 asks', written, 0);
+    }
+
     /* Held-step piano: the densest zoom (2 px, 63 keys) with every key filled
      * is the worst frame, and it is drawn only when its notes change. */
     {

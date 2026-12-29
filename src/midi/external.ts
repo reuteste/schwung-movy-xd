@@ -13,6 +13,7 @@ import { macroExternalCc, macroLearnIdx, macroMapSnapshot } from '../macro/macro
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { recordUiOp } from '../undo/record.js';
 import { seqToast } from '../seq/render.js';
+import { ledsTouch } from '../seq/led-cache.js';
 
 /* A key is held under a number above the pad range (68..99), so its entry in
  * seq/held-pads.ts can never collide with a pad's. */
@@ -21,6 +22,8 @@ const EXT_KEY_BASE = 1000;
 export function onMidiMessageExternal(data: number[]): void {
     if (!data || data.length < 3) return;
     const type = data[0] & 0xF0, note = data[1] & 0x7F, vel = data[2];
+    if (type === 0xA0 || type >= 0xD0) return;   // pressure and bend: the engine's
+    ledsTouch();
     /* A controller's knob: the macros (macro/macros.ts). The mod wheel is the
      * engine's, which plays it on the active track's synth. */
     if (type === 0xB0) {

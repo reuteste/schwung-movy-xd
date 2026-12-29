@@ -169,9 +169,7 @@ export function trackButtonColor(track: number, active: boolean, muted: boolean)
 }
 
 function trackHasActiveNote(track: number): boolean {
-    const base = track * 128;
-    for (let p = 0; p < 128; p++) if (seqState.activeNotes[base + p]) return true;
-    return false;
+    return (seqState.soundingTracks & (1 << track)) !== 0;
 }
 
 /* Four buttons, always — this loop counts HARDWARE, not tracks. With 16 tracks

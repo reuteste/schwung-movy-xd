@@ -551,6 +551,30 @@ The audio thread pays for the snapshot: formatting `status` costs ~49 µs, so
 publishing it every block took the frame average to 157 µs. Every third block
 (~115 Hz, still above the UI's parse rate) costs +14 µs on average.
 
+### Less work while nothing changes (2026-12-30)
+
+`scripts/measure-ui-ipc.mjs`, the fixture Set, the two `ui.js` swapped on one
+engine: two runs before, three after. The loop strip draws only when it moved,
+the lights are painted after an input or a status and otherwise every 4th tick,
+a status field is parsed when its text changed, and the maps and the mixer
+page's description are written out only when what they come from changed.
+
+| | before | after |
+|---|---|---|
+| playing: `tick_ms` | 2.7 ms | **1.8 ms** |
+| playing: ticks a second | 353–358 | **406–408** |
+| stopped, chain page: `tick_ms` | 2.7–2.9 ms | **1.8 ms** |
+| stopped, mixer open: `tick_ms` | 4.7–5.0 ms | **2.9–3.0 ms** |
+| stopped, mixer open: `period_ms` | 4.7–5.0 ms | **3.1 ms** |
+| UI IPC per tick, chain page / mixer | 0.5 / 1.7–1.9 ms | 0.5 / 1.4–1.5 ms |
+| audio frame work avg | 212–213 µs | 211–216 µs |
+| audio frame work max | 633–665 µs | 697, 737, 1238 µs |
+| pad to sound | 1 block | 1 block |
+
+The audio thread runs the same code before and after, and its longest frame
+varies from run to run; a block has 2900 µs. `measure-pad-latency.sh` no longer
+runs: it waits for the `kind=host|movy` log line of the overtake host.
+
 ### WP11: four lanes, the audio core, and the edge (2026-10-13)
 
 `scripts/measure-render-pool.mjs` (replaces `measure-chain-balance.sh` and

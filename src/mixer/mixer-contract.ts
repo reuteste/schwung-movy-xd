@@ -82,7 +82,7 @@ function build(): PageParamSource {
             knobs: Array.from({ length: MIXER_KNOBS }, (_, i) => mixerKey(first + i, field)),
         };
     }));
-    return withCanvasPages(createVirtualSource(MIXER_COMPONENT, cells), MIXER_COMPONENT, pages,
+    return withCanvasPages(createVirtualSource(MIXER_COMPONENT, cells, true), MIXER_COMPONENT, pages,
         (ctx, band, _canvas, payload) => {
             const keys = payload.keys || [];
             const touched = typeof payload.touched === 'number' ? payload.touched : -1;
