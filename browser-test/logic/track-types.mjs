@@ -15,6 +15,8 @@ _log('\nlogic: track TYPE and NOTES TO (R3/R4)');
 const tt = await import('../../dist/esm/track/track-type.js');
 const ov = await import('../../dist/esm/model/drum-override.js');
 const menu = await import('../../dist/esm/seq/track-menu.js');
+const below = await import('../../dist/esm/seq/track-menu-below.js');
+const pp = await import('../../dist/esm/track/pad-pressure.js');
 const tp = await import('../../dist/esm/seq/type-picker-vm.js');
 const tv = await import('../../dist/esm/seq/type-preview.js');
 const ui = await import('../../dist/esm/seq/ui-state.js');
@@ -171,6 +173,26 @@ _log('\nTest: the track menu picks, sets and undoes');
         eq('the destination shows - for NOTES TO', menu.buildTrackMenuVM().rows[1].value, '-');
         menu.closeTrackMenu();
 
+        /* PRESSURE, below LOAD SOUND: pads send poly aftertouch unless told. */
+        menu.openTrackMenu(0);
+        for (let i = 0; i < 9; i++) menu.trackMenuJog(1);
+        const press = () => menu.buildTrackMenuVM().rows[below.ROW_PRESSURE];
+        const { wrapWords } = await import('../../dist/esm/renderer/wrap.js');
+        const { HINT_LINES, HINT_W } = await import('../../dist/esm/renderer/flags-view.js');
+        const fits = pp.PRESSURE_MODES.map((_, v) => wrapWords(below.belowHint(0, below.ROW_PRESSURE, v), HINT_W, 9).length <= HINT_LINES);
+        eq('every PRESSURE hint fits its band', fits.join(), 'true,true,true');
+        eq('PRESSURE is the last row', `${press().name} ${press().value} ${press().selected}`, 'PRESSURE POLY true');
+        menu.trackMenuClick(''); menu.trackMenuJog(1);
+        eq('the jog picks', press().value, '< CHANNEL >');
+        const chanHint = menu.buildTrackMenuVM().hint;
+        eq('nothing is set yet', pp.pressureOf(0), 1);
+        menu.trackMenuClick('');
+        eq('the click sets it, on this track alone', `${pp.pressureOf(0)},${pp.pressureOf(1)}`, '2,1');
+        eq('the hint explained the picked value', menu.buildTrackMenuVM().hint, chanHint);
+        menu.closeTrackMenu();
+        undoOnce();
+        eq('undo takes PRESSURE back', pp.pressureOf(0), 1);
+
         undoOnce();
         eq('undo takes NOTES TO back', tt.noteToOf(0), -1);
         eq('one step at a time', tt.trackType(0), 'drum');
@@ -189,16 +211,21 @@ _log('\nTest: saved with the Set');
     tt.resetTrackTypes();
     tt.setTrackType(5, 'instr');
     tt.setNoteTo(6, 3);
+    pp.setPressure(7, 0);
     const blob = ui.serializeUiState();
     ui.resetUiState();
     eq('a new Set starts on AUTO and OWN', `${tt.trackType(5)},${tt.noteToOf(6)}`, 'auto,-1');
     ui.applyUiState(blob);
     eq('the Set brings both back', `${tt.trackType(5)},${tt.noteToOf(6)}`, 'instr,3');
+    eq('and PRESSURE', pp.pressureSnapshot().slice(6, 9).join(','), '1,0,1');
+    ui.applyUiState(JSON.stringify({ pressure: [2, 9, 'x'] }));
+    eq('a value from nowhere reads POLY', pp.pressureSnapshot().slice(0, 4).join(','), '2,1,1,1');
     ui.applyUiState(JSON.stringify({}));
+    eq('a Set written before has POLY everywhere', pp.pressureSnapshot().join(''), '1'.repeat(16));
     eq('a Set written before has none', `${tt.trackType(5)},${tt.noteToOf(6)}`, 'auto,-1');
     tt.resetTrackTypes();
     /* Hand the real models back the resolver the app installs. */
-    tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[1] ?? null);
+    tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[2] ?? null);
 }
 
 }

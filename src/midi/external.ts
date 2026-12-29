@@ -1,7 +1,7 @@
 /* A USB-A keyboard (cable 2). The ENGINE sounds it (ext_route.rs), at pad
  * latency; this side only RECORDS, through the pad path, so a key behaves like a
- * pad under Rec, step record and a held step. Wheels are played by the engine
- * and deliberately not recorded. */
+ * pad under Rec, step record and a held step. Controllers and aftertouch are
+ * played by the engine and deliberately not recorded. */
 
 import { appState } from '../app/state.js';
 import { drumConfigFor } from '../track/pad-route.js';

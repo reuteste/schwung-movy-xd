@@ -779,6 +779,18 @@ _origLog('\nTest: freeze per-tick cost');
         const ms = (performance.now() - t0) / 1000;
         check('audio pads: engine gets over 1000 ticks', eng.getParamCalls - gets, 0);
         check('audio pads: ms per tick (32 pads)', ms, 0.2, ' ms');
+        /* The routes, the claimed CCs and the pressure are told to the engine
+         * when they change, not per tick. */
+        const { syncPadRoute } = await import('../dist/esm/track/pad-route.js');
+        const { syncExtRoute } = await import('../dist/esm/track/ext-route.js');
+        let sends = 0;
+        const send = () => { sends++; };
+        syncPadRoute(send); syncExtRoute(send);
+        sends = 0;
+        const r0 = performance.now();
+        for (let tick = 0; tick < 1000; tick++) { syncPadRoute(send); syncExtRoute(send); }
+        check('pad and keyboard routes: engine sets over 1000 still ticks', sends, 0);
+        check('pad and keyboard routes: ms per tick', (performance.now() - r0) / 1000, 0.05, ' ms');
         seqState.session[6] = sess; seqState.lenSteps = 0; seqState.playing = false; seqState.posTick = 0;
         tt.resetTrackTypes(); at.resetAudioTrack();
         uninstallMockEngine();

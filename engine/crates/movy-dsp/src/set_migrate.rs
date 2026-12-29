@@ -293,8 +293,8 @@ fn position(slot: usize, comp: &str, module: Option<&str>, state: Option<&J>, by
     Some((comp.to_string(), s))
 }
 
-/// A schwung slot as movy chain records: synth, the first MIDI FX, two audio
-/// FX — what a movy track has places for. The rest is named in `notes`.
+/// A schwung slot as movy chain records: synth, two MIDI FX, two audio FX —
+/// what a movy track has places for. The rest is named in `notes`.
 fn slot_records(t: usize, slot: &J, level: Option<&J>, notes: &mut Vec<String>) -> Vec<Rec> {
     let Some(chain) = slot.get("chain") else { return Vec::new() };
     let what = format!("track {}", t + 1);
@@ -306,7 +306,7 @@ fn slot_records(t: usize, slot: &J, level: Option<&J>, notes: &mut Vec<String>) 
             comps.push((c, m.unwrap_or("").to_string(), p));
         }
     }
-    for (list, prefix, room) in [("midi_fx", "midi_fx", 1usize), ("audio_fx", "fx", 2)] {
+    for (list, prefix, room) in [("midi_fx", "midi_fx", 2usize), ("audio_fx", "fx", 2)] {
         for (i, fx) in chain.get(list).map_or(&[][..], |v| v.as_arr()).iter().enumerate() {
             let m = fx.get("type").and_then(|v| v.as_str());
             let comp = format!("{prefix}{}", i + 1);
@@ -741,6 +741,20 @@ mod tests {
         assert_eq!(n["u-cur"], "Set 1 P3");
         assert_eq!(n["u-p5"], "Set 1 P6");
         assert_eq!(n["u-uniq"], "Jam", "a unique name is Move's exactly");
+    }
+
+    #[test]
+    fn a_slots_first_two_midi_fx_come_along_in_their_places() {
+        let f = fx("midifx");
+        let slot = SLOT.replace(r#""audio_fx":["#, r#""midi_fx":[{"type":"chord","params":{"state":"maj"},"bypassed":0},
+            {"type":"arp","params":{"state":"up"},"bypassed":0},{"type":"echo","params":{},"bypassed":0}],"audio_fx":["#);
+        f.state("u", "slot_0.json", &slot);
+        let c = convert(None, None, Some(&f.src.state.join("u")));
+        let recs: Vec<Rec> = parse_items(&c.chains).unwrap().chunks(FIELDS).map(|c| c.to_vec()).collect();
+        let midi: Vec<(&str, &str, &str)> = recs.iter().filter(|r| r[1].starts_with("midi_fx"))
+            .map(|r| (r[1].as_str(), r[2].as_str(), r[3].as_str())).collect();
+        assert_eq!(midi, vec![("midi_fx1", "chord", "maj"), ("midi_fx2", "arp", "up")]);
+        assert!(c.notes.iter().any(|n| n.contains("echo")), "the third is named: {:?}", c.notes);
     }
 
     #[test]

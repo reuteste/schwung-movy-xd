@@ -70,7 +70,7 @@ export async function shoot() {
     };
     const start = (params) => {
         engine.reset(); env.setParams(params); resetSeqState(); resetSeqEngine(); types.resetTrackTypes(); chords.resetChords(); clearHeldSet(0);
-        globalThis.init(); appState.trackModels[0][1].reload(); run(40); resetKeys(); run(8);
+        globalThis.init(); appState.trackModels[0][2].reload(); run(40); resetKeys(); run(8);
     };
     const zero = () => new Array(16).fill(0);
     const resetKeys = () => Object.assign(keyboardState, { rootPc: 9, scale: 1, mode: 0, layout: 0, chordPads: zero(), chordRows: zero(), chordSource: zero(), voicing: zero() });
@@ -81,7 +81,7 @@ export async function shoot() {
     /* sixteen clips in four rows, T1 of the group playing clip 1 */
     const SESSION = '1f.1.-.1,0b.1.-.1,1d.0.-.0,16.2.-.2,03.0.-.0,01.0.-.0,07.1.-.1,01.0.-.0';
 
-    const reload = (t) => { appState.trackModels[t][1].reload(); run(40); };
+    const reload = (t) => { appState.trackModels[t][2].reload(); run(40); };
     stage({ reload, st, CC, hold, let_go, none, SESSION, ...{ engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types } });
     return { screens, looks };
 }

@@ -27,9 +27,9 @@ _log('\nTest: the track menu sets INPUT, IN GAIN and MONITOR, one undo step each
     tt.resetTrackTypes(); ai.restoreAudioInputs(null);
     try {
         menu.openTrackMenu(2);
-        eq('an instrument track has no input rows', menu.buildTrackMenuVM().rows.length, 5);
+        eq('an instrument track has no input rows', menu.buildTrackMenuVM().rows.slice(5).map((r) => r.name).join(), 'PRESSURE');
         for (let i = 0; i < 9; i++) menu.trackMenuJog(1);
-        eq('the jog stops on LOAD SOUND', menu.trackMenuRow(), menu.ROW_LOAD);
+        eq('the jog stops below LOAD SOUND', menu.trackMenuRow(), menu.ROW_LOAD + 1);
         menu.closeTrackMenu();
         tt.setTrackType(2, 'audio');
         menu.openTrackMenu(2);

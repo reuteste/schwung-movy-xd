@@ -7,6 +7,7 @@ import { sessionFlush } from '../seq/set-session.js';
 import { mlog } from '../log.js';
 import { paramSet } from '../host/param.js';
 import { releasePadRoute } from '../track/pad-route.js';
+import { releaseExtRoute } from '../track/ext-route.js';
 
 /* Called by the host on every teardown path — Close Movy, power off, the
  * fallback exit — immediately before the engine is unloaded. Everything sounding has to be
@@ -37,6 +38,7 @@ export function onUnload(): void {
      * to end its note. */
     seqCmd('halt');
     releasePadRoute(paramSet);
+    releaseExtRoute(paramSet);
 
     /* There is no next tick to drain the queue, and the engine has to have
      * applied those note-offs before it serializes the state below. */

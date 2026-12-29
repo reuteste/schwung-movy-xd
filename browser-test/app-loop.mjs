@@ -42,6 +42,8 @@ console.log = (...a) => { if (typeof a[0] === 'string' && a[0].startsWith('[movy
 await import('../dist/esm/app/globals.js');
 const { appState, VIEW_KNOBS, VIEW_CHAIN, VIEW_BROWSE, VIEW_FILE_BROWSE, VIEW_MAIN_PARAMS } = await import('../dist/esm/app/state.js');
 
+const { SYNTH_CHAIN_INDEX } = await import('../dist/esm/chain/config.js');
+
 const { schwungGridReload, schwungPageFor } =
     await import('../dist/esm/renderer/schwung-grid.js');
 
@@ -102,7 +104,7 @@ function resetApp() {
      * (env.mjs), so every track — not just a distinguished four — finds the
      * mocked instrument regardless of which chain it addresses. */
     globalThis.init();                       // builds 4×chain models, resets keyboardState
-    appState.trackModels[0][1].reload();     // force synth hierarchy/drum-config load
+    appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();     // force synth hierarchy/drum-config load
     advance(12);                             // settle engine boot + hierarchy + lane
 }
 function advance(n = 1) { for (let i = 0; i < n; i++) globalThis.tick(); }
@@ -139,7 +141,7 @@ function padColor(p)    { return ledByPad[p]; }
 _log('\napp-loop: drum grid loads');
 {
     resetApp();
-    const vm = appState.trackModels[0][1].getViewModel();
+    const vm = appState.trackModels[0][SYNTH_CHAIN_INDEX].getViewModel();
     eq('drum preset detected (padCount 16)', vm.drumPadCount, 16);
     eq('drum lane selected (watchLane = note of current pad)', seqState.watchLane >= 0, true);
     /* The lane opens on pad 1, so the grid must say which pad that is. It did
@@ -241,8 +243,8 @@ _log('\napp-loop: selected pad is white when idle');
 
 _log('\napp-loop: drum pads + step lane stay live on a non-synth module slot');
 {
-    resetApp();                              // drum on synth (slot 1), focused on synth
-    appState.trackChainIndex[0] = 2;         // focus FX 1 slot (not the synth)
+    resetApp();                              // drum on synth , focused on synth
+    appState.trackChainIndex[0] = SYNTH_CHAIN_INDEX + 1;   // focus FX 1 slot (not the synth)
     advance(2);                              // FX model ticks; drum status still from synth
     eq('focused on FX slot: still a drum track (lane >= 0)', seqState.watchLane >= 0, true);
 
@@ -268,7 +270,7 @@ _log('\napp-loop: Mute (+Shift) + pad mutes or solos that drum voice');
 
     resetApp();
     engine.ops.length = 0;
-    const model = appState.trackModels[0][1];
+    const model = appState.trackModels[0][SYNTH_CHAIN_INDEX];
 
     /* The engine answers live pads ITSELF, on the audio thread, from a map movy
      * pushes each tick — so the early return below cannot stop a note it has
@@ -458,7 +460,7 @@ _log('\napp-loop: file-param jog-click opens the browser on the chain page');
         env.setParams(MOCK_SYNTHS.file_param);     // synth slot 0 = "sample" (file)
         resetSeqState(); resetSeqEngine();
         globalThis.init();
-        appState.trackModels[0][1].reload();
+        appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();
         advance(12);                                // load hierarchy
         appState.currentView = VIEW_CHAIN;          // user is on the chain page
         /* The Schwung page cache is keyed by (track, component) and outlives
@@ -469,7 +471,7 @@ _log('\napp-loop: file-param jog-click opens the browser on the chain page');
          * (SP-12 made the re-plan visible by polling the page once per tick
          * instead of once per rendered frame; before that the stale plan simply
          * kept answering.) */
-        const owner = () => pageOwnerOf(appState.trackModels[0][1]);
+        const owner = () => pageOwnerOf(appState.trackModels[0][SYNTH_CHAIN_INDEX]);
         for (let i = 0; i < 12 * 60 && !owner().page; i++) advance(1);
     };
 
@@ -523,7 +525,7 @@ _log('\napp-loop: a knob release that outlives its page does not latch the contr
     env.setParams(MOCK_SYNTHS.file_param);
     resetSeqState(); resetSeqEngine();
     globalThis.init();
-    appState.trackModels[0][1].reload();
+    appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();
     advance(12);
     appState.currentView = VIEW_KNOBS;
     for (let i = 0; i < 12 * 60 && !ownerFor().page; i++) advance(1);
@@ -559,7 +561,7 @@ _log('\napp-loop: knob turn while a step is held writes automation');
     env.setParams(MOCK_SYNTHS.file_param);   // knob 0 = file, knob 1 = Volume (float)
     resetSeqState(); resetSeqEngine(); resetAutomation();
     globalThis.init();
-    appState.trackModels[0][1].reload();
+    appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();
     advance(12);                              // settle engine + hierarchy
     appState.currentView = VIEW_KNOBS;
     appState.activeTrack = trackRef(0);
@@ -576,7 +578,7 @@ _log('\napp-loop: knob turn while a step is held writes automation');
     // the turn is refused rather than left to fall through as a patch edit.
     engine.reset(); resetAutomation();
     seqState.stepAutoMode = true; seqState.holdStep = 4;
-    const fileKey = pageOwnerOf(appState.trackModels[0][1]).knobParamInfo(0)?.ioKey;
+    const fileKey = pageOwnerOf(appState.trackModels[0][SYNTH_CHAIN_INDEX]).knobParamInfo(0)?.ioKey;
     eq('(fixture) the refusal can name the cell it is about', typeof fileKey, 'string');
     sendMidi([0xB0, 71, 1]);                  // knob 0 (file param)
     advance(1);
@@ -614,7 +616,7 @@ _log('\napp-loop: param page repaints when held-step automation changes');
     env.setParams(MOCK_SYNTHS.file_param);    // knob 1 = Volume (automatable float)
     resetSeqState(); resetSeqEngine(); resetAutomation();
     globalThis.init();
-    appState.trackModels[0][1].reload();
+    appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();
     advance(12);
     appState.currentView = VIEW_KNOBS;
     appState.activeTrack = trackRef(0);
@@ -711,7 +713,7 @@ _log('\napp-loop: octave buttons flash on melodic track');
     env.setParams(MOCK_SYNTHS.test8);   // melodic synth, no drum config
     resetSeqState(); resetSeqEngine();
     globalThis.init();
-    appState.trackModels[0][1].reload();
+    appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();
     advance(12);
     const { keyboardState } = await import('../dist/esm/keyboard/state.js');
     // After init-batch, idle octave buttons show dim (WHITE_DIM=16) on melodic
@@ -740,7 +742,7 @@ _log('\napp-loop: drum→synth switch does not crash');
     // state pointing at the old drum hierarchy — exactly what happens when the
     // user switches modules mid-tick before pollModuleName fires.
     env.setParams(MOCK_SYNTHS.test8);
-    appState.trackModels[0][1].reload();   // forces hierarchyKey='' so next tick
+    appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();   // forces hierarchyKey='' so next tick
                                            // processTick calls loadHierarchy
 
     // Without the fix this single tick throws:
@@ -751,7 +753,7 @@ _log('\napp-loop: drum→synth switch does not crash');
 
     // After a second tick the model has fully transitioned to the melodic synth
     advance(2);
-    const vm = appState.trackModels[0][1].getViewModel();
+    const vm = appState.trackModels[0][SYNTH_CHAIN_INDEX].getViewModel();
     eq('after transition: drumPadCount is 0', vm.drumPadCount, 0);
     eq('after transition: drumActive flag cleared', appState.drumActive, false);
 }
@@ -809,7 +811,7 @@ _log('\napp-loop: step page navigation + knob editing');
     env.setParams(MOCK_SYNTHS.test8);         // melodic → watchLane = -1
     resetSeqState(); resetSeqEngine(); resetStepPage();
     globalThis.init();
-    appState.trackModels[0][1].reload();
+    appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();
     advance(12);
     appState.currentView = VIEW_KNOBS;
     appState.activeTrack = trackRef(0);
@@ -918,7 +920,7 @@ _log('\napp-loop: tick renders the step page');
     env.setParams(MOCK_SYNTHS.test8);
     resetSeqState(); resetSeqEngine(); resetStepPage();
     globalThis.init();
-    appState.trackModels[0][1].reload();
+    appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();
     advance(12);
     appState.currentView = VIEW_KNOBS;
     appState.activeTrack = trackRef(0);
@@ -957,7 +959,7 @@ _log('\napp-loop: module change purges lanes invalid for the new module');
     // Swap the synth to a melodic module with no pad params. Without the
     // module-change re-sync the stale lane would survive until the next boot.
     env.setParams(MOCK_SYNTHS.test8);
-    appState.trackModels[0][1].reload();
+    appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();
     advance(6);
     eq('lane purged after module change', laneForParam(0, 'synth:p01_vol'), -1);
 }
@@ -1491,7 +1493,7 @@ _log('\napp-loop: the splash does not lift on a UI that is still catching up');
     let nameAtReady = null;
     for (let i = 0; i < 400 && nameAtReady === null; i++) {
         globalThis.tick();
-        if (sessionReady()) nameAtReady = appState.trackModels[0][1].getModuleName();
+        if (sessionReady()) nameAtReady = appState.trackModels[0][SYNTH_CHAIN_INDEX].getModuleName();
     }
     eq('the visible slot names its module on the tick movy goes live',
         nameAtReady, 'MrDrums');
@@ -1562,23 +1564,23 @@ _log('\napp-loop: LFO chain slot reachable + drill');
 {
     resetApp();
     appState.currentView = VIEW_CHAIN;
-    appState.trackChainIndex[0] = 1;          // start on SYNTH
+    appState.trackChainIndex[0] = SYNTH_CHAIN_INDEX;          // start on SYNTH
 
-    // Jog right 3 detents: 1→2→3→4 (LFO).
+    // Jog right 3 detents: SYNTH → FX 1 → FX 2 → LFO.
     sendMidi([0xB0, 14, 1]); advance(1);
     sendMidi([0xB0, 14, 1]); advance(1);
     sendMidi([0xB0, 14, 1]); advance(1);
-    eq('jog reaches LFO slot (index 4)', appState.trackChainIndex[0], 4);
+    eq('jog reaches the LFO slot', appState.trackChainIndex[0], SYNTH_CHAIN_INDEX + 3);
 
     // Jog-click drills into the LFO detail (VIEW_KNOBS), never a browser.
     sendMidi([0xB0, 3, 127]); advance(1);
     eq('LFO jog-click drills to VIEW_KNOBS', appState.currentView, VIEW_KNOBS);
-    eq('active model is the LFO', appState.trackModels[0][4].getComponentKey(), 'lfo');
+    eq('active model is the LFO', appState.trackModels[0][SYNTH_CHAIN_INDEX + 3].getComponentKey(), 'lfo');
 
     // Jog in detail scrolls LFO1↔LFO2 — Schwung's own page index, read back
     // through the owner (`shownPage`).
     sendMidi([0xB0, 14, 1]); advance(1);
-    eq('detail jog scrolls to LFO 2', shownPage(appState.trackModels[0][4]), 1);
+    eq('detail jog scrolls to LFO 2', shownPage(appState.trackModels[0][SYNTH_CHAIN_INDEX + 3]), 1);
 
     // Shift+jog-click on the LFO chain page also drills (no browser to swap).
     appState.currentView = VIEW_CHAIN;
@@ -1610,13 +1612,13 @@ _log('\napp-loop: hold-knob → assign under Schwung pages lands on, and refresh
             'mfx:fx1:mix': '0.5' });
         resetSeqState(); resetSeqEngine();
         globalThis.init();
-        appState.trackModels[0][1].reload();
+        appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();
         advance(12);
-        appState.trackChainIndex[0] = 1;
+        appState.trackChainIndex[0] = SYNTH_CHAIN_INDEX;
         appState.currentView = VIEW_KNOBS;
         resetAssignMode();
         advance(4);
-        const synthOwner = pageOwnerOf(appState.trackModels[0][1]);
+        const synthOwner = pageOwnerOf(appState.trackModels[0][SYNTH_CHAIN_INDEX]);
         eq('the synth page is Schwung\'s', !!synthOwner.page, true);
         const held = synthOwner.knobParamInfo(0);
         eq('knob 1 is an automatable synth param', !!(!!held && held.automatable), true);
@@ -2049,7 +2051,7 @@ _log('\napp-loop: the jog steps the drawn page set, with or without Shift');
     resetSeqState();
     resetSeqEngine();
     globalThis.init();
-    const m = appState.trackModels[0][1];
+    const m = appState.trackModels[0][SYNTH_CHAIN_INDEX];
     m.reload();
     appState.currentView = VIEW_KNOBS;
     for (let i = 0; i < 12 * 60 && !pageOwnerOf(m).page; i++) advance(1);
@@ -2417,7 +2419,7 @@ _log('\napp-loop: Clear + a knob never deletes the clip');
     env.setParams(MOCK_SYNTHS.file_param);   // knob 0 = file, knob 1 = Volume, 2..7 blank
     resetSeqState(); resetSeqEngine();
     globalThis.init();
-    appState.trackModels[0][1].reload();
+    appState.trackModels[0][SYNTH_CHAIN_INDEX].reload();
     advance(12);
     seqState.lenSteps = 16;
 
@@ -2863,7 +2865,7 @@ _log('\napp-loop: the module browser loads onto a movy-hosted track');
 
     selectTrack(5);                       // chain instance 5
 
-    openBrowser(CHAIN_SLOTS[1], appState.activeTrack.index, () => {});   // synth slot
+    openBrowser(CHAIN_SLOTS[SYNTH_CHAIN_INDEX], appState.activeTrack.index, () => {});   // synth slot
     eq('browser opened for the movy track', browserState.paramSlot, 5);
 
     /* Pick the first real module (index 0 is the synthetic "NONE"). */
@@ -3214,12 +3216,12 @@ _log('\napp-loop: the drawn page is the only reader, and it lights the knobs');
     env.setParams(MOCK_SYNTHS.test16);       // p1..p16 = i/15; two pages either way
     resetSeqState(); resetSeqEngine();
     globalThis.init();
-    const m = appState.trackModels[0][1];
+    const m = appState.trackModels[0][SYNTH_CHAIN_INDEX];
     m.reload();
     appState.currentView = VIEW_KNOBS;
     advance(12);
 
-    const owner = () => pageOwnerOf(appState.trackModels[0][1]);
+    const owner = () => pageOwnerOf(appState.trackModels[0][SYNTH_CHAIN_INDEX]);
     /* The contract resolves on the POLL, and the poll is the thing this item
      * moved — so this settle is also the first assertion that it still runs. */
     for (let i = 0; i < 12 * 60 && !owner().page; i++) advance(1);
@@ -3316,13 +3318,13 @@ _log('\napp-loop: the drawn page is the only reader, and it lights the knobs');
     env.setParams(MOCK_SYNTHS.test16);       // p1..p16 = i/15
     resetSeqState(); resetSeqEngine(); resetAutomation();
     globalThis.init();
-    const m = appState.trackModels[0][1];
+    const m = appState.trackModels[0][SYNTH_CHAIN_INDEX];
     m.reload();
     appState.currentView = VIEW_KNOBS;
     appState.activeTrack = trackRef(0);
     advance(12);
 
-    const owner = () => pageOwnerOf(appState.trackModels[0][1]);
+    const owner = () => pageOwnerOf(appState.trackModels[0][SYNTH_CHAIN_INDEX]);
     for (let i = 0; i < 12 * 60 && !owner().page; i++) advance(1);
 
     /* THE PREMISE, read BEFORE the hold: the hold is only meaningful on a page
@@ -3410,13 +3412,13 @@ _log('\napp-loop: the drawn page is the only reader, and it lights the knobs');
     env.setParams(MOCK_SYNTHS.test16);
     resetSeqState(); resetSeqEngine(); resetAutomation();
     globalThis.init();
-    const m = appState.trackModels[0][1];
+    const m = appState.trackModels[0][SYNTH_CHAIN_INDEX];
     m.reload();
     appState.currentView = VIEW_KNOBS;
     appState.activeTrack = trackRef(0);
     advance(12);
 
-    const owner = () => pageOwnerOf(appState.trackModels[0][1]);
+    const owner = () => pageOwnerOf(appState.trackModels[0][SYNTH_CHAIN_INDEX]);
     for (let i = 0; i < 12 * 60 && !owner().page; i++) advance(1);
 
     /* THE JOG, AND THE PREMISE READ FROM IT rather than asserted from the mode:
@@ -3502,7 +3504,7 @@ _log('\napp-loop: the drawn page is the only reader, and it lights the knobs');
     appState.activeTrack = trackRef(0);
     advance(12);
 
-    const owner = () => pageOwnerOf(appState.trackModels[0][1]);
+    const owner = () => pageOwnerOf(appState.trackModels[0][SYNTH_CHAIN_INDEX]);
     for (let i = 0; i < 12 * 60 && !owner().page; i++) advance(1);
     const sp = owner().page;
     eq('the enum page is delegated to Schwung', !!sp, true);

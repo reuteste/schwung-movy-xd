@@ -18,7 +18,7 @@
  * change — is a list that would silently rot; comparing the actual value cannot.
  */
 
-import { appState } from '../app/state.js';
+import { appState, synthModelOf } from '../app/state.js';
 import { drumNoteOfPhys, drumShiftSelect } from '../keyboard/drum-grid.js';
 import { seqState } from '../seq/state.js';
 import { PAD_MIN } from '../seq/constants.js';
@@ -31,6 +31,7 @@ import { chordSlotAt } from '../keyboard/state.js';
 import { chordNotes } from '../keyboard/chords.js';
 import { chordRecActive, chordRecFollow } from '../keyboard/chord-pads.js';
 import { trackMenuActive } from '../seq/track-menu.js';
+import { resetPressureSync, syncPressure } from './pad-pressure.js';
 
 const PAD_COUNT = 32;
 
@@ -39,10 +40,10 @@ let pushed = '';
 let pushedVel = '';
 
 /* The active track's drum rack, or null when its synth is melodic. Read from
- * the SYNTH slot (chain index 1) like every other drum question, so browsing an
+ * the SYNTH slot like every other drum question, so browsing an
  * FX page cannot change what a pad plays. */
 export function drumConfigFor(track: number): DrumConfig | null {
-    return appState.trackModels[track]?.[1]?.getDrumConfig() ?? null;
+    return synthModelOf(track)?.getDrumConfig() ?? null;
 }
 
 /** Rebuild the map string for the active track. `-1` chain = the UI keeps pads
@@ -131,6 +132,9 @@ export function syncPadRoute(send: (key: string, value: string) => void): void {
         pushedVel = vel;
         send('padvel', vel);
     }
+    /* After the map: a track change ends the old track's pressure in the old
+     * track's terms. */
+    syncPressure(send, t);
 }
 
 /** Forget the pushed state. Used on teardown and engine reload — a re-dlopened
@@ -147,4 +151,5 @@ export function releasePadRoute(send: (key: string, value: string) => void): voi
 export function resetPadRoute(): void {
     pushed = '';
     pushedVel = '';
+    resetPressureSync();
 }

@@ -1,5 +1,6 @@
 import type { Model } from '../model/index.js';
 import { trackRef, TRACK_COUNT, type TrackRef } from '../track/ref.js';
+import { SYNTH_CHAIN_INDEX } from '../chain/config.js';
 
 export const VIEW_KEYS        = 0;
 export const VIEW_SESSION      = 5;
@@ -80,7 +81,7 @@ export const appState = {
     initLedsDone:     false,
     /* Sized in init() from TRACK_COUNT; these defaults only cover the boot
      * frame before init runs. */
-    trackChainIndex:  new Array(TRACK_COUNT).fill(1) as number[],
+    trackChainIndex:  new Array(TRACK_COUNT).fill(SYNTH_CHAIN_INDEX) as number[],
     trackView:        new Array(TRACK_COUNT).fill(VIEW_CHAIN) as number[],
     trackModels:      [] as Model[][],
     masterFxModels:   [] as Model[],
@@ -95,12 +96,17 @@ export const appState = {
     drumActive:       false,
 };
 
-/* True when slot's synth (chain index 1) is a drum module.
+/** Track `t`'s synth model, whichever of its pages is on screen. */
+export function synthModelOf(t: number): Model | undefined {
+    return appState.trackModels[t]?.[SYNTH_CHAIN_INDEX];
+}
+
+/* True when slot's synth is a drum module.
  * Always uses the synth slot — not the currently-viewed chain slot — so the
  * answer stays consistent regardless of which FX page is open. Reads the drum
  * config rather than the ViewModel (same answer — drumPadCount is derived from
  * it in loadHierarchy) because this runs per tick for every track, and building
  * a ViewModel four times a frame is not free. */
 export function trackIsDrum(slot: number): boolean {
-    return (appState.trackModels[slot]?.[1]?.getDrumConfig()?.padCount ?? 0) > 0;
+    return (synthModelOf(slot)?.getDrumConfig()?.padCount ?? 0) > 0;
 }

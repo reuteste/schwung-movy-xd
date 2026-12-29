@@ -22,6 +22,7 @@ const realOs = globalThis.os;
 const fs = installMockFs({
     [MODS + '/sound_generators/wt/module.json']: JSON.stringify({ id: 'wt', name: 'Wavetable', component_type: 'sound_generator' }),
     [MODS + '/audio_fx/verb/module.json']: JSON.stringify({ id: 'verb', name: 'Reverb', component_type: 'audio_fx' }),
+    ...Object.fromEntries(['chord', 'arp'].map((id) => [MODS + `/midi_fx/${id}/module.json`, JSON.stringify({ id, name: id, component_type: 'midi_fx' })])),
 });
 /* readdir over the mock files: the direct children of `dir`. */
 globalThis.os = { ...(realOs || {}), readdir: (dir) => {
@@ -85,12 +86,31 @@ _log('\nTest: a load is one undo step back to the old sound');
     ok('to what it was, not the sound', eng.params['ch1:synth:module'] !== 'wt');
 }
 
+_log('\nTest: both MIDI FX are part of a sound, and leave an audio track');
+{
+    const { makeAudioTrack } = await import('../../dist/esm/seq/audio-track.js');
+    const tt = await import('../../dist/esm/track/track-type.js');
+    resetUndoState(); resetUndoGroups();
+    eng.params = {};
+    for (const [k, m] of [['midi_fx1', 'chord'], ['midi_fx2', 'arp'], ['synth', 'wt'], ['fx1', 'verb']]) eng.params[`ch3:${k}_module`] = m;
+    const midi = () => `${eng.params['ch3:midi_fx1:module']},${eng.params['ch3:midi_fx2:module']}`;
+    eq('a saved sound holds both', rec.captureSound(3, 'Two').comp.map((c) => c.c + '=' + c.m).join(' '),
+       'midi_fx1=chord midi_fx2=arp synth=wt fx1=verb');
+    makeAudioTrack(3);
+    eq('AUDIO plays no notes: both go', midi(), ',');
+    eq('FX 1 stays', eng.params['ch3:fx1:module'], 'verb');
+    undoOnce();
+    eq('undo brings both back, in their places', midi(), 'chord,arp');
+    tt.resetTrackTypes();
+}
+
 _log('\nTest: the track menu');
 {
     tm.openTrackMenu(4);
-    eq('five rows', tm.buildTrackMenuVM().rows.map((r) => r.name).join(','), 'TYPE,NOTES TO,FREEZE T5,SAVE SOUND,LOAD SOUND');
-    tm.trackMenuJog(1); tm.trackMenuJog(1); tm.trackMenuJog(1);
-    eq('the jog stops on the last row', tm.trackMenuRow(), tm.ROW_LOAD);
+    eq('six rows', tm.buildTrackMenuVM().rows.map((r) => r.name).join(','), 'TYPE,NOTES TO,FREEZE T5,SAVE SOUND,LOAD SOUND,PRESSURE');
+    for (let i = 0; i < 5; i++) tm.trackMenuJog(1);
+    eq('the jog stops on the last row', tm.trackMenuRow(), tm.ROW_LOAD + 1);
+    tm.trackMenuJog(-1);
     tm.trackMenuClick('');
     ok('LOAD SOUND closes the menu', !tm.trackMenuActive());
     ok('and opens the list', menu.soundListActive());

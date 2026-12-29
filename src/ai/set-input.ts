@@ -2,7 +2,7 @@
  * blocking get, so job.ts spreads the 16 reads over 16 ticks) plus what the
  * track's synth model knows about its module and drum voices. */
 
-import { appState, trackIsDrum } from '../app/state.js';
+import { synthModelOf, trackIsDrum } from '../app/state.js';
 import { paramGet } from '../host/param.js';
 import { keyboardState } from '../keyboard/state.js';
 import { SCALES } from '../seq/scales.js';
@@ -24,7 +24,7 @@ export interface AiTrackInput {
 }
 
 export function readTrack(t: number): AiTrackInput {
-    const model = appState.trackModels[t]?.[1];
+    const model = synthModelOf(t);
     return {
         index: t,
         name: `Track ${t + 1}`,
@@ -37,7 +37,7 @@ export function readTrack(t: number): AiTrackInput {
 }
 
 function rackPads(t: number): number[] | undefined {
-    const cfg = appState.trackModels[t]?.[1]?.getDrumConfig();
+    const cfg = synthModelOf(t)?.getDrumConfig();
     if (!cfg) return undefined;
     return cfg.padNotes?.length ? [...cfg.padNotes] : Array.from({ length: Math.min(64, cfg.padCount) }, (_, i) => cfg.padNoteStart + i);
 }

@@ -46,18 +46,16 @@ _log('\nTest: LFO param helpers');
 
 _log('\nTest: LFO chain slot wiring');
 {
-    eq('CHAIN_SLOTS has 6 entries', CHAIN_SLOTS.length, 6);
-    eq('slot 4 is LFO', CHAIN_SLOTS[4].componentKey, 'lfo');
-    eq('LFO_CHAIN_INDEX', LFO_CHAIN_INDEX, 4);
-    eq('isLfoSlot(4)', isLfoSlot(4), true);
+    /* The order the notes and then the sound run through. */
+    eq('the chain\'s seven places', CHAIN_SLOTS.map((s) => s.componentKey).join(), 'midi_fx1,midi_fx2,synth,fx1,fx2,lfo,mix');
+    eq('LFO_CHAIN_INDEX', LFO_CHAIN_INDEX, 5);
+    eq('isLfoSlot(5)', isLfoSlot(5), true);
     eq('isLfoSlot(1)', isLfoSlot(1), false);
 
     env.setParams({});
     init();
-    eq('each track has 6 models', appState.trackModels[0].length, 6);
-    eq('track model 5 is MIX', appState.trackModels[0][5].getComponentKey(), 'mix');
-    eq('track model 4 is LFO', appState.trackModels[0][4].getComponentKey(), 'lfo');
-    eq('track model 1 is a module', appState.trackModels[0][1].getComponentKey(), 'synth');
+    eq('each track has a model for each', appState.trackModels[0].map((m) => m.getComponentKey()).join(), CHAIN_SLOTS.map((s) => s.componentKey).join());
+    eq('and opens on its synth', CHAIN_SLOTS[appState.trackChainIndex[0]].componentKey, 'synth');
 }
 
 }

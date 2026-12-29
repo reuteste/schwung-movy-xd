@@ -47,7 +47,7 @@ export async function run() {
         eq('every length fits beside the tab', wide.join(), '');
 
         const saved = appState.trackModels;
-        appState.trackModels = [[null, { getDrumCurrentPad: () => 5 }]];
+        appState.trackModels = [[null, null, { getDrumCurrentPad: () => 5 }]];
         clip(0, 32, [4]);
         eq('no watched lane: the length', buildClipMapVM(0).label, '2 BARS');
         seqState.watchLane = 40;

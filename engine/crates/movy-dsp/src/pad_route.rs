@@ -131,6 +131,13 @@ impl PadRoute {
         &self.last[..self.last_len as usize]
     }
 
+    /// The notes pad `i` (0-31) started and still holds: its chain, its own
+    /// pitch and a chord pad's further ones. What `pad_pressure.rs` presses.
+    pub fn held_notes(&self, i: usize) -> Option<(usize, u8, &[u8])> {
+        let (chain, pitch) = (*self.held.get(i)?)?;
+        Some((chain, pitch, &self.held_extra[i][..self.held_extra_len[i] as usize]))
+    }
+
     /// True when the DSP is handling pads (so the UI must not also send them).
     pub fn active(&self) -> bool {
         self.chain >= 0

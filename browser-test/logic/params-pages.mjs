@@ -38,8 +38,8 @@ export async function run() {
     });
     const savedModels = appState.trackModels;
     appState.trackModels = [
-        [null, fakeModel(true)],    // track 0: drum
-        [null, fakeModel(false)],   // track 1: melodic
+        [null, null, fakeModel(true)],    // track 0: drum
+        [null, null, fakeModel(false)],   // track 1: melodic
     ];
 
     resetSeqEngine(); resetSeqState(); resetDrumSync();
@@ -61,7 +61,7 @@ export async function run() {
     const n = q.length;
     drumSyncTick();
     eq('unchanged flags are not re-sent', peekSeqCmdQueue().length, n);
-    appState.trackModels[1][1] = fakeModel(true);   // module swapped to a drum
+    appState.trackModels[1][2] = fakeModel(true);   // module swapped to a drum
     drumSyncTick();
     eq('a swap re-sends the flag', peekSeqCmdQueue().some((c) => c === 'tdrum 1 1'), true);
     /* The direct probe that used to live here is gone with the schwung host: a

@@ -1,8 +1,8 @@
 /* The track menu: Shift + a track button. A list drawn like Settings
  * (flags-view.ts): TYPE and NOTES TO (track/track-type.ts: click, turn the
  * jog to pick, click to set, Back to leave it as it was), FREEZE T3 (UNFREEZE on a frozen track), SAVE SOUND and
- * LOAD SOUND (sound/sound-menu.ts), and on an audio track INPUT, IN GAIN and
- * MONITOR (seq/track-menu-audio.ts). Jog turns pick a row, a click acts, Back
+ * LOAD SOUND (sound/sound-menu.ts), then PRESSURE, or on an audio track INPUT,
+ * IN GAIN and MONITOR (seq/track-menu-below.ts). Jog turns pick a row, a click acts, Back
  * closes. It opens for the pressed track
  * WITHOUT switching to it (user, 2026-11-08): freeze T5 while working on T2.
  *
@@ -23,14 +23,12 @@ import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { recordUiOp } from '../undo/record.js';
 import { audioNeedsConfirm, makeAudioTrack } from './audio-track.js';
 import { TYPE_HINTS, AUDIO_CONFIRM } from './type-picker-vm.js';
-import { audioRow, audioChoices, audioCurrent, audioHint, audioSet, audioRowsVM, audioSig } from './track-menu-audio.js';
+import { belowRow, belowChoices, belowCurrent, belowHint, belowSet, belowRowsVM, belowSig, rowCount } from './track-menu-below.js';
 
 /* `pick` >= 0 while a TYPE or NOTES TO value is being chosen: an index into
  * `choices()`. */
 const state = { track: -1, armed: false, row: 0, pick: -1, audioArmed: false };
 export const ROW_TYPE = 0, ROW_NOTETO = 1, ROW_FREEZE = 2, ROW_SAVE = 3, ROW_LOAD = 4;
-/* An audio track has its input rows below (seq/track-menu-audio.ts). */
-const rowCount = (t: number): number => (trackType(t) === 'audio' ? 8 : 5);
 
 export function trackMenuActive(): boolean {
     return state.track >= 0;
@@ -66,12 +64,12 @@ const noteToLabel = (d: number): string => (d < 0 ? 'OWN' : 'T' + (d + 1));
 /** The values the picking row offers, as track-type values. */
 function choices(): (string | number)[] {
     if (state.row === ROW_TYPE) return TRACK_TYPES.slice();
-    if (audioRow(state.row)) return audioChoices(state.track, state.row);
+    if (belowRow(state.row)) return belowChoices(state.track, state.row);
     return [-1, ...noteToChoices(state.track)];
 }
 
 function current(): string | number {
-    if (audioRow(state.row)) return audioCurrent(state.track, state.row);
+    if (belowRow(state.row)) return belowCurrent(state.track, state.row);
     return state.row === ROW_TYPE ? trackType(state.track) : noteToOf(state.track);
 }
 
@@ -102,7 +100,7 @@ function stops(): boolean {
 export function trackMenuClick(name: string): void {
     const t = state.track;
     if (t < 0) return;
-    if (state.row === ROW_TYPE || state.row === ROW_NOTETO || audioRow(state.row)) { pickClick(t, name !== ''); return; }
+    if (state.row === ROW_TYPE || state.row === ROW_NOTETO || belowRow(state.row)) { pickClick(t, name !== ''); return; }
     if (state.row === ROW_SAVE) { closeTrackMenu(); saveSoundFlow(t); return; }
     if (state.row === ROW_LOAD) { closeTrackMenu(); openSoundList(t); return; }
     if (trackType(t) === 'audio') return;   // nothing to freeze
@@ -124,7 +122,7 @@ function pickClick(t: number, synthLoaded: boolean): void {
         return;
     }
     const v = list[state.pick];
-    if (audioRow(state.row)) { state.pick = -1; if (v !== current()) audioSet(t, state.row, v as number); return; }
+    if (belowRow(state.row)) { state.pick = -1; if (v !== current()) belowSet(t, state.row, v as number); return; }
     if (v === 'audio' && v !== current()) {
         if (!state.audioArmed && audioNeedsConfirm(t, synthLoaded)) { state.audioArmed = true; return; }
         state.pick = -1;
@@ -148,7 +146,7 @@ function pickClick(t: number, synthLoaded: boolean): void {
 /** Changes whenever the menu would draw differently (freeze-screen.ts). */
 export function trackMenuSig(): string {
     return state.track < 0 ? '' : state.track + ':' + state.row + (state.armed ? 'a' : '') + (isFrozen(state.track) ? 'f' : '')
-        + (seqState.playing ? 'p' : '') + ':' + state.pick + (state.audioArmed ? 'A' : '') + ':' + trackType(state.track) + noteToOf(state.track) + audioSig(state.track);
+        + (seqState.playing ? 'p' : '') + ':' + state.pick + (state.audioArmed ? 'A' : '') + ':' + trackType(state.track) + noteToOf(state.track) + belowSig(state.track);
 }
 
 export function buildTrackMenuVM(): FlagsPageVM {
@@ -187,10 +185,10 @@ export function buildTrackMenuVM(): FlagsPageVM {
               selected: state.row === ROW_FREEZE },
             { name: 'SAVE SOUND', value: '>', selected: state.row === ROW_SAVE },
             { name: 'LOAD SOUND', value: '>', selected: state.row === ROW_LOAD },
-            ...(isAudio ? audioRowsVM(t, state.row, state.pick >= 0 && audioRow(state.row) ? choices()[state.pick] as number : null) : []),
+            ...belowRowsVM(t, state.row, picking(state.row) as number | null),
         ],
         selected: state.row,
-        hint: audioRow(state.row) ? audioHint(state.row) : hints[state.row],
+        hint: belowRow(state.row) ? belowHint(t, state.row, picking(state.row) as number | null) : hints[state.row],
     };
 }
 

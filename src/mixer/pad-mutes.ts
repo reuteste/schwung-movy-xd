@@ -17,7 +17,7 @@
  * asks goes through this file, so "silent" cannot mean one thing to the LED and
  * another to the gesture. */
 
-import { appState } from '../app/state.js';
+import { synthModelOf } from '../app/state.js';
 import { mlog } from '../log.js';
 import { drumPadOfNote } from '../keyboard/drum-grid.js';
 import { seqCmd } from '../seq/engine.js';
@@ -53,7 +53,7 @@ export function padVoiceSilent(note: number): boolean {
  *  its pad number, else the note (a rack that has since changed under a held
  *  button). */
 function padLabel(track: number, note: number): string {
-    const model = appState.trackModels[track]?.[1];
+    const model = synthModelOf(track);
     const cfg = model ? model.getDrumConfig() : null;
     if (!cfg || !model) return 'NOTE ' + note;
     const pad = drumPadOfNote(note, cfg);

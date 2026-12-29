@@ -15,7 +15,7 @@ export function renderChainView(vm: ViewModel, chainIndex: number, jogTouched: b
                                 body: () => void = () => {}, chrome?: PageChrome): void {
     clear_screen();
 
-    const slot = slots[chainIndex] ?? slots[1];
+    const slot = slots[chainIndex] ?? slots[0];
     const effectiveSlotLabel = slotLabel ?? slot.label;
     const virtual = isVirtualSlot(slots[chainIndex]);
     /* The tab is a track's number alone; the master's is its name. */

@@ -2,7 +2,8 @@ import { resetSong } from '../seq/song.js';
 import { TRACK_COUNT } from '../track/ref.js';
 import { selectTrack } from '../track/focus.js';
 import { resetWatchPush } from '../seq/watch.js';
-import { appState, viewName, VIEW_CHAIN } from './state.js';
+import { appState, synthModelOf, viewName, VIEW_CHAIN } from './state.js';
+import { SYNTH_CHAIN_INDEX } from '../chain/config.js';
 import { buildTrackModels } from './track-models.js';
 import { jogHintTouch } from './jog-hint.js';
 import { keyboardState, resetChordSettings, resetOctaves } from '../keyboard/state.js';
@@ -95,7 +96,7 @@ export function init(): void {
     appState.trackModels = Array.from({ length: TRACK_COUNT },
         (_, slot) => buildTrackModels(slot));
     buildMasterModels();
-    appState.trackChainIndex = new Array(TRACK_COUNT).fill(1) as number[];
+    appState.trackChainIndex = new Array(TRACK_COUNT).fill(SYNTH_CHAIN_INDEX) as number[];
     appState.trackView       = new Array(TRACK_COUNT).fill(VIEW_CHAIN) as number[];
     appState.currentView     = VIEW_CHAIN;
     appState.shiftHeld    = false;
@@ -114,7 +115,7 @@ export function init(): void {
 
     resetDrumSync();   // fresh models: re-tell the engine which tracks are drums
     /* TYPE and NOTES TO answer the synth models' drum questions (R3/R4). */
-    installTrackTypeResolver((t) => appState.trackModels[t]?.[1] ?? null);
+    installTrackTypeResolver((t) => synthModelOf(t) ?? null);
     resetNoteToSync();
     resetTrackMutes(); // solo is a live control — never persisted, starts clear
     /* Full velocity is the opposite: a machine-level preference, so it is read

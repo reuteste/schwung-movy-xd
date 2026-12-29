@@ -118,7 +118,7 @@ Power button | The **power button** | Asks `Power off?`. Click the **jog wheel**
 <section id="tracks"><div class="in"><h2>Tracks and sounds</h2>
 <div class="two"><div>
 <p>There are 16 tracks in four groups of four. The **track buttons** reach the four tracks of one group. For the others, see <a href="#session">Session</a>.</p>
-<p>Each track is a chain of six places: `MIDI FX`, `SYNTH`, `FX 1`, `FX 2`, `LFO` and `MIX`. The first four hold Schwung modules. The bar below the header shows where you are.</p>
+<p>Each track is a chain of seven places: `MIDI FX 1`, `MIDI FX 2`, `SYNTH`, `FX 1`, `FX 2`, `LFO` and `MIX`. The first five hold Schwung modules. Notes run through the places in this order, so an arpeggiator in `MIDI FX 2` plays the chords that `MIDI FX 1` makes. The bar below the header shows where you are.</p>
 {{do
 Track buttons | A **track button** | Selects the track. Hold it to look at a track, and let go to come back.
 Jog wheel | In the chain, turn the **jog wheel** | Goes from place to place.
@@ -156,7 +156,7 @@ Mute | On a drum track, **Mute** + **pad** | Mutes the voice in all clips of the
 {{do
 Shift | **Shift** + **track button** | Opens the menu of this track. Turn and click the **jog wheel**, **Back** closes it.
 }}
-<dl class="knobs"><dt>TYPE</dt><dd>What the track is, see below.</dd><dt>NOTES TO</dt><dd>Plays the synth of another track instead of its own, so several tracks can share one synth or one drum kit. The clips, the speed and the mute stay with each track. `OWN` goes back.</dd><dt>SAVE SOUND</dt><dd>Saves the whole chain with all settings and both LFOs, a drum kit with its samples. Type a name, or take the one you are offered.</dd><dt>LOAD SOUND</dt><dd>Your saved sounds, see below.</dd><dt>FREEZE</dt><dd>Records the track to save processing power, see <a href="#freeze">Freeze</a>.</dd><dt>INPUT</dt><dd>On <a href="#audio">audio tracks</a>, with `IN GAIN` and `MONITOR`.</dd></dl>
+<dl class="knobs"><dt>TYPE</dt><dd>What the track is, see below.</dd><dt>NOTES TO</dt><dd>Plays the synth of another track instead of its own, so several tracks can share one synth or one drum kit. The clips, the speed and the mute stay with each track. `OWN` goes back.</dd><dt>SAVE SOUND</dt><dd>Saves the whole chain with all settings and both LFOs, a drum kit with its samples. Type a name, or take the one you are offered.</dd><dt>LOAD SOUND</dt><dd>Your saved sounds, see below.</dd><dt>FREEZE</dt><dd>Records the track to save processing power, see <a href="#freeze">Freeze</a>.</dd><dt>PRESSURE</dt><dd>What the synth hears when you press a pad harder while you hold it. `POLY` sends it for the note under your finger, `CHANNEL` for all notes of the track, `OFF` not at all. The synth decides what it does with it, and some do nothing. Try `CHANNEL` if `POLY` has no effect.</dd><dt>INPUT</dt><dd>On <a href="#audio">audio tracks</a>, with `IN GAIN` and `MONITOR`.</dd></dl>
 <h3>Track types</h3>
 <p>While you turn through the types, the pads show dimly what they would become.</p>
 <dl class="knobs"><dt>AUTO</dt><dd>A drum track if the synth has drum voices, otherwise a keyboard.</dd><dt>INSTR</dt><dd>Always a keyboard.</dd><dt>DRUM</dt><dd>Always drums. A synth without drum voices gets 16 pads, and pad 1 plays C1.</dd><dt>MONO</dt><dd>One note at a time, for basses and leads. A chord plays its lowest note.</dd><dt>AUDIO</dt><dd>Records and plays audio. The synth and the MIDI effect are unloaded.</dd></dl>
@@ -200,7 +200,7 @@ Delete | **Delete** + **chord pad** | Clears the pad.
 <dl class="knobs"><dt>ROWS</dt><dd>`1`, `2` or `ALL` rows of chords, for 8, 16 or 32 chords</dd><dt>SOURCE</dt><dd>`USER`: your own chords. `KEY`: one chord on each note of the key, made for you. They move with `ROOT` and `KEY` and cannot be edited.</dd><dt>VOICING</dt><dd>For `KEY`: `TRIAD`, `7TH`, `SUS2`, `SUS4`, `9TH` or `POWER`. With more rows, each row has the next one.</dd></dl>
 </div><div class="stackd">{{pads chords | Five chords of a track in A minor. The first is held (green), and its notes are white on the keys below. Dim pads are free.}}</div></div>
 <h3 id="keyboard">MIDI keyboard</h3>
-<p>Connect a keyboard to Move's USB-A port. It plays the selected track on any MIDI channel, and you can record with it. On a drum track, C1 plays pad 1, C#1 pad 2 and so on. The pitch wheel is recorded, but not on a drum track. The mod wheel only plays. Aftertouch and MIDI clock are ignored.</p>
+<p>Connect a keyboard to Move's USB-A port. It plays the selected track on any MIDI channel, and you can record with it. On a drum track, C1 plays pad 1, C#1 pad 2 and so on. The pitch wheel is recorded, but not on a drum track. The mod wheel, pedals, aftertouch and the other controls of the keyboard only play. They reach the MIDI effects and the synth of the track, but a control that moves a <a href="#macros">macro</a> does only that. MIDI clock is ignored.</p>
 </div></section>
 
 <section id="steps"><div class="in"><h2>Steps and clips</h2>
@@ -520,6 +520,8 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td><a href="#type">Shared synths</a></td><td>With `NOTES TO`, a track plays the synth of another track.</td></tr>
 <tr><td><a href="#chords">Chord pads</a></td><td>Save your own chords on the pads, or let Movy XD make them from the key.</td></tr>
 <tr><td><a href="#steppage">More for each step</a></td><td>Pitch, tie, slide and pitch bend for melodic tracks, next to the velocity, length, chance and condition that Movy has. The pitch wheel of a MIDI keyboard is recorded.</td></tr>
+<tr><td><a href="#tracks">Second MIDI effect</a></td><td>A track has two places for MIDI effects, one after the other.</td></tr>
+<tr><td><a href="#type">Pressure</a></td><td>Pressing a pad harder reaches the synth, and so do the aftertouch, the pedals and the controls of a MIDI keyboard.</td></tr>
 <tr><td><a href="#macros">Macros</a></td><td>Eight knobs that each move up to eight parameters on any tracks, also from a MIDI controller.</td></tr>
 <tr><td><a href="#sounds">Saved sounds</a></td><td>Save the chain of a track under a name, and load it on any track in any Set. You hear a sound before you choose it.</td></tr>
 <tr><td><a href="#stems">Stems</a></td><td>Record every track to a WAV file of its own.</td></tr>
@@ -582,7 +584,8 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <li>**Capture** keeps notes, not the knobs you turned.</li>
 <li>Stems end when you stop, so a reverb that rings on is cut off.</li>
 <li>The count-in is always one bar.</li>
-<li>From a MIDI keyboard: notes, pitch bend, mod wheel, and the controls of the macros. No aftertouch, no clock.</li>
+<li>From a MIDI keyboard: notes, pitch bend, aftertouch and controls, but no clock. All channels play as one, so an MPE keyboard cannot bend each note on its own.</li>
+<li>The pressure of pads and keys is not recorded.</li>
 <li>Note repeat works only on audio tracks.</li>
 <li>The tracks play only while Movy XD is open.</li></ul>
 </div></section>

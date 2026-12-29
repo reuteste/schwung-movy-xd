@@ -36,7 +36,7 @@ const PRESETS = [
     'keys_view', 'browse_view', 'browse_short', 'browse_scrolled', 'browse_empty', 'session_booting', 'session_loading', 'session_modules',
     'session_sounds', 'session_preparing', 'session_failed', 'session_failed_mismatch', 'versions_empty',
     'versions_list', 'versions_confirm', 'sets_list', 'sets_long_names', 'sets_confirm',
-    'chain_synth', 'chain_empty', 'chain_jog_toast', 'knobs_jog_toast', 'chain_t2',
+    'chain_synth', 'chain_empty', 'chain_midi_fx2', 'chain_jog_toast', 'knobs_jog_toast', 'chain_t2',
     'chain_t4', 'lfo_chain', 'mix_page_chain', 'master_send_slot', 'master_send_empty',
     'lfo_master_chain', 'lfo_assign_toast', 'file_browse',
     'step_indicator', 'step_rec_header', 'loop_strip_midclip', 'loop_strip_outside',
@@ -46,7 +46,7 @@ const PRESETS = [
     'ai_preview_orig', 'ai_preview_opt1', 'ai_preview_opt3', 'ai_preview_var8', 'ai_preview_scrolled', 'ai_hold_progress_50', 'ai_hold_variation_50', 'ai_hold_double_50', 'ai_hold_newclip_50',
     'cpu-movy-tracks', 'cpu-unsplit-module', 'cpu-overscale',
     'cpu-empty', 'cpu-sends', 'cpu-sends-quiet', 'cpu-master', 'cpu-frozen', 'leave_modal',
-    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
+    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
     'undo_empty', 'undo_unavailable', 'clip-undo-toast', 'track_volume_unity',
     'track_volume_quiet', 'track_volume_min', 'track_volume_max', 'master_volume',
     'font_5x3_all', 'font_small_all', 'font_big_all_1', 'font_big_all_2', 'page_body', 'page_body_panel',
@@ -79,7 +79,7 @@ const PAGE_SCENES = new Set(['page_body', 'page_body_p2', 'page_body_panel', 'pa
 /* Which mock preset backs each (possibly synthetic) screenshot. */
 const BASE = {
         keys_view: 'test8', browse_view: 'test8', browse_short: 'test8', browse_scrolled: 'test8', browse_empty: 'test8', file_browse: 'test8',
-            chain_synth: 'test8', chain_empty: 'test8', chain_jog_toast: 'test8',
+            chain_synth: 'test8', chain_midi_fx2: 'test8', chain_empty: 'test8', chain_jog_toast: 'test8',
     knobs_jog_toast: 'test8', chain_t2: 'test8', chain_t4: 'test8',
                                 /* D14: knob 0 is an enum (Mode, at rest LP); the held step locks HP. */
     page_held_enum: 'test_enum',
@@ -106,7 +106,7 @@ const BASE = {
     'flags-top': 'test8', 'flags-scrolled': 'test8', gen_preview_knob: 'test8',
     ai_preview_orig: 'test8', ai_preview_opt1: 'test8', ai_preview_opt3: 'test8', ai_preview_var8: 'test8', ai_preview_scrolled: 'test8', ai_hold_progress_50: 'test8', ai_hold_variation_50: 'test8', ai_hold_double_50: 'test8', ai_hold_newclip_50: 'test8',
                                                                             lfo_chain: 'test8',         lfo_assign_toast: 'test8',
-    leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
+    leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', track_menu_pressure: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
     master_volume: 'test8',
     track_volume_unity: 'test8', track_volume_quiet: 'test8',
     track_volume_min: 'test8', track_volume_max: 'test8',
@@ -173,7 +173,7 @@ const { createMixModel } = await import('../dist/esm/mixer/mix-model.js');
 const { FIELD_AT } = await import('../dist/esm/mixer/mix-io.js');
 const { masterScope }      = await import('../dist/esm/lfo/scope.js');
 const { resetPorts }       = await import('../dist/esm/track/registry.js');
-const { MASTER_FX_SLOTS, MASTER_LFO_INDEX, MASTER_MACRO_INDEX, MACRO_COMPONENT } = await import('../dist/esm/chain/config.js');
+const { LFO_CHAIN_INDEX, MIX_CHAIN_INDEX, MASTER_FX_SLOTS, MASTER_LFO_INDEX, MASTER_MACRO_INDEX, MACRO_COMPONENT } = await import('../dist/esm/chain/config.js');
 const macroMod = await import('../dist/esm/macro/macros.js');
 const macroRanges = await import('../dist/esm/macro/macro-ranges.js');
 const { holdTouch, holdTick, assignToastText, resetAssignMode } = await import('../dist/esm/lfo/assign-mode.js');
@@ -190,6 +190,7 @@ const { editStepDown, resetStepEdit } = await import('../dist/esm/seq/step-edit.
 const { renderFlagsView } = await import('../dist/esm/renderer/flags-view.js');
 const { renderTypePicker } = await import('../dist/esm/renderer/type-picker-view.js');
 const { buildTypePickerVM } = await import('../dist/esm/seq/type-picker-vm.js');
+const { openTrackMenu, trackMenuJog, trackMenuClick, buildTrackMenuVM, closeTrackMenu } = await import('../dist/esm/seq/track-menu.js');
 const { renderSetsView }  = await import('../dist/esm/renderer/sets-view.js');
 const { buildSetsPageVM } = await import('../dist/esm/seq/sets-page-vm.js');
 const { renderCpuView }   = await import('../dist/esm/renderer/cpu-view.js');
@@ -289,9 +290,10 @@ function drawFontChart(chars, measure, print, lineH, page = 0) {
 /* Printable ASCII, the range the normal and big fonts index directly. */
 const ASCII = Array.from({ length: 0x7E - 0x20 + 1 }, (_, i) => String.fromCharCode(0x20 + i)).join('');
 
-const COMPONENT_KEYS = ['midi_fx1', 'synth', 'fx1', 'fx2'];
+const COMPONENT_KEYS = ['midi_fx1', 'midi_fx2', 'synth', 'fx1', 'fx2'];
+const SYNTH = COMPONENT_KEYS.indexOf('synth');
 const chainModels = COMPONENT_KEYS.map(k => createModel(portFor(0), k));
-const model = chainModels[1];   // synth slot — the default knobs view
+const model = chainModels[SYNTH];   // synth slot — the default knobs view
 
 function loadPreset(id) {
     env.setParams(DUMP_BASE[id] ? dumpFixture(DUMP_BASE[id]) : MOCK_SYNTHS[id]);
@@ -322,7 +324,7 @@ const namesOf = (s) => s.split('|').map((name) => ({ name }));
 function showChain(chainIndex, jogTouched, activeSlot) {
     const label = 'T' + ((activeSlot ?? 0) + 1);
     lastRender = () => renderChainView(
-        chainModels[chainIndex ?? 1].getViewModel(), chainIndex ?? 1, jogTouched ?? false, label);
+        chainModels[chainIndex ?? SYNTH].getViewModel(), chainIndex ?? SYNTH, jogTouched ?? false, label);
     lastRender();
 }
 function showKnobsJogToast() { lastRender = () => renderKnobsView(model.getViewModel(), true); lastRender(); }
@@ -509,9 +511,10 @@ function applyView(preset) {
             clear_screen();
             drawFontChart(ASCII, fontWidthBig, fontPrintBig, BIG_FONT_HEIGHT, 1);
             break;
-        case 'chain_synth':      showChain(1, false); break;
-        case 'chain_empty':      showChain(2, false); break;                 // fx1 = empty
-        case 'chain_jog_toast':  showChain(1, true); break;
+        case 'chain_synth':      showChain(SYNTH, false); break;
+        case 'chain_midi_fx2':   showChain(COMPONENT_KEYS.indexOf('midi_fx2'), false); break;
+        case 'chain_empty':      showChain(SYNTH + 1, false); break;         // fx1 = empty
+        case 'chain_jog_toast':  showChain(SYNTH, true); break;
         case 'knobs_jog_toast':  showKnobsJogToast(); break;
         /* Post-capture overlay, both variants, over the view it interrupts. */
         /* The quantize panel over the Clip Params page: it is a strip, not a
@@ -694,7 +697,7 @@ function applyView(preset) {
         }
         case 'capture_select':
         case 'capture_fixed': {
-            showChain(1, false);
+            showChain(SYNTH, false);
             setCaptureStateForTest(preset === 'capture_select'
                 ? { overlay: 'select', cands: [85, 120, 170], idx: 1, detected: 120, bpm: 120, bars: 4 }
                 : { overlay: 'fixed', cands: [], idx: 0, detected: 117, bpm: 120,
@@ -709,7 +712,7 @@ function applyView(preset) {
         case 'redo_toast':
         case 'undo_empty':
         case 'undo_unavailable': {
-            showChain(1, false);
+            showChain(SYNTH, false);
             const base = lastRender;
             const r = preset === 'undo_toast'
                 ? { ok: true, verb: 'CLEAR CLIP', target: 'T2 CLIP 3', detail: '12 NOTES' }
@@ -724,7 +727,7 @@ function applyView(preset) {
             break;
         }
         case 'leave_modal': {
-            showChain(1, false);
+            showChain(SYNTH, false);
             const base = lastRender;
             lastRender = () => { base(); drawLeaveModal(['Background', 'Close Movy XD'], 0); };
             lastRender();
@@ -732,7 +735,7 @@ function applyView(preset) {
         }
         /* Standalone's shutdown dialog: the leave menu, retitled. */
         case 'power_modal': {
-            showChain(1, false);
+            showChain(SYNTH, false);
             const base = lastRender;
             lastRender = () => { base(); drawLeaveModal(['Power off', 'Cancel'], 0, 'Power off?'); };
             lastRender();
@@ -743,7 +746,7 @@ function applyView(preset) {
         case 'stems_menu_off':
         case 'stems_menu_rec':
         case 'stems_menu_armed': {
-            showChain(1, false);
+            showChain(SYNTH, false);
             const base = lastRender;
             const v = {
                 stems_menu: { title: 'EXPORT STEMS', master: true, note: '', click: 'EXPORT' },
@@ -758,7 +761,7 @@ function applyView(preset) {
         /* Its click, stopped: the export owns the screen. */
         case 'stems_export':
         case 'stems_saving': {
-            showChain(1, false);
+            showChain(SYNTH, false);
             const base = lastRender;
             const v = preset === 'stems_saving' ? { pct: 100, secs: 32, saving: true } : { pct: 40, secs: 12, saving: false };
             lastRender = () => { base(); drawStemsModal(v); };
@@ -773,7 +776,8 @@ function applyView(preset) {
                                 { name: 'NOTES TO', value: 'OWN', selected: false },
                                 { name: (un ? 'UNFREEZE' : 'FREEZE') + ' T3', value: un ? 'CONFIRM?' : '>', selected: true },
                                 { name: 'SAVE SOUND', value: '>', selected: false },
-                                { name: 'LOAD SOUND', value: '>', selected: false }],
+                                { name: 'LOAD SOUND', value: '>', selected: false },
+                                { name: 'PRESSURE', value: 'POLY', selected: false }],
                          selected: 2, hint: un ? 'Click again: play stops, the synth comes back.' : 'Records every clip. Saves CPU.' };
             lastRender = () => renderFlagsView(vm, 'T3');
             lastRender();
@@ -785,6 +789,18 @@ function applyView(preset) {
         case 'track_menu_type': {
             const vm = buildTypePickerVM(2, 'mono', 'auto', true, false);
             lastRender = () => renderTypePicker(vm);
+            lastRender();
+            break;
+        }
+        /* PRESSURE, the last row, being picked. The menu's own VM, so its
+         * hint is measured as it is written. */
+        case 'track_menu_pressure': {
+            openTrackMenu(2);
+            for (let i = 0; i < 9; i++) trackMenuJog(1);
+            trackMenuClick('');
+            const vm = buildTrackMenuVM();
+            closeTrackMenu();
+            lastRender = () => renderFlagsView(vm, 'T3');
             lastRender();
             break;
         }
@@ -864,7 +880,7 @@ function applyView(preset) {
                 : preset === 'track_volume_quiet' ? 10 ** (-9 / 20)   // the field report's range
                 : 1;
             const trk = preset === 'track_volume_unity' ? 1 : 0;
-            showChain(1, false, trk);
+            showChain(SYNTH, false, trk);
             const base = lastRender;
             const vm = { title: 'T' + (trk + 1) + ' VOLUME', value: vol, frac: volumeFrac(vol), unityFrac: volumeFrac(1) };
             lastRender = () => { base(); drawVolumeOverlay(vm); };
@@ -874,7 +890,7 @@ function applyView(preset) {
         /* Standalone's knob alone (mixer/master-volume.ts): topped at unity,
          * so the unity mark is the far end. -12 dB is the factory level. */
         case 'master_volume': {
-            showChain(1, false, 0);
+            showChain(SYNTH, false, 0);
             const base = lastRender;
             const vol = 10 ** (-12 / 20);
             const vm = { title: 'MASTER VOLUME', value: vol, frac: dbFrac(vol, 0), unityFrac: 1 };
@@ -882,8 +898,8 @@ function applyView(preset) {
             lastRender();
             break;
         }
-        case 'chain_t2':         showChain(1, false, 1); break;
-        case 'chain_t4':         showChain(1, false, 3); break;
+        case 'chain_t2':         showChain(SYNTH, false, 1); break;
+        case 'chain_t4':         showChain(SYNTH, false, 3); break;
         case 'step_rec_header': {
             // Rec held: the band sits over a live param page, which stays
             // readable so the sound can be shaped while the part goes in.
@@ -1027,7 +1043,7 @@ function applyView(preset) {
             });
             const lm = createLfoModel(0);
             lm.tick();
-            if (preset === 'lfo_chain') lastRender = () => renderChainView(lm.getViewModel(), 4, false, 'T1', 'LFO');
+            if (preset === 'lfo_chain') lastRender = () => renderChainView(lm.getViewModel(), LFO_CHAIN_INDEX, false, 'T1', 'LFO');
             else lastRender = () => renderKnobsView(lm.getViewModel(), false, 0);
             lastRender();
             break;
@@ -1074,7 +1090,7 @@ function applyView(preset) {
             resetPorts();
             const mx = createMixModel(mtrk);
             mx.tick();
-            lastRender = () => renderChainView(mx.getViewModel(), 5, false, 'T' + (mtrk + 1), 'MIX');
+            lastRender = () => renderChainView(mx.getViewModel(), MIX_CHAIN_INDEX, false, 'T' + (mtrk + 1), 'MIX');
             lastRender();
             globalThis.host_module_get_param = oldGet;
             break;
@@ -1098,15 +1114,15 @@ function applyView(preset) {
         }
         case 'lfo_assign_toast': {
             loadPreset('test8');
-            for (let i = 0; i < 6; i++) chainModels[1].tick();
+            for (let i = 0; i < 6; i++) chainModels[SYNTH].tick();
             const realNow = Date.now; let t = 1000; Date.now = () => t;
             resetAssignMode();
             /* The hold needs the param's facts, as the page's knobParamInfo gives them. */
-            const p0 = chainModels[1].dumpLayout().params.find(Boolean);
+            const p0 = chainModels[SYNTH].dumpLayout().params.find(Boolean);
             holdTouch(trackScope(0), 0, { ...p0, gi: 0, ioKey: p0.key, target: 'synth', value: p0.min });
             t = 2100; holdTick();
             Date.now = realNow;
-            lastRender = () => { renderKnobsView(chainModels[1].getViewModel(), false, 0); drawActionToast(assignToastText()); };
+            lastRender = () => { renderKnobsView(chainModels[SYNTH].getViewModel(), false, 0); drawActionToast(assignToastText()); };
             lastRender();
             break;
         }

@@ -55,11 +55,15 @@ int midi_in_feed(const uint8_t pkt[4], uint64_t now_ms) {
     surface_keys_feed(pkt, now_ms);
     if (!spsc_push(&g_ui, pkt, SPSC_CAP)) __atomic_fetch_add(&g_ui_dropped, 1, __ATOMIC_RELAXED);
     uint8_t type = pkt[1] & 0xF0;
+    if (cin < 0x08) return 0;
     int note = type == 0x90 || type == 0x80;
-    /* Cable 2 is the USB-A keyboard: its notes, mod wheel and pitch bend play
+    /* Cable 2 is the USB-A keyboard: its notes, wheels, aftertouch and CCs play
      * the active track from the engine (ext_route.rs), at pad latency. */
-    if (cable == 2) return cin >= 0x08 && (note || type == 0xE0 || (type == 0xB0 && pkt[2] == 1));
-    return cable == 0 && cin >= 0x08 && note && pkt[2] >= 10;
+    if (cable == 2) return note || type == 0xA0 || type == 0xB0 || type == 0xD0 || type == 0xE0;
+    if (cable != 0) return 0;
+    /* Pad pressure (pad_pressure.rs), from the pads alone. */
+    if (type == 0xA0) return pkt[2] >= 68 && pkt[2] <= 99;
+    return note && pkt[2] >= 10;
 }
 
 int midi_in_ui_pop(uint8_t pkt[4]) { return spsc_pop(&g_ui, pkt); }

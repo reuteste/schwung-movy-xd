@@ -187,7 +187,7 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         tt.resetTrackTypes(); at.resetAudioTrack(); cp.resetAudioClipPage(); pads.resetAudioPads();
         uninstallMockEngine(); resetSeqEngine();
         resetUndoState(); resetUndoGroups();
-        tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[1] ?? null);
+        tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[2] ?? null);
     }
 }
 

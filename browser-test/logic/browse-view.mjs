@@ -27,7 +27,7 @@ export async function run() {
         eq('a module the list lacks: named, no row marked', [vm.loadedName, vm.loaded].join(), 'Uninstalled,-1');
         eq('no model yet reads as an empty slot', buildBrowseVM(null).loaded, 0);
         const of = (key) => { browserState.componentKey = key; const v = buildBrowseVM(null); return v.slot + ':' + v.icon; };
-        eq('every kind of slot', ['midi_fx1', 'fx2', 'snd1', 'mfx:fx3'].map(of).join(), 'MIDI FX:midi,FX 2:effect,SEND 2:effect,MFX 3:effect');
+        eq('every kind of slot', ['midi_fx1', 'midi_fx2', 'fx2', 'snd1', 'mfx:fx3'].map(of).join(), 'MIDI FX 1:midi,MIDI FX 2:midi,FX 2:effect,SEND 2:effect,MFX 3:effect');
         Object.assign(browserState, saved);
     }
 

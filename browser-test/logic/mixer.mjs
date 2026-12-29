@@ -54,7 +54,7 @@ _log('\nTest: the MIX chain slot');
     const comps = persistableComponents();
     ok('MIX is not persisted as a component', !comps.includes('mix'));
     ok('LFO is not persisted as a component', !comps.includes('lfo'));
-    eq('only the four real components are', comps.length, 4);
+    eq('only the five real components are', comps.join(), 'midi_fx1,midi_fx2,synth,fx1,fx2');
 }
 
 /* ── The MIX page ────────────────────────────────────────────────────────── */

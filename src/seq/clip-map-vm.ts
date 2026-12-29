@@ -5,7 +5,7 @@
  * A drum track's steps are the selected pad's (`occ` follows the watched
  * lane), so the header names the pad. An audio clip shows every event it has. */
 
-import { appState } from '../app/state.js';
+import { synthModelOf } from '../app/state.js';
 import { trackIsAudio } from '../track/track-type.js';
 import { audioOccOther, audioOccSum } from './audio-occ.js';
 import { occHasStep, occSum, seqState } from './state.js';
@@ -35,7 +35,7 @@ export function clipLengthLabel(steps: number): string {
 
 function drumPad(track: number): number {
     if (seqState.watchLane < 0 || trackIsAudio(track)) return 0;
-    return appState.trackModels[track]?.[1]?.getDrumCurrentPad() ?? 0;
+    return synthModelOf(track)?.getDrumCurrentPad() ?? 0;
 }
 
 /** Null with no clip in the slot: there is nothing to show. */

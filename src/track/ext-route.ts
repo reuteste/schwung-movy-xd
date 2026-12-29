@@ -12,11 +12,14 @@ import type { DrumConfig } from '../types/param.js';
 import { drumConfigFor } from './pad-route.js';
 import { chainInstance } from './ref.js';
 import { noteDest } from './track-type.js';
+import { MACRO_COUNT, macroCc, macroLearnIdx, macroMapEpoch, macroTargets } from '../macro/macros.js';
 
 /* Note the first drum pad sits on: the GM / Move kick. One key per pad upward. */
 export const EXT_DRUM_BASE = 36;
 
 let pushed = '';
+let pushedCc = '';
+let ccKey = '';
 
 /** The pitch an external key plays on this drum rack, or -1 for a key with no pad. */
 export function extDrumPitch(note: number, cfg: DrumConfig): number {
@@ -33,14 +36,42 @@ function buildMap(): string {
     return parts.join(',');
 }
 
-export function syncExtRoute(send: (key: string, value: string) => void): void {
-    const next = buildMap();
-    if (next === pushed) return;
-    pushed = next;
-    send('extmap', next);
+/** The CCs that belong to a macro with something to turn, so the synth must not
+ *  hear them too. All of them while a macro waits to learn one: whichever comes
+ *  first is the macro's. */
+export function claimedCcs(): string {
+    if (macroLearnIdx() >= 0) return 'all';
+    const out: number[] = [];
+    for (let i = 0; i < MACRO_COUNT; i++) if (macroCc(i) >= 0 && macroTargets(i).length > 0) out.push(macroCc(i));
+    return out.join(',');
 }
 
-/** A re-dlopened engine has no route; forget what the last one was told. */
+export function syncExtRoute(send: (key: string, value: string) => void): void {
+    const next = buildMap();
+    if (next !== pushed) {
+        pushed = next;
+        send('extmap', next);
+    }
+    const key = macroMapEpoch() + ':' + macroLearnIdx();
+    if (key === ccKey) return;
+    ccKey = key;
+    const ccs = claimedCcs();
+    if (ccs === pushedCc) return;
+    pushedCc = ccs;
+    send('extcc', ccs);
+}
+
+/** Teardown: take the keyboard off its chain, which lets go of a pedal, wheel
+ *  or pressure still held there — and on whatever a MIDI Out module feeds. */
+export function releaseExtRoute(send: (key: string, value: string) => void): void {
+    pushed = '-1';
+    send('extmap', pushed);
+}
+
+/** A re-dlopened engine has no route and no claimed CC; forget what the last
+ *  one was told. */
 export function resetExtRoute(): void {
     pushed = '';
+    pushedCc = '';
+    ccKey = '';
 }

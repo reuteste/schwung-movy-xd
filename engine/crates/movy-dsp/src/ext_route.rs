@@ -7,9 +7,24 @@
 //!
 //! Every channel is accepted and collapsed onto channel 1, because the user
 //! picks the destination by selecting a track on Move, not on the controller.
-//! Note-offs come from the ledger (see `pad_route.rs` for why).
+//! Note-offs and poly aftertouch come from the ledger (see `pad_route.rs` for
+//! why). Every CC goes to the chain too, except the ones a macro listens to
+//! (`claimed`): the UI turns those into parameters.
 
 const DRUM_BASE: usize = 36;
+
+/// Controls that are held rather than set: wheel, breath and the pedals. Left
+/// pressed on a chain, they would stay pressed there when the track changes,
+/// and a sustain pedal would hold its notes for good.
+const HELD_CCS: [u8; 6] = [1, 2, 64, 66, 67, 69];
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct OffRest {
+    bent: bool,
+    pressed: bool,
+    /// One bit per entry of `HELD_CCS`.
+    ccs: u8,
+}
 
 #[derive(Debug)]
 pub struct ExtRoute {
@@ -17,10 +32,13 @@ pub struct ExtRoute {
     /// Incoming note -> pitch the chain plays, -1 for a dead key.
     map: [i16; 128],
     held: [Option<(usize, u8)>; 128],
-    /// Whether a wheel left its rest position on `chain`, so a chain change
-    /// only resets what was actually moved.
-    bent: bool,
-    modded: bool,
+    /// What is off its rest position on `chain`, so a chain change only
+    /// resets what was actually moved.
+    off: OffRest,
+    /// What was off rest on the chain the last `set_map` left.
+    left: OffRest,
+    /// CCs a macro listens to, one bit each.
+    claimed: u128,
     /// MONO (R4): a new key ends every other held key.
     pub mono: bool,
 }
@@ -33,13 +51,13 @@ impl Default for ExtRoute {
 
 impl ExtRoute {
     pub fn new() -> Self {
-        Self { chain: -1, map: [-1; 128], held: [None; 128], bent: false, modded: false, mono: false }
+        Self { chain: -1, map: [-1; 128], held: [None; 128], off: OffRest::default(), left: OffRest::default(), claimed: 0, mono: false }
     }
 
     /// `"<chain>"` plays notes as they come; `"<chain>,<p0>,<p1>,…"` is a drum
     /// rack, note `36 + i` playing `p_i`. Returns the chain being left when the
-    /// chain changes with a wheel off rest, so the caller can reset it there.
-    /// Malformed input changes nothing.
+    /// chain changes with a control off rest, so the caller can send it
+    /// `resets()`. Malformed input changes nothing.
     pub fn set_map(&mut self, val: &str) -> Result<Option<usize>, ()> {
         let mut it = val.split(',');
         let chain: i32 = it.next().and_then(|s| s.trim().parse().ok()).ok_or(())?;
@@ -58,17 +76,42 @@ impl ExtRoute {
             }
         }
         self.map = map;
-        let left = if chain != self.chain && self.chain >= 0 && (self.bent || self.modded) {
-            Some(self.chain as usize)
-        } else {
-            None
-        };
+        let mut left = None;
         if chain != self.chain {
-            self.bent = false;
-            self.modded = false;
+            self.left = std::mem::take(&mut self.off);
+            if self.chain >= 0 && self.left != OffRest::default() {
+                left = Some(self.chain as usize);
+            }
         }
         self.chain = chain;
         Ok(left)
+    }
+
+    /// What puts the chain the last `set_map` left back at rest.
+    pub fn resets(&self) -> impl Iterator<Item = [u8; 3]> + '_ {
+        let OffRest { bent, pressed, ccs } = self.left;
+        bent.then_some([0xE0, 0, 0x40]).into_iter()
+            .chain(pressed.then_some([0xD0, 0, 0]))
+            .chain(HELD_CCS.iter().enumerate().filter(move |(i, _)| ccs & (1 << i) != 0).map(|(_, &cc)| [0xB0, cc, 0]))
+    }
+
+    /// `extcc`: the CCs a macro listens to (`"20,74"`), or `all` while one is
+    /// being learnt. They stay away from the chain. Malformed changes nothing.
+    pub fn set_claimed(&mut self, val: &str) -> bool {
+        let val = val.trim();
+        if val == "all" {
+            self.claimed = u128::MAX;
+            return true;
+        }
+        let mut next = 0u128;
+        for s in val.split(',').filter(|s| !s.is_empty()) {
+            match s.trim().parse::<u8>() {
+                Ok(cc) if cc < 128 => next |= 1 << cc,
+                _ => return false,
+            }
+        }
+        self.claimed = next;
+        true
     }
 
     /// One cable-2 message: `emit(chain, msg)` for each message to play.
@@ -98,14 +141,28 @@ impl ExtRoute {
                     emit(c, [0x80, p, 0]);
                 }
             }
-            0xB0 if d1 == 1 => {
+            0xA0 => {
+                if let Some((c, p)) = self.held[note] {
+                    emit(c, [0xA0, p, d2]);
+                }
+            }
+            0xD0 => {
                 let Some(chain) = chain else { return };
-                self.modded = d2 != 0;
-                emit(chain, [0xB0, 1, d2]);
+                self.off.pressed = d1 != 0;
+                emit(chain, [0xD0, d1, 0]);
+            }
+            /* The mod wheel is the synth's whatever a macro says: no macro can
+             * learn it (macros.ts MOD_WHEEL_CC). */
+            0xB0 if d1 == 1 || self.claimed & (1 << note) == 0 => {
+                let Some(chain) = chain else { return };
+                if let Some(i) = HELD_CCS.iter().position(|&cc| cc == d1) {
+                    self.off.ccs = self.off.ccs & !(1 << i) | u8::from(d2 != 0) << i;
+                }
+                emit(chain, [0xB0, d1, d2]);
             }
             0xE0 => {
                 let Some(chain) = chain else { return };
-                self.bent = !(d1 == 0 && d2 == 0x40);
+                self.off.bent = !(d1 == 0 && d2 == 0x40);
                 emit(chain, [0xE0, d1, d2]);
             }
             _ => {}
@@ -187,7 +244,55 @@ mod tests {
         play(&mut r, 0xB0, 1, 64);
         play(&mut r, 0xB0, 1, 0);
         assert_eq!(r.set_map("2").unwrap(), None, "wheel back at rest");
-        assert!(play(&mut r, 0xB0, 7, 64).is_empty(), "other CCs ignored");
+    }
+
+    #[test]
+    fn a_macros_ccs_stay_away_from_the_chain() {
+        let mut r = ExtRoute::new();
+        r.set_map("3").unwrap();
+        assert_eq!(play(&mut r, 0xB5, 74, 64), [(3, [0xB0, 74, 64])], "any CC, on channel 1");
+        assert!(r.set_claimed("20,74"));
+        assert!(play(&mut r, 0xB0, 74, 65).is_empty());
+        assert_eq!(play(&mut r, 0xB0, 7, 65), [(3, [0xB0, 7, 65])]);
+        assert!(!r.set_claimed("20,x"), "malformed");
+        assert!(!r.set_claimed("128"));
+        assert!(play(&mut r, 0xB0, 74, 66).is_empty(), "and it changed nothing");
+        assert!(r.set_claimed("all"));
+        assert!(play(&mut r, 0xB0, 7, 66).is_empty(), "the CC being learnt");
+        assert_eq!(play(&mut r, 0xB0, 1, 66), [(3, [0xB0, 1, 66])], "the mod wheel is never a macro's");
+        assert!(r.set_claimed(""));
+        assert_eq!(play(&mut r, 0xB0, 74, 67), [(3, [0xB0, 74, 67])]);
+        r.set_map("-1").unwrap();
+        assert!(play(&mut r, 0xB0, 74, 1).is_empty(), "no chain: silent");
+    }
+
+    #[test]
+    fn aftertouch_reaches_the_note_and_the_channel() {
+        let mut r = ExtRoute::new();
+        r.set_map("2,36,38,42").unwrap();
+        assert!(play(&mut r, 0xA0, 37, 50).is_empty(), "no key held");
+        play(&mut r, 0x90, 37, 90);
+        assert_eq!(play(&mut r, 0xA4, 37, 50), [(2, [0xA0, 38, 50])], "the pitch the key plays");
+        assert_eq!(play(&mut r, 0xD4, 70, 0), [(2, [0xD0, 70, 0])]);
+        r.set_map("5").unwrap();
+        assert_eq!(play(&mut r, 0xA0, 37, 0), [(2, [0xA0, 38, 0])], "on the chain that plays it");
+    }
+
+    #[test]
+    fn leaving_a_chain_lets_go_of_what_is_held_there() {
+        let mut r = ExtRoute::new();
+        r.set_map("1").unwrap();
+        play(&mut r, 0xB0, 64, 127);
+        play(&mut r, 0xD0, 33, 0);
+        play(&mut r, 0xB0, 7, 90);
+        assert_eq!(r.set_map("2").unwrap(), Some(1));
+        assert_eq!(r.resets().collect::<Vec<_>>(), [[0xD0, 0, 0], [0xB0, 64, 0]], "the pedal and the pressure, not the volume");
+        play(&mut r, 0xE0, 0, 0x60);
+        play(&mut r, 0xB0, 1, 9);
+        assert_eq!(r.set_map("-1").unwrap(), Some(2));
+        assert_eq!(r.resets().collect::<Vec<_>>(), [[0xE0, 0, 0x40], [0xB0, 1, 0]]);
+        play(&mut r, 0xB0, 64, 127);
+        assert_eq!(r.set_map("1").unwrap(), None, "nothing reached a chain meanwhile");
     }
 
     #[test]

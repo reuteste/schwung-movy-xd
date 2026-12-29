@@ -28,10 +28,10 @@ SCHWUNG="${SCHWUNG:-$DIR/../../schwung}"
 # shellcheck source=../../scripts/lib/schwung-pin.sh
 . "$DIR/../scripts/lib/schwung-pin.sh"
 PIN="$OUT/schwung-$SCHWUNG_PIN_TAG"
-if [[ "$(cat "$PIN/.stamp" 2>/dev/null)" != "$SCHWUNG_PIN_TAG" ]]; then
+if [[ "$(cat "$PIN/.stamp" 2>/dev/null)" != "$SCHWUNG_PIN_TAG+chain" ]]; then
     rm -rf "$PIN" && mkdir -p "$PIN"
-    git -C "$SCHWUNG" archive "$SCHWUNG_PIN_TAG" src/host src/lib libs/quickjs/quickjs-2025-04-26 | tar -x -C "$PIN"
-    echo "$SCHWUNG_PIN_TAG" > "$PIN/.stamp"
+    git -C "$SCHWUNG" archive "$SCHWUNG_PIN_TAG" src/host src/lib src/modules/chain/dsp libs/quickjs/quickjs-2025-04-26 | tar -x -C "$PIN"
+    echo "$SCHWUNG_PIN_TAG+chain" > "$PIN/.stamp"
 fi
 SCHWUNG="$PIN"
 INC=(-I"$DIR" -I"$SCHWUNG/src" -I"$SCHWUNG/src/host")
@@ -51,6 +51,19 @@ bash "$DIR/tests/test_boot_door.sh"
 "$OUT/test_module_path"
 "${CC:-cc}" -std=gnu11 -Wall -Wextra -I"$DIR" "$DIR/tests/test_rt.c" -o "$OUT/test_rt"
 "$OUT/test_rt"
+# schwung's chain host with two MIDI FX and a synth of our own in it. Upstream's
+# sources, so its warnings are not ours to read.
+CH="$OUT/chain" MODS="$OUT/chain/modules"
+rm -rf "$CH" && mkdir -p "$MODS/chain" "$MODS/midi_fx/spread" "$MODS/midi_fx/octave" "$MODS/sound_generators/record"
+MAC=(); [[ "$(uname)" == Darwin ]] && MAC=(-I"$DIR/tests/macos")   # glibc headers
+"${CC:-cc}" -std=gnu11 -w -g -shared -fPIC ${MAC[@]+"${MAC[@]}"} -I"$SCHWUNG/src" -I"$SCHWUNG/src/host" "$SCHWUNG"/src/modules/chain/dsp/*.c \
+    "$SCHWUNG/src/host/unified_log.c" "$SCHWUNG"/src/host/lane_{store,serial,edit}.c -lm -ldl -lpthread -o "$CH/chain-host.so"
+for m in midi_fx/spread:SPREAD midi_fx/octave:OCTAVE sound_generators/record:RECORD; do
+    "${CC:-cc}" -std=gnu11 -Wall -Wextra -shared -fPIC "-D${m#*:}" "${INC[@]}" "$DIR/tests/chain_modules.c" -o "$MODS/${m%:*}/dsp.so"
+    id="${m%:*}"; echo "{\"id\":\"${id#*/}\",\"name\":\"${id#*/}\",\"api_version\":2}" > "$MODS/$id/module.json"
+done
+"${CC:-cc}" -std=gnu11 -Wall -Wextra "${INC[@]}" "$DIR/tests/test_chain_midi.c" -ldl -o "$OUT/test_chain_midi"
+"$OUT/test_chain_midi" "$CH/chain-host.so" "$MODS/chain"
 QJS=(-I"$SCHWUNG/libs/quickjs/quickjs-2025-04-26")
 "${CC:-cc}" -std=gnu11 -Wall -Wextra -Wno-unused-parameter "${INC[@]}" "${QJS[@]}" \
     "$DIR/tests/test_poweroff_show.c" "$DIR/poweroff_show.c" -o "$OUT/test_poweroff_show"

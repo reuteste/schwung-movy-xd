@@ -1,6 +1,6 @@
 import { paramGet } from '../host/param.js';
 import { portFor } from '../track/registry.js';
-import { appState, VIEW_KEYS, VIEW_KNOBS, VIEW_BROWSE, VIEW_CHAIN, VIEW_FILE_BROWSE, VIEW_MAIN_PARAMS, VIEW_CLIP_PARAMS, VIEW_FLAGS, VIEW_CPU, VIEW_VERSIONS, VIEW_SETS, VIEW_MIXER } from './state.js';
+import { appState, synthModelOf, VIEW_KEYS, VIEW_KNOBS, VIEW_BROWSE, VIEW_CHAIN, VIEW_FILE_BROWSE, VIEW_MAIN_PARAMS, VIEW_CLIP_PARAMS, VIEW_FLAGS, VIEW_CPU, VIEW_VERSIONS, VIEW_SETS, VIEW_MIXER } from './state.js';
 import { mainPageActive } from '../seq/main-page.js';
 import { busMeterDue, mixerHoldTick, mixerMeterDue, mixerPageActive } from '../seq/mixer-page.js';
 import { headerOnlyVM } from '../seq/header-vm.js';
@@ -630,10 +630,10 @@ function tickBody(): void {
     if (!typePreview && lastTypePreview) { seqLedsInvalidate(); chromaticCache.fill(255); drumCache.fill(255); drumCacheStale = true; }
     lastTypePreview = typePreview;
 
-    /* Drum status comes from the synth slot (index 1) regardless of which
+    /* Drum status comes from the synth slot regardless of which
      * chain module is currently selected — drum pads and step lane stay active
      * even when the user is browsing FX parameters on the same track. */
-    const synthModel = appState.trackModels[appState.activeTrack.index]?.[1];
+    const synthModel = synthModelOf(appState.activeTrack.index);
     const isDrum     = (synthModel?.getDrumPadCount() ?? 0) > 0;
 
     /* A track switch changes what the pads mean, so the grid must repaint even

@@ -4,7 +4,7 @@
  * SOUND list (sound/sound-menu.ts) takes the same controls while it is up, and
  * Delete and Shift + click for its delete and rename (sound/sound-edit.ts). */
 
-import { appState, VIEW_CHAIN } from '../app/state.js';
+import { appState, synthModelOf, VIEW_CHAIN } from '../app/state.js';
 import { selectTrack } from '../track/focus.js';
 import { closeTrackMenu, trackMenuActive, trackMenuClick, trackMenuJog, trackMenuRow, trackMenuTrack, ROW_FREEZE,
          trackMenuPicking, trackMenuCancelPick } from './track-menu.js';
@@ -54,7 +54,7 @@ export function trackMenuMidi(data: number[]): boolean {
     if (type === 0xB0 && d1 === MoveMainButton && d2 > 0) {
         const t = trackMenuTrack();
         const freezeRow = trackMenuRow() === ROW_FREEZE;
-        trackMenuClick(appState.trackModels[t]?.[1]?.getModuleName() ?? '');
+        trackMenuClick(synthModelOf(t)?.getModuleName() ?? '');
         /* Freeze or unfreeze, the click lands on its track: a freeze shows its
          * waveform growing while it records, an unfreeze its synth coming
          * back. An armed click (menu still open) has done nothing yet. */

@@ -12,7 +12,7 @@
  * `drum-layouts.json` stands in, per module, for a declaration the module
  * does not make; it is never consulted where the module says anything. */
 
-import { appState } from '../app/state.js';
+import { synthModelOf } from '../app/state.js';
 import { drumNoteOfPad } from '../keyboard/drum-grid.js';
 import { portFor } from '../track/registry.js';
 import { roleOfText } from '../gen/analysis/drum-lexicon.js';
@@ -72,7 +72,7 @@ function labels(t: number, model: any, cfg: DrumConfig, layout: Layout | undefin
 
 /** Everything track `t`'s rack says about its pads. */
 export function padHints(t: number): PadHints {
-    const model = appState.trackModels[t]?.[1];
+    const model = synthModelOf(t);
     const cfg = model?.getDrumConfig();
     if (!model || !cfg) return NONE;
     const layout = (LAYOUTS as Record<string, Layout>)[model.getModuleId?.() ?? ''];

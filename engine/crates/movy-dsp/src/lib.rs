@@ -36,6 +36,7 @@ mod send_bus;
 mod master_chain;
 mod voice_send;
 mod pad_route;
+mod pad_pressure;
 mod note_to;
 mod ext_route;
 mod set_envelope;
@@ -168,7 +169,7 @@ pub(crate) fn parse_mix(val: &str) -> Option<crate::mixer::TrackMix> {
 }
 
 const DEFAULT_BPM_X100: u32 = 12000;
-const ENGINE_VERSION: &str = "0.154.0";
+const ENGINE_VERSION: &str = "0.155.0";
 
 /* Blocks between autosaves. The callback runs at ~344 Hz, so this is ~2 s —
  * flash on this device is not free and the sequencer is dirty constantly while
@@ -207,6 +208,7 @@ struct Instance {
     blocks: u64,
     chains: ChainSlots,
     pads: PadRoute,
+    press: pad_pressure::PadPressure,
     ext: ext_route::ExtRoute,
     padlat: pad_latency::PadLatency,
     /// NOTES TO: which chain each track's notes play (note_to.rs).
@@ -340,6 +342,7 @@ impl Instance {
             blocks: 0,
             chains: ChainSlots::new(),
             pads: PadRoute::new(),
+            press: pad_pressure::PadPressure::new(),
             ext: ext_route::ExtRoute::new(),
             padlat: pad_latency::PadLatency::new(),
             note_to: note_to::NoteTo::new(),
@@ -420,6 +423,8 @@ impl Instance {
                      * new map on the same chain (an octave, a chord inverted
                      * on the jog) leaves held pads alone: each release ends
                      * what its press started (the ledger). */
+                    let chains = &mut self.chains;
+                    self.press.release_others(&self.pads, None, |c, m| chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL));
                     for (chain, pitch) in self.pads.drain_held() {
                         self.chains.on_midi(chain, &[0x80, pitch, 0], MOVE_MIDI_SOURCE_INTERNAL);
                     }
@@ -438,13 +443,29 @@ impl Instance {
             "extmap" => match self.ext.set_map(val) {
                 Err(()) => host::log("extmap: refused a malformed map"),
                 Ok(Some(left)) => {
-                    for t in 0..note_to::TRACKS {
-                        if self.note_to.chain(t as u8) == Some(left) { self.engine.ext_bend_release(t); }
+                    for m in self.ext.resets() {
+                        if m[0] == 0xE0 {
+                            for t in 0..note_to::TRACKS {
+                                if self.note_to.chain(t as u8) == Some(left) { self.engine.ext_bend_release(t); }
+                            }
+                        }
+                        self.chains.on_midi(left, &m, MOVE_MIDI_SOURCE_INTERNAL);
                     }
-                    self.chains.on_midi(left, &[0xE0, 0, 0x40], MOVE_MIDI_SOURCE_INTERNAL);
-                    self.chains.on_midi(left, &[0xB0, 1, 0], MOVE_MIDI_SOURCE_INTERNAL);
                 }
                 Ok(None) => {}
+            },
+            /* `extcc <csv|all>` — the keyboard's CCs that belong to a macro. */
+            "extcc" => if !self.ext.set_claimed(val) {
+                host::log("extcc: refused a malformed list");
+            },
+            /* `padpress <0|1|2>` — the selected track's PRESSURE: off, poly
+             * aftertouch, channel pressure (pad_pressure.rs). */
+            "padpress" => match pad_pressure::Mode::parse(val) {
+                None => host::log("padpress: refused"),
+                Some(mode) => {
+                    let chains = &mut self.chains;
+                    self.press.set_mode(&self.pads, mode, |c, m| chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL));
+                }
             },
             /* `clickdb <0..11>` — metronome boost over the default level. The
              * UI pushes it on every engine boot, since a re-dlopened engine
@@ -1709,11 +1730,25 @@ unsafe extern "C" fn on_midi(instance: *mut c_void, msg: *const u8, len: c_int, 
                 return;
             }
             if let Some(i) = inst(instance) {
+                /* Pad pressure: to the notes the pad holds (pad_pressure.rs). */
+                let kind = status & 0xF0;
+                if matches!(kind, 0x80 | 0x90 | 0xA0) {
+                    let chains = &mut i.chains;
+                    let send = |c: usize, m: [u8; 3]| if chains.freeze_admits(c, &m) {
+                        chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL);
+                    };
+                    if kind == 0xA0 {
+                        i.press.press(&i.pads, d1, d2, send);
+                        return;
+                    }
+                    i.press.release(&i.pads, d1, send);
+                }
                 if let Some((chain, pitch, vel, on)) = i.pads.route(status, d1, d2) {
                     if on {
                         i.padlat.note_on(i.blocks, chain);
                         if i.pads.mono {
                             let chains = &mut i.chains;
+                            i.press.release_others(&i.pads, Some(d1), |c, m| chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL));
                             i.pads.cut_others(d1, |c, p| {
                                 chains.on_midi(c, &[0x80, p, 0], MOVE_MIDI_SOURCE_INTERNAL);
                             });
@@ -1859,6 +1894,9 @@ mod freeze_tests;
 #[cfg(test)]
 #[path = "lib_stems_tests.rs"]
 mod stems_tests;
+#[cfg(test)]
+#[path = "lib_live_tests.rs"]
+mod live_tests;
 
 #[cfg(test)]
 mod tests {

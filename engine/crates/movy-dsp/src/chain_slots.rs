@@ -1244,10 +1244,18 @@ impl ChainSlots {
     }
 
     /// Whether live input `m` may reach chain `t`. A freezing chain takes
-    /// nothing but note-offs — a pad or key played into it would be recorded
-    /// into a loop — and a frozen one has no chain to play.
+    /// nothing but letting go — a pad or key played into it would be recorded
+    /// into a loop, and so would a pressure or a pedal still held — and a
+    /// frozen one has no chain to play.
     pub fn freeze_admits(&self, t: usize, m: &[u8; 3]) -> bool {
-        m[0] & 0xF0 == 0x80 || self.freeze.windows(t).is_none()
+        let lets_go = match m[0] & 0xF0 {
+            0x80 => true,
+            0xA0 => m[2] == 0,
+            0xD0 => m[1] == 0,
+            0xB0 => (64..70).contains(&m[1]) && m[2] == 0,
+            _ => false,
+        };
+        lets_go || self.freeze.windows(t).is_none()
     }
 
     /// The clip windows track `t` is locked to (freezing, frozen or
@@ -3223,7 +3231,10 @@ mod tests {
         assert!(!slots.freeze_admits(3, &[0x90, 60, 100]), "a pad into the capture");
         assert!(!slots.freeze_admits(3, &[0xB0, 1, 64]), "the mod wheel into the capture");
         assert!(!slots.freeze_admits(3, &[0xE0, 0, 80]));
-        assert!(slots.freeze_admits(3, &[0x80, 60, 0]), "a release always passes");
+        assert!(!slots.freeze_admits(3, &[0xA0, 60, 80]), "a pad pressed harder");
+        for m in [[0x80, 60, 0], [0xA0, 60, 0], [0xD0, 0, 0], [0xB0, 64, 0]] {
+            assert!(slots.freeze_admits(3, &m), "letting go always passes: {m:02x?}");
+        }
         assert!(slots.freeze_admits(4, &[0x90, 60, 100]), "other tracks play");
     }
 

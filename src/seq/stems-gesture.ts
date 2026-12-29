@@ -2,7 +2,7 @@
  * the arm — the Set's name and each track's name and colour as movy shows
  * them (seq/stems.ts does the rest). */
 
-import { appState } from '../app/state.js';
+import { synthModelOf } from '../app/state.js';
 import { trackType } from '../track/track-type.js';
 import { currentSetName } from './set-session.js';
 import { frozenName, isFrozen } from './freeze.js';
@@ -19,7 +19,7 @@ const RETURNS = 3;
 export function stemChannels(): StemChannel[] {
     const out: StemChannel[] = [];
     for (let t = 0; t < TRACKS; t++) {
-        const synth = isFrozen(t) ? frozenName(t) : appState.trackModels[t]?.[1]?.getModuleName() ?? '';
+        const synth = isFrozen(t) ? frozenName(t) : synthModelOf(t)?.getModuleName() ?? '';
         out.push({ name: trackType(t) === 'audio' ? 'Audio' : synth, color: String(trackColor(t)) });
     }
     for (let r = 0; r < RETURNS; r++) out.push({ name: '', color: '' });

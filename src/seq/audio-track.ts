@@ -75,7 +75,7 @@ export function audioNeedsConfirm(t: number, synthLoaded: boolean): boolean {
 export function makeAudioTrack(t: number): void {
     const beforeType = JSON.stringify(trackTypeSnapshot());
     const before = captureSound(t, '');
-    const after = { ...before, comp: before.comp.filter((c) => c.c !== 'synth' && c.c !== 'midi_fx1'), synth: '' };
+    const after = { ...before, comp: before.comp.filter((c) => c.c !== 'synth' && !c.c.startsWith('midi_fx')), synth: '' };
     beginEdit({ key: 'tracktype:' + t, verb: 'TYPE', target: 'T' + (t + 1), detail: 'AUDIO',
                 close: CLOSE.IMMEDIATE, seq: false });
     if (after.comp.length !== before.comp.length) {

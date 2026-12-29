@@ -147,7 +147,7 @@ _log('\nTest: status, wave view and Session look');
     eq('and plays like any clip', play.base, col.trackColor(4));
     tt.resetTrackTypes();
     at.resetAudioTrack();
-    tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[1] ?? null);
+    tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[2] ?? null);
 }
 
 }

@@ -8,7 +8,9 @@ export interface ChainSlot {
 }
 
 export const CHAIN_SLOTS: ChainSlot[] = [
-    { componentKey: 'midi_fx1', label: 'MIDI FX', scanDir: 'midi_fx',         expectedType: 'midi_fx'         },
+    /* In the order the notes run: MIDI FX 1 feeds MIDI FX 2 feeds the synth. */
+    { componentKey: 'midi_fx1', label: 'MIDI FX 1', scanDir: 'midi_fx',       expectedType: 'midi_fx'         },
+    { componentKey: 'midi_fx2', label: 'MIDI FX 2', scanDir: 'midi_fx',       expectedType: 'midi_fx'         },
     { componentKey: 'synth',    label: 'SYNTH',   scanDir: 'sound_generators', expectedType: 'sound_generator' },
     { componentKey: 'fx1',      label: 'FX 1',    scanDir: 'audio_fx',         expectedType: 'audio_fx'        },
     { componentKey: 'fx2',      label: 'FX 2',    scanDir: 'audio_fx',         expectedType: 'audio_fx'        },
@@ -25,8 +27,12 @@ export const CHAIN_SLOTS: ChainSlot[] = [
  * caller silently retargeted at the new page — including `persistableComponents`
  * and `buildTrackModels`, which is to say the two callers that decide which
  * slots hold a module at all. */
-export const LFO_CHAIN_INDEX = 4;
-export const MIX_CHAIN_INDEX = 5;
+const indexOf = (key: string): number => CHAIN_SLOTS.findIndex((s) => s.componentKey === key);
+export const LFO_CHAIN_INDEX = indexOf('lfo');
+export const MIX_CHAIN_INDEX = indexOf('mix');
+/** The slot every track opens on, and the one its drum rack is asked of
+ *  (`synthModelOf`, app/state.ts). */
+export const SYNTH_CHAIN_INDEX = indexOf('synth');
 export function isLfoSlot(chainIndex: number): boolean { return chainIndex === LFO_CHAIN_INDEX; }
 export function isMixSlot(chainIndex: number): boolean { return chainIndex === MIX_CHAIN_INDEX; }
 

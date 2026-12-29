@@ -25,7 +25,7 @@ export async function run() {
     /* Fake the active track's synth slot as a drum rack (or not). */
     const setDrum = (t, cfg) => {
         const prev = appState.trackModels[t];
-        appState.trackModels[t] = [prev?.[0], { getDrumConfig: () => cfg }, ...(prev?.slice(2) ?? [])];
+        appState.trackModels[t] = [prev?.[0], prev?.[1], { getDrumConfig: () => cfg }, ...(prev?.slice(3) ?? [])];
         return () => { appState.trackModels[t] = prev; };
     };
 
@@ -76,11 +76,35 @@ export async function run() {
     ext(0x90, 35, 80);
     eq('keys outside the rack record nothing', engine.ops.length, n);
 
+    /* The CCs of a macro with a target stay away from the synth. */
+    const macros = await import('../../dist/esm/macro/macros.js');
+    const { claimedCcs } = await import('../../dist/esm/track/ext-route.js');
+    macros.resetMacros(); seqEngineTick();
+    eq('a macro with nothing to turn claims no CC', claimedCcs(), '');
+    macros.toggleMacroTarget(2, 0, { automatable: true, target: 'synth', ioKey: 'cutoff', key: 'cutoff', type: 'float', min: 0, max: 1 });
+    seqEngineTick();
+    eq('one with a target claims its own', engine.params.extcc, '22');
+    macros.setMacroLearn(5); seqEngineTick();
+    eq('while one learns, every CC is for it', engine.params.extcc, 'all');
+    ext(0xB0, 74, 10);
+    macros.setMacroLearn(-1); seqEngineTick();
+    eq('learnt, but M6 turns nothing: the synth keeps CC 74', engine.params.extcc, '22');
+
+    /* PRESSURE belongs to the selected track. */
+    const pp = await import('../../dist/esm/track/pad-pressure.js');
+    pp.restorePressure(null); seqEngineTick();
+    eq('the engine is told the default', engine.params.padpress, '1');
+    pp.setPressure(6, 2); selectTrack(6); seqEngineTick();
+    eq('and the selected track\'s own', engine.params.padpress, '2');
+    pp.restorePressure(null); selectTrack(4); seqEngineTick();
+
     /* A re-dlopened engine knows no route. */
     resetSeqEngine();
-    engine.params.extmap = undefined;
+    for (const k of ['extmap', 'extcc', 'padpress']) engine.params[k] = undefined;
     seqEngineTick(); seqEngineTick();
     eq('the route is pushed again after an engine reset', engine.params.extmap, '4,36,38,42');
+    eq('with the claimed CCs and the pressure', `${engine.params.extcc} ${engine.params.padpress}`, '22 1');
+    macros.resetMacros();
     undo();
 
     uninstallMockEngine();

@@ -2,7 +2,7 @@
  * while TYPE is being picked the SELECT TYPE screen (X3) and its pads
  * preview. */
 
-import { appState } from '../app/state.js';
+import { synthModelOf } from '../app/state.js';
 import { trackType } from '../track/track-type.js';
 import { trackMenuActive, trackMenuTrack, trackMenuTypeCursor, trackMenuAudioArmed, buildTrackMenuVM } from './track-menu.js';
 import { buildTypePickerVM } from './type-picker-vm.js';
@@ -12,7 +12,7 @@ import { renderTypePicker } from '../renderer/type-picker-view.js';
 
 /** AUTO's answer on `t`: the synth's own drum voices make it a kit. */
 function autoDrum(t: number): boolean {
-    return !!appState.trackModels[t]?.[1]?.getNativeDrumConfig();
+    return !!synthModelOf(t)?.getNativeDrumConfig();
 }
 
 export function drawTrackMenu(): void {

@@ -554,7 +554,7 @@ export async function run() {
   const { drumPadOn } = await import('../../dist/esm/keyboard/drum-handler.js');
   const drumCfg = { padCount: 16, padNoteStart: 36, rawMidi: false };
   const prevModels = appState.trackModels[6];
-  appState.trackModels[6] = [null, { getDrumConfig: () => drumCfg }];
+  appState.trackModels[6] = [null, null, { getDrumConfig: () => drumCfg }];
 
   resetPadRoute();
   selectTrack(6);

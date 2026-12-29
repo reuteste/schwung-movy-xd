@@ -29,7 +29,7 @@ export async function run() {
     const busy = await import('../../dist/esm/seq/freeze-busy.js');
     const { onMidiMessageExternal } = await import('../../dist/esm/midi/external.js');
     const { padMuteGesture } = await import('../../dist/esm/mixer/pad-mutes.js');
-    const { MIX_CHAIN_INDEX } = await import('../../dist/esm/chain/config.js');
+    const { MIX_CHAIN_INDEX, SYNTH_CHAIN_INDEX } = await import('../../dist/esm/chain/config.js');
     await import('../../dist/esm/app/globals.js');
     const midi = globalThis.onMidiMessageInternal;
 
@@ -163,7 +163,7 @@ export async function run() {
     rt();
     midi([0xB0, 71, 1]);
     ok('the MIX slot is not refused', ftoast.freezeToastTrack() !== 2);
-    appState.trackChainIndex[2] = 1;
+    appState.trackChainIndex[2] = SYNTH_CHAIN_INDEX;
     rt();
     midi([0xB0, 71, 1]);
     eq('the synth slot is', ftoast.freezeToastTrack(), 2);
@@ -174,7 +174,7 @@ export async function run() {
      * left the quantize overlay up, and it takes the click. */
     (await import('../../dist/esm/seq/quant-overlay.js')).resetQuantOverlay();
     selectTrack(2);
-    appState.trackChainIndex[2] = 1;
+    appState.trackChainIndex[2] = SYNTH_CHAIN_INDEX;
     appState.currentView = VIEW_BROWSE;
     browserState.componentKey = 'synth'; browserState.paramSlot = 2;
     rt();
@@ -204,7 +204,7 @@ export async function run() {
     rt();
     midi([0x90, 3, 127]); midi([0x80, 3, 0]);
     eq('not on the MIX slot', ftoast.freezeToastTrack(), -1);
-    appState.trackChainIndex[2] = 1;
+    appState.trackChainIndex[2] = SYNTH_CHAIN_INDEX;
     rt();
     midi([0xB0, globalThis.MoveMainButton, 127]); midi([0xB0, globalThis.MoveMainButton, 0]);
     eq('a jog press shows it', ftoast.freezeToastTrack(), 2);

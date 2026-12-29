@@ -43,7 +43,7 @@ import { mappingFor } from '../seq/lane-mapping.js';
 import { setButtonHeld } from '../seq/button-held.js';
 import { currentSetUuid, sessionFailScope, sessionFlush, sessionPhase, sessionReady } from '../seq/set-session.js';
 import { sessionStartFromScratch } from '../seq/set-fail.js';
-import { appState, trackIsDrum, VIEW_KEYS, VIEW_KNOBS, VIEW_BROWSE, VIEW_CHAIN, VIEW_FILE_BROWSE, VIEW_MAIN_PARAMS, VIEW_CLIP_PARAMS } from '../app/state.js';
+import { appState, synthModelOf, trackIsDrum, VIEW_KEYS, VIEW_KNOBS, VIEW_BROWSE, VIEW_CHAIN, VIEW_FILE_BROWSE, VIEW_MAIN_PARAMS, VIEW_CLIP_PARAMS } from '../app/state.js';
 import { mainPageActive, mainPageRelease } from '../seq/main-page.js';
 import { mixerClose, mixerPageActive } from '../seq/mixer-page.js';
 import { mixerGridInput } from '../seq/mixer-grid.js';
@@ -160,12 +160,12 @@ function activeModel() {
 function chainIndex(): number { return appState.trackChainIndex[appState.activeTrack.index]; }
 function setChainIndex(i: number): void { appState.trackChainIndex[appState.activeTrack.index] = i; }
 
-/* The track's instrument always lives in chain slot 1 (synth). Drum pad input
+/* The track's instrument always lives in the synth slot. Drum pad input
  * is keyed off it — not the focused chain slot — so pads keep sounding and
  * selecting drum lanes while the user edits the MIDI FX or an audio-FX slot on
  * the same track. (tick.ts already reads drum status/lane from this slot.) */
 function synthModel() {
-    return appState.trackModels[appState.activeTrack.index]?.[1];
+    return synthModelOf(appState.activeTrack.index);
 }
 
 function masterModel() { return appState.masterFxModels[appState.masterChainIndex]; }

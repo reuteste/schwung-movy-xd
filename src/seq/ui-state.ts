@@ -15,6 +15,7 @@ import { macroSnapshot, restoreMacros, resetMacros } from '../macro/macros.js';
 import { resetMacroList } from '../macro/macro-ranges.js';
 import { trackTypeSnapshot, restoreTrackTypes, resetTrackTypes } from '../track/track-type.js';
 import { audioInputSnapshot, restoreAudioInputs } from '../track/audio-input.js';
+import { pressureSnapshot, restorePressure } from '../track/pad-pressure.js';
 import { chordsSnapshot, restoreChords, resetChords } from '../keyboard/chords.js';
 
 const clampInt = (v: unknown, lo: number, hi: number, dflt: number): number =>
@@ -45,6 +46,7 @@ export function serializeUiState(): string {
         macros: macroSnapshot(),
         trackTypes: trackTypeSnapshot(),
         audioInput: audioInputSnapshot(),
+        pressure: pressureSnapshot(),
         chords: chordsSnapshot(),
     });
 }
@@ -80,6 +82,7 @@ export function applyUiState(blob: string): void {
         restoreMacros(o.macros);
         restoreTrackTypes(o.trackTypes);
         restoreAudioInputs(o.audioInput);
+        restorePressure(o.pressure);
         restoreChords(o.chords);
         /* Absent = a set written before this feature, or a brand new one. Both
          * adopt the machine default rather than snapping to zero — that is the
@@ -109,6 +112,7 @@ export function resetUiState(): void {
     resetMacros(); resetMacroList();
     resetTrackTypes();
     restoreAudioInputs(null);
+    restorePressure(null);
     resetChords();
     applyDefaultQuant(readPrefDefaultQuant());
 }

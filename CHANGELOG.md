@@ -14,6 +14,36 @@ far. Earlier work is summarised in the timeline below for context.
 
 ## [Unreleased]
 
+### Added
+
+- **A second MIDI FX place on every track.** The chain is now `MIDI FX 1`,
+  `MIDI FX 2`, `SYNTH`, `FX 1`, `FX 2`, `LFO`, `MIX`, and the notes run through
+  both effects in this order. A module that puts its notes on several channels,
+  with a pitch bend and an RPN 0 for each (MPE), reaches the synth unchanged.
+  Sets and saved sounds from before load as they were, with `MIDI FX 2` empty.
+  `MIGRATE FROM MOVE` now brings a Schwung slot's second MIDI effect along.
+- **Pad pressure reaches the synth.** The track menu has a new row `PRESSURE`:
+  `POLY` (the default) sends poly aftertouch for the note of the pad, `CHANNEL`
+  sends channel pressure from the pad pressed hardest, `OFF` sends nothing. It
+  is saved with the Set, and Undo takes a change back.
+- **More from a USB keyboard**: poly aftertouch, channel pressure and every
+  controller now reach the selected track's MIDI effects and synth. Before, only
+  notes, pitch bend and the mod wheel did. A controller that moves a macro does
+  only that. A pedal, wheel or pressure still held when you change the track is
+  let go on the old one.
+
+### Changed
+
+- A synth that listens to aftertouch now reacts when you press a pad harder. Set
+  `PRESSURE` to `OFF` for the sound of before.
+
+### Fixed
+
+- `[NEW]` on the Sets page sometimes made a Set and did not open it. A copy could
+  likewise stay without the cursor.
+
+Pressure is played live and not recorded. Engine 0.155.0.
+
 ## [0.40.0] — 2026-12-29
 
 ### Changed

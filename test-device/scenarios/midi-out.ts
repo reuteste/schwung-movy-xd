@@ -12,6 +12,13 @@
  *   O2 changing the channel moves the output (the param reaches the module)
  *   O3 control: with the slot emptied the same press puts nothing on cable 2
  *      (O1 is not vacuous — something else on cable 2 would fail this)
+ *   O4 Chord in MIDI FX 1 and MIDI Out in MIDI FX 2: one pad leaves as three
+ *      notes, so the second slot runs, after the first
+ *   O5 pad pressure (injected as the pads send it) leaves as poly aftertouch for
+ *      the note, is taken back on release, and as channel pressure under CHANNEL
+ *   O6 a USB keyboard's CC, sustain pedal and channel pressure reach the chain
+ *   O7 PRESSURE OFF sends none (O5 is not vacuous)
+ * That a finger on a real pad produces the packet O5 injects is not proven here.
  *
  * The module is third-party and not part of movy, so a box may not have it:
  * the virtual device's /data snapshot predates its install. The scenario then
@@ -33,6 +40,7 @@ import { SSH_OPTS } from '../ssh.js';
 const run = promisify(execFile);
 const MODULE = 'midi-out';
 const SLOT = 'ch0:midi_fx1';
+const SLOT2 = 'ch0:midi_fx2';
 const RELEASE = 'https://github.com/chaolue/schwung-midi-out/releases/download/v0.2.0/midi-out-module.tar.gz';
 const MODULES = '/data/UserData/schwung/modules/midi_fx';
 
@@ -112,4 +120,77 @@ scenario('midi-out', async (t) => {
     const none = [...(await usbA(5)), ...(await usbA(9))];
     t.check('usb-a-control', 'with the slot emptied the same press puts nothing on cable 2',
         none.length === 0, { expected: '0 cable-2 channel 5/9 packets', actual: JSON.stringify(none) });
+
+    /* ── The second slot, pressure and the keyboard's controllers ─────────── */
+    const before2 = await t.tx.engineGet(`${SLOT2}_module`).catch(() => '');
+    t.need.register(async () => { await ep(`${SLOT2}:module`, before2); });
+    t.need.register(async () => { await ep('padpress', '1'); });
+    const load = async (slot: string, id: string): Promise<string> => {
+        await ep(`${slot}:module`, id);
+        return until(t.tx, `${id || 'nothing'} in ${slot}`, () => t.tx.engineGet(`${slot}_module`), (v) => v === id,
+            { within: 6000, every: 200 }).catch(() => t.tx.engineGet(`${slot}_module`));
+    };
+    /* What leaves on channel 7 while `play` runs, as "status d1 d2" (hex status). */
+    const hears = async (play: () => Promise<void>): Promise<string[]> => {
+        await hb.subscribeMidiOut();
+        await play();
+        await t.tx.frames(60);
+        return (await hb.dumpMidiOut()).filter((e) => (e.bytes[0] >> 4) === 2 && (e.bytes[1] & 0x0F) === 6)
+            .map((e) => `${(e.bytes[1] & 0xF0).toString(16)} ${e.bytes[2]} ${e.bytes[3]}`);
+    };
+    const pad = (status: number, val: number): Promise<void> =>
+        t.tx.uiMidi([status >> 4, status, PAD_NOTE_BASE, val]);
+    const pressed = async (): Promise<void> => {
+        await pad(0x90, 100); await t.tx.frames(10);
+        await pad(0xA0, 90); await t.tx.frames(10);
+        await pad(0x80, 0);
+    };
+    const count = (evs: string[], kind: string) => evs.filter((e) => e.startsWith(kind)).length;
+
+    const second = await load(SLOT2, MODULE);
+    await ep(`${SLOT2}:channel`, '7');
+    await t.tx.frames(30);
+    t.check('slot2-loads', 'MIDI Out loads into MIDI FX 2 with MIDI FX 1 empty',
+        second === MODULE, { expected: MODULE, actual: second || '(empty)' });
+
+    await ep('padpress', '1');
+    const poly = await hears(pressed);
+    const note = (poly.find((e) => e.startsWith('90 ')) ?? '').split(' ')[1];
+    t.check('pressure-poly', 'pad pressure leaves as poly aftertouch for the note, back to 0 before its note-off',
+        !!note && poly.join() === `90 ${note} 100,a0 ${note} 90,a0 ${note} 0,80 ${note} 0`,
+        { expected: '90 n 100, a0 n 90, a0 n 0, 80 n 0', actual: poly.join(', ') || '(nothing)' });
+
+    await ep('padpress', '2');
+    const chan = await hears(pressed);
+    t.check('pressure-channel', 'under CHANNEL it leaves as channel pressure',
+        count(chan, 'd0 90') === 1 && count(chan, 'd0 0') === 1 && count(chan, 'a0') === 0,
+        { expected: 'd0 90 and d0 0, no a0', actual: chan.join(', ') || '(nothing)' });
+
+    await ep('padpress', '0');
+    const off = await hears(pressed);
+    t.check('pressure-off', 'under OFF the note plays and no pressure leaves',
+        count(off, '90') === 1 && count(off, 'a0') + count(off, 'd0') === 0,
+        { expected: 'one 90, no a0 or d0', actual: off.join(', ') || '(nothing)' });
+    await ep('padpress', '1');
+
+    const keys = await hears(async () => {
+        await t.tx.uiMidi([0x2B, 0xB3, 74, 33]);
+        await t.tx.uiMidi([0x2B, 0xB3, 64, 127]);
+        await t.tx.uiMidi([0x2D, 0xD3, 55, 0]);
+        await t.tx.uiMidi([0x2D, 0xD3, 0, 0]);
+        await t.tx.uiMidi([0x2B, 0xB3, 64, 0]);
+    });
+    t.check('keyboard-controllers', 'a USB keyboard\'s CC 74, pedal and channel pressure reach the chain in order',
+        keys.join() === 'b0 74 33,b0 64 127,d0 55 0,d0 0 0,b0 64 0',
+        { expected: 'b0 74 33, b0 64 127, d0 55 0, d0 0 0, b0 64 0', actual: keys.join(', ') || '(nothing)' });
+
+    const first = await load(SLOT, 'chord');
+    await ep(`${SLOT}:type`, 'major');
+    await t.tx.frames(30);
+    const three = await hears(() => dev.tap.note(PAD_NOTE_BASE, 100));
+    t.check('slot-order', 'Chord in MIDI FX 1 feeds MIDI Out in MIDI FX 2: one pad, three notes on and off',
+        first === 'chord' && count(three, '90') === 3 && count(three, '80') === 3,
+        { expected: '3 note-ons, 3 note-offs', actual: `${first}: ${three.join(', ') || '(nothing)'}` });
+    await load(SLOT, '');
+    await load(SLOT2, before2);
 });

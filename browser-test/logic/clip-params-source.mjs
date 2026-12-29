@@ -33,7 +33,7 @@ const fakeModel = (drum) => ({ getDrumConfig: () => (drum ? { padCount: 16 } : n
 function reset(drumTrack0 = false) {
     resetSeqState();
     appState.activeTrack = trackRef(0);
-    appState.trackModels = [[null, fakeModel(drumTrack0)]];
+    appState.trackModels = [[null, null, fakeModel(drumTrack0)]];
     openParamPage(VIEW_CLIP_PARAMS);
 }
 

@@ -182,7 +182,7 @@ _log('\nTest: drum voices — padHints reads each pad\'s own keys from the real 
         try {
             const fixture = { ...dumpFixture(id), ...extra };
             const model = settleModel(bootModel(fixture));
-            appState.trackModels[0] = [null, model];
+            appState.trackModels[0] = [null, null, model];
             env.setParams(fixture);
             const h = (await import('../../dist/esm/ai/index.js')).padHints(0);
             eq(`${id}: pad ${pitch} reads as what it holds`, h.padLabels?.[pitch], label);

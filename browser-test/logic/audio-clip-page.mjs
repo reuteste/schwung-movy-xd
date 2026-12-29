@@ -157,7 +157,7 @@ _log('\nTest: the knobs edit the clip, one undo step a touch');
         tt.resetTrackTypes(); at.resetAudioTrack(); cp.resetAudioClipPage();
         uninstallMockEngine(); resetSeqEngine();
         resetUndoState(); resetUndoGroups();
-        tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[1] ?? null);
+        tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[2] ?? null);
     }
 }
 
@@ -262,7 +262,7 @@ _log('\nTest: the pads are the clip\'s loop controller');
         tt.resetTrackTypes(); at.resetAudioTrack(); cp.resetAudioClipPage(); pads.resetAudioPads();
         uninstallMockEngine(); resetSeqEngine();
         resetUndoState(); resetUndoGroups();
-        tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[1] ?? null);
+        tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[2] ?? null);
     }
 }
 
@@ -451,7 +451,7 @@ _log('\nTest: a STEPS clip plays slices like a drum track (R5 F)');
         tt.resetTrackTypes(); at.resetAudioTrack(); cp.resetAudioClipPage(); pads.resetAudioPads();
         uninstallMockEngine(); resetSeqEngine();
         resetUndoState(); resetUndoGroups();
-        tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[1] ?? null);
+        tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[2] ?? null);
     }
 }
 
@@ -475,7 +475,7 @@ _log('\nTest: an audio clip\'s step row shows every event');
     } finally {
         ss.watchLane = lane;
         ao.resetAudioOcc(); tt.resetTrackTypes();
-        tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[1] ?? null);
+        tt.installTrackTypeResolver((t) => appState.trackModels[t]?.[2] ?? null);
     }
 }
 
