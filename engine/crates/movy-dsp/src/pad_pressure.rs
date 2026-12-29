@@ -10,7 +10,8 @@
 //! and a mode change send a 0 first. A module that keeps the last pressure it
 //! heard would otherwise stay bent after the note.
 //!
-//! Live only: the sequencer does not record it.
+//! Each change is also noted per pitch, whatever the row turns it into, for the
+//! sequencer to record (`drain_notes`); with OFF there is nothing to record.
 
 use crate::pad_route::{PadRoute, PAD_COUNT, PAD_MIN};
 
@@ -40,11 +41,13 @@ pub struct PadPressure {
     last: [u8; PAD_COUNT],
     /// The channel pressure standing on a chain, while it is not 0.
     chan: Option<(usize, u8)>,
+    /// Pitch and pressure of every change since `drain_notes`.
+    notes: Vec<(u8, u8)>,
 }
 
 impl PadPressure {
     pub fn new() -> Self {
-        Self { mode: Mode::Poly, last: [0; PAD_COUNT], chan: None }
+        Self { mode: Mode::Poly, last: [0; PAD_COUNT], chan: None, notes: Vec::with_capacity(256) }
     }
 
     /// A pad's pressure moved: `emit(chain, msg)` for each message to play.
@@ -88,19 +91,19 @@ impl PadPressure {
         }
         let was = std::mem::replace(&mut self.last[i], val);
         let Some((chain, pitch, extra)) = pads.held_notes(i) else { return };
-        match self.mode {
-            Mode::Off => {}
-            Mode::Poly => {
-                /* A note two pads hold (chords that share it) has one
-                 * pressure, the harder one: letting go of one pad leaves it at
-                 * the other's. */
-                for p in std::iter::once(pitch).chain(extra.iter().copied()) {
-                    let other = self.hardest_other(pads, i, chain, p);
-                    if other.max(was) != other.max(val) {
-                        emit(chain, [0xA0, p, other.max(val)]);
-                    }
+        /* A note two pads hold (chords that share it) has one pressure, the
+         * harder one: letting go of one pad leaves it at the other's. */
+        for p in std::iter::once(pitch).chain(extra.iter().copied()) {
+            let other = self.hardest_other(pads, i, chain, p);
+            if other.max(was) != other.max(val) {
+                self.note(p, other.max(val));
+                if self.mode == Mode::Poly {
+                    emit(chain, [0xA0, p, other.max(val)]);
                 }
             }
+        }
+        match self.mode {
+            Mode::Off | Mode::Poly => {}
             Mode::Channel => {
                 let top = self.last.iter().copied().max().unwrap_or(0);
                 if self.chan.map_or(0, |(_, v)| v) != top {
@@ -113,6 +116,29 @@ impl PadPressure {
 }
 
 impl PadPressure {
+    /// A pressure played live, for the recording: the pads' own, and a USB
+    /// keyboard's.
+    pub fn note(&mut self, pitch: u8, val: u8) {
+        // A letting go counts even with OFF: the press may be from before it.
+        if (self.mode != Mode::Off || val == 0) && self.notes.len() < self.notes.capacity() {
+            self.notes.push((pitch, val));
+        }
+    }
+
+    pub fn drain_notes(&mut self) -> impl Iterator<Item = (u8, u8)> + '_ {
+        self.notes.drain(..)
+    }
+
+    /// Whether a pad is pressing what a message for `pitch` on `chain` would
+    /// move: a finger wins over the clip.
+    pub fn owns(&self, pads: &PadRoute, chain: usize, pitch: u8) -> bool {
+        match self.mode {
+            Mode::Off => false,
+            Mode::Poly => self.hardest_other(pads, PAD_COUNT, chain, pitch) > 0,
+            Mode::Channel => self.chan.is_some_and(|(c, _)| c == chain),
+        }
+    }
+
     /// The hardest press on `pitch` among the pads other than `i`.
     fn hardest_other(&self, pads: &PadRoute, i: usize, chain: usize, pitch: u8) -> u8 {
         (0..PAD_COUNT)

@@ -4,6 +4,7 @@
 //! (Davebox's dual steps[]/notes[] model caused LED-vs-edit divergence; the
 //! anchor makes that bug class impossible.)
 
+use crate::press::Curve;
 use crate::{STEPS_PER_BAR, TICKS_PER_STEP};
 
 pub const MAX_BARS: u16 = 16;
@@ -32,6 +33,8 @@ pub struct Note {
     /// quantization change can move a note's fire tick past the playhead
     /// after it has played, which would otherwise retrigger it.
     pub fired: bool,
+    /// Its recorded pressure: 0 none, else 1 + an index into `Clip::curves`.
+    pub press: u16,
 }
 
 /// Max automation locks per clip, shared by all lanes (32 lanes × 128 steps).
@@ -150,6 +153,9 @@ pub struct Clip {
     pub audio_take: u32,
     /// How an audio clip plays its take (the clip page, engine/audio.rs).
     pub audio: AudioClip,
+    /// Recorded pressure, named by `Note::press` (press.rs). A note that goes
+    /// leaves its curve behind until the next one is recorded.
+    pub curves: Vec<Curve>,
 }
 
 /// An audio clip's playback settings. The region it plays is the clip's
@@ -267,6 +273,7 @@ impl Clip {
             quant: 0,
             audio_take: 0,
             audio: AudioClip::default(),
+            curves: Vec::new(),
         }
     }
 
@@ -290,6 +297,7 @@ impl Clip {
 
     pub fn clear(&mut self) {
         self.notes.clear();
+        self.curves.clear();
         self.locks.clear();
         self.trigs.clear();
         self.length_steps = 0;
@@ -510,15 +518,7 @@ impl Clip {
             .notes
             .iter()
             .filter(|n| n.step >= win_start && n.step < win_end)
-            .map(|n| Note {
-                tick: n.tick + span_ticks,
-                gate: n.gate,
-                pitch: n.pitch,
-                vel: n.vel,
-                step: n.step + len,
-                suppress: false,
-                fired: false,
-            })
+            .map(|n| Note { tick: n.tick + span_ticks, step: n.step + len, suppress: false, fired: false, ..*n })
             .collect();
         for n in copies {
             if self.notes.len() >= MAX_NOTES {
@@ -573,6 +573,7 @@ impl Clip {
             step,
             suppress: false,
             fired: false,
+            press: 0,
         });
     }
 
@@ -587,14 +588,15 @@ impl Clip {
     /// tick ahead of the playhead, which would sound it a second time. A note
     /// whose pass has already ended must pass false, or clearing the flag would
     /// wait for a wrap that has just happened and mute it for a whole loop.
-    pub fn record_note(&mut self, step: u16, tick: u32, gate: u32, pitch: u8, vel: u8, suppress: bool) {
+    pub fn record_note(&mut self, step: u16, tick: u32, gate: u32, pitch: u8, vel: u8, suppress: bool, press: Option<Curve>) {
         if self.notes.len() >= MAX_NOTES {
             return;
         }
+        let press = self.keep_curve(press);
         let bar = STEPS_PER_BAR as u32;
         self.extend_to_step(step.min((MAX_STEPS as u32 - bar) as u16));
         self.notes.push(Note {
-            tick, gate: gate.max(1), pitch, vel, step, suppress, fired: false,
+            tick, gate: gate.max(1), pitch, vel, step, suppress, fired: false, press,
         });
     }
 
@@ -848,11 +850,42 @@ impl Clip {
     /// Push a note with an explicit tick/gate (used by paste, which preserves
     /// the source notes' sub-step offset and length).
     pub fn add_note_raw(&mut self, step: u16, tick: u32, gate: u32, pitch: u8, vel: u8) {
+        self.add_note_pressed(step, tick, gate, pitch, vel, None);
+    }
+
+    pub fn add_note_pressed(&mut self, step: u16, tick: u32, gate: u32, pitch: u8, vel: u8, press: Option<Curve>) {
         if self.notes.len() >= MAX_NOTES || step >= MAX_STEPS {
             return;
         }
         self.extend_to_step(step);
-        self.notes.push(Note { tick, gate, pitch, vel, step, suppress: false, fired: false });
+        let press = self.keep_curve(press);
+        self.notes.push(Note { tick, gate, pitch, vel, step, suppress: false, fired: false, press });
+    }
+
+    /// The recorded pressure of `n`, a note of this clip.
+    pub fn curve(&self, n: &Note) -> Option<&Curve> {
+        self.curves.get((n.press as usize).checked_sub(1)?)
+    }
+
+    /// Store a curve for a note about to be added: its `Note::press`. Makes
+    /// room by dropping the curves no note names any more, so there are never
+    /// more of them than notes.
+    fn keep_curve(&mut self, c: Option<Curve>) -> u16 {
+        let Some(c) = c else { return 0 };
+        if self.curves.len() >= self.notes.len() {
+            let old = std::mem::take(&mut self.curves);
+            let mut moved = vec![0u16; old.len()];
+            for n in self.notes.iter_mut().filter(|n| n.press > 0) {
+                let i = n.press as usize - 1;
+                if moved[i] == 0 {
+                    self.curves.push(old[i]);
+                    moved[i] = self.curves.len() as u16;
+                }
+                n.press = moved[i];
+            }
+        }
+        self.curves.push(c);
+        self.curves.len() as u16
     }
 
     /// Add `pitch` to every step in [s0, s1] that doesn't already have it

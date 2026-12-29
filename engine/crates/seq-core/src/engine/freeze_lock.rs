@@ -275,6 +275,11 @@ impl Engine {
         for n in &c.notes {
             eat(((n.tick as u64) << 32) | n.gate as u64);
             eat(((n.pitch as u64) << 24) | ((n.vel as u64) << 16) | n.step as u64);
+            // Only when there is any: loops frozen before it was recorded.
+            if let Some(p) = c.curve(n) {
+                eat(p.shift() as u64);
+                p.points().iter().for_each(|&v| eat(v as u64));
+            }
         }
         for l in &c.locks {
             eat(((l.lane as u64) << 24) | ((l.step as u64) << 8) | l.val as u64);

@@ -18,6 +18,8 @@
  *      the note, is taken back on release, and as channel pressure under CHANNEL
  *   O6 a USB keyboard's CC, sustain pedal and channel pressure reach the chain
  *   O7 PRESSURE OFF sends none (O5 is not vacuous)
+ *   O8 pressure recorded with Rec, and taken by Capture, comes out of the clip
+ *      with its note: rising as it was pressed, 0 right before the note-off
  * That a finger on a real pad produces the packet O5 injects is not proven here.
  *
  * The module is third-party and not part of movy, so a box may not have it:
@@ -172,6 +174,42 @@ scenario('midi-out', async (t) => {
         count(off, '90') === 1 && count(off, 'a0') + count(off, 'd0') === 0,
         { expected: 'one 90, no a0 or d0', actual: off.join(', ') || '(nothing)' });
     await ep('padpress', '1');
+
+    /* A clip of its own in the last slot; one bar at the fixture's tempo. */
+    const recorded = async (start: string, end: string): Promise<{ ok: boolean; heard: string }> => {
+        await t.tx.engineSet('cmd', 'stop;clipdelat 0 7;clipsel 0 7;tog 0 0 24 1;play');
+        await t.tx.frames(30);
+        if (start) await t.tx.engineSet('cmd', start);
+        await t.tx.frames(30);
+        await pad(0x90, 100);
+        for (let v = 10; v <= 90; v += 10) { await t.tx.frames(4); await pad(0xA0, v); }
+        await t.tx.frames(10);
+        await pad(0x80, 0);
+        await t.tx.frames(10);
+        await t.tx.engineSet('cmd', end);
+        const all = (await hears(async () => { await t.tx.frames(400); })).filter((e) => e.split(' ')[1] === note);
+        const on = all.findIndex((e) => e.startsWith('90 '));
+        const off = all.findIndex((e, i) => i > on && e.startsWith('80 '));
+        const pass = on < 0 || off < 0 ? [] : all.slice(on + 1, off);
+        const vals = pass.map((e) => Number(e.split(' ')[2]));
+        const rise = vals.slice(0, -1);
+        return {
+            ok: rise.length >= 8 && pass.every((e) => e.startsWith('a0 ')) && rise[0] < 40
+                && Math.max(...rise) >= 85 && rise.every((v, i) => !i || v >= rise[i - 1]) && vals[vals.length - 1] === 0,
+            heard: (on < 0 ? all : all.slice(on, off + 1)).join(', ') || '(nothing)',
+        };
+    };
+    try {
+        const rec = await recorded('rec 0', 'rec 0');
+        t.check('pressure-recorded', 'a press recorded with Rec plays back with its note, back to 0 before the note-off',
+            rec.ok, { expected: '90 n, a0 n rising past 85, a0 n 0, 80 n', actual: rec.heard });
+        const cap = await recorded('', 'cap 0');
+        t.check('pressure-captured', 'a press taken by Capture plays back the same way',
+            cap.ok, { expected: '90 n, a0 n rising past 85, a0 n 0, 80 n', actual: cap.heard });
+    } finally {
+        await t.tx.engineSet('cmd', 'stop;clipdelat 0 7;clipsel 0 0').catch(() => {});
+        await t.tx.frames(30);
+    }
 
     const keys = await hears(async () => {
         await t.tx.uiMidi([0x2B, 0xB3, 74, 33]);

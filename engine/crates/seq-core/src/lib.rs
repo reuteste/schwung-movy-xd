@@ -8,6 +8,7 @@ pub mod command;
 pub mod engine;
 pub mod link_follow;
 pub mod persist;
+pub mod press;
 pub mod snap;
 pub mod track;
 pub mod undo;

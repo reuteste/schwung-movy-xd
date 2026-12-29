@@ -26,6 +26,13 @@ far. Earlier work is summarised in the timeline below for context.
   `POLY` (the default) sends poly aftertouch for the note of the pad, `CHANNEL`
   sends channel pressure from the pad pressed hardest, `OFF` sends nothing. It
   is saved with the Set, and Undo takes a change back.
+- **Pad pressure is recorded.** `Rec` and `Capture` keep how hard you pressed
+  along with each note, and the clip plays it back as the track's `PRESSURE` row
+  says. It stays with the note through copy, duplicate, nudge, a new tempo, Undo
+  and Freeze. The poly aftertouch of a USB keyboard is recorded the same way,
+  channel aftertouch is not. While you press a note yourself, your finger wins
+  over the clip. Steps you enter have no pressure, and there is no screen to edit
+  it. A note longer than a bar is kept in coarser steps.
 - **More from a USB keyboard**: poly aftertouch, channel pressure and every
   controller now reach the selected track's MIDI effects and synth. Before, only
   notes, pitch bend and the mod wheel did. A controller that moves a macro does
@@ -70,7 +77,8 @@ far. Earlier work is summarised in the timeline below for context.
 - Pressing one scene and then another before the bar could leave you editing, or
   recording into, an empty slot while another clip played.
 
-Pressure is played live and not recorded. Engine 0.155.0.
+A Set with recorded pressure opens in 0.40.0 without it, and saving it there
+loses the pressure. Engine 0.156.0.
 
 ## [0.40.0] — 2026-12-29
 

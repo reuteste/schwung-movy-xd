@@ -37,6 +37,7 @@ mod master_chain;
 mod voice_send;
 mod pad_route;
 mod pad_pressure;
+mod seq_pressure;
 mod note_to;
 mod ext_route;
 mod set_envelope;
@@ -169,7 +170,7 @@ pub(crate) fn parse_mix(val: &str) -> Option<crate::mixer::TrackMix> {
 }
 
 const DEFAULT_BPM_X100: u32 = 12000;
-const ENGINE_VERSION: &str = "0.155.0";
+const ENGINE_VERSION: &str = "0.156.0";
 
 /* Blocks between autosaves. The callback runs at ~344 Hz, so this is ~2 s —
  * flash on this device is not free and the sequencer is dirty constantly while
@@ -209,6 +210,8 @@ struct Instance {
     chains: ChainSlots,
     pads: PadRoute,
     press: pad_pressure::PadPressure,
+    /// The clips' recorded pressure (seq_pressure.rs).
+    seq_press: seq_pressure::SeqPressure,
     ext: ext_route::ExtRoute,
     padlat: pad_latency::PadLatency,
     /// NOTES TO: which chain each track's notes play (note_to.rs).
@@ -343,6 +346,7 @@ impl Instance {
             chains: ChainSlots::new(),
             pads: PadRoute::new(),
             press: pad_pressure::PadPressure::new(),
+            seq_press: seq_pressure::SeqPressure::new(),
             ext: ext_route::ExtRoute::new(),
             padlat: pad_latency::PadLatency::new(),
             note_to: note_to::NoteTo::new(),
@@ -467,6 +471,17 @@ impl Instance {
                     self.press.set_mode(&self.pads, mode, |c, m| chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL));
                 }
             },
+            /* `seqpress <16 digits>` — every track's PRESSURE, for what its
+             * clips hold (seq_pressure.rs). */
+            "seqpress" => {
+                let (chains, note_to) = (&mut self.chains, &self.note_to);
+                let ok = self.seq_press.set_modes(val, |t, m| if let Some(c) = note_to.chain(t as u8) {
+                    chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL);
+                });
+                if !ok {
+                    host::log("seqpress: refused");
+                }
+            }
             /* `clickdb <0..11>` — metronome boost over the default level. The
              * UI pushes it on every engine boot, since a re-dlopened engine
              * starts at the default. `clickaud` plays one accented click so
@@ -861,6 +876,9 @@ impl Instance {
                          * Notes still sounding end where they started. */
                         let d = val.trim().parse::<i32>().unwrap_or(-1);
                         let chains = &mut self.chains;
+                        if let Some(c) = self.note_to.chain(slot as u8) {
+                            self.seq_press.release(slot, |m| chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL));
+                        }
                         self.note_to.set(slot, d, |c, p| {
                             chains.on_midi(c, &[0x80, p, 0], MOVE_MIDI_SOURCE_INTERNAL);
                         });
@@ -1079,6 +1097,7 @@ impl Instance {
                     }
                 }
                 OutEvent::NoteOff { track, pitch } => {
+                    self.send_pressure(track, pitch, 0);
                     if let Some(c) = self.note_to.note_off(track, pitch) {
                         self.chains.on_midi(c, &[0x80, pitch, 0], MOVE_MIDI_SOURCE_INTERNAL);
                     }
@@ -1094,6 +1113,7 @@ impl Instance {
                         self.chains.apply_lane(c, lane, val);
                     }
                 }
+                OutEvent::Pressure { track, pitch, val } => self.send_pressure(track, pitch, val),
                 /* A clip's pitch bend (X8): where its notes play, and into a
                  * freeze like them — `freeze_admits` holds back what is played
                  * live, not what the clip holds. */
@@ -1112,6 +1132,15 @@ impl Instance {
             }
         }
         self.out.clear();
+    }
+
+    /// A sounding note's recorded pressure to where it plays; into a freeze
+    /// too, like the note.
+    fn send_pressure(&mut self, track: u8, pitch: u8, val: u8) {
+        let Some(m) = self.seq_press.set(track as usize, pitch, val) else { return };
+        if let Some(c) = self.note_to.chain(track).filter(|&c| !self.press.owns(&self.pads, c, pitch)) {
+            self.chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL);
+        }
     }
 
     fn on_external_realtime(&mut self, status: u8) {
@@ -1543,6 +1572,9 @@ impl Instance {
             self.stems.export_failed(&mut self.chains.stems);
         }
         let stem_t0 = self.engine.clock_ticks_f64();
+        for (pitch, val) in self.press.drain_notes() {
+            self.engine.live_pressure(pitch, val);
+        }
         self.engine.advance_block(frames, &mut self.out);
         let stem_t1 = self.engine.clock_ticks_f64();
         let req = *self.engine.link.requests();
@@ -1715,8 +1747,14 @@ unsafe extern "C" fn on_midi(instance: *mut c_void, msg: *const u8, len: c_int, 
             if source == MOVE_MIDI_SOURCE_EXTERNAL {
                 if let Some(i) = inst(instance) {
                     let chains = &mut i.chains;
+                    let press = &mut i.press;
                     let mut bent = None;
                     i.ext.route(status, d1, d2, |c, m| {
+                        match m[0] {
+                            0xA0 => press.note(m[1], m[2]),
+                            0x80 => press.note(m[1], 0),
+                            _ => {}
+                        }
                         if m[0] == 0xE0 { bent = Some((c, (m[1] as u16) | ((m[2] as u16) << 7))); }
                         if chains.freeze_admits(c, &m) {
                             chains.on_midi(c, &m, MOVE_MIDI_SOURCE_INTERNAL);

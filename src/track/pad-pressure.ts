@@ -1,11 +1,12 @@
 /* pad-pressure.ts — each track's PRESSURE: what pressing a pad harder sends to
- * its chain. POLY (the pads' own: aftertouch for the note under the finger),
+ * its chain, live and from what its clips recorded. POLY (the pads' own: aftertouch for the note under the finger),
  * CHANNEL (channel pressure, the hardest-pressed pad) or OFF. The engine does
- * the work (movy-dsp pad_pressure.rs); a USB keyboard's aftertouch is played
+ * the work (movy-dsp pad_pressure.rs, seq_pressure.rs); a USB keyboard's aftertouch is played
  * as the keyboard sends it.
  *
  * Kept in ui-state.json, undone as a UI field ('pressure'), and told to the
- * engine by comparison (`padpress`, the selected track's). */
+ * engine by comparison (`padpress`, the selected track's, for the pads;
+ * `seqpress`, all of them, for the clips). */
 
 import { TRACK_COUNT } from './ref.js';
 
@@ -30,12 +31,19 @@ export function restorePressure(o: unknown): void {
 }
 
 let pushed = -1;
+let pushedAll = '';
 
 export function syncPressure(send: (key: string, value: string) => void, active: number): void {
     const v = pressureOf(active);
-    if (v === pushed) return;
-    pushed = v;
-    send('padpress', String(v));
+    if (v !== pushed) {
+        pushed = v;
+        send('padpress', String(v));
+    }
+    const all = modes.join('');
+    if (all !== pushedAll) {
+        pushedAll = all;
+        send('seqpress', all);
+    }
 }
 
-export function resetPressureSync(): void { pushed = -1; }
+export function resetPressureSync(): void { pushed = -1; pushedAll = ''; }

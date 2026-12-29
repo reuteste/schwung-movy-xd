@@ -8,6 +8,7 @@ use crate::capture::{
 };
 use crate::clip::{Clip, Lock, Trig, MAX_STEPS};
 use crate::clock::Clock;
+use crate::press;
 use crate::snap::Snap;
 use crate::track::{Track, CLIPS_PER_TRACK, LANES, NUM_TRACKS};
 use crate::{PPQN, STEPS_PER_BAR, TICKS_PER_BAR, TICKS_PER_STEP};
@@ -24,6 +25,8 @@ mod audio_hits;
 mod mono_tests;
 #[cfg(test)]
 mod loop_window_tests;
+#[cfg(test)]
+mod press_tests;
 mod audio_jump;
 mod audio_locks;
 mod audio_quant;
@@ -49,6 +52,9 @@ pub enum OutEvent {
     /// Parameter automation, value 0..=127. The DSP writes it to the lane's
     /// bound param directly; it is not a CC.
     Auto { track: u8, lane: u8, val: u8 },
+    /// A sounding note's recorded pressure (press.rs), 0..=127. Taken back by
+    /// whoever sends it on: the note-off comes without a 0 before it.
+    Pressure { track: u8, pitch: u8, val: u8 },
     /// Pitch bend to the track's synth (X8, engine/bend.rs), 0..=16383,
     /// 8192 = centre.
     Bend { track: u8, val: u16 },
@@ -75,6 +81,7 @@ struct RecPending {
     /// The track's loop count when the note began, so a note held across one or
     /// more wraps still measures its true length.
     start_cycle: u32,
+    press: press::Recorder,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -88,6 +95,7 @@ struct Gate {
     /// Started on this `step_tick`: the notes beside it (a chord) are not
     /// "the next note" and must not end it.
     fresh: bool,
+    press: Option<press::Play>,
 }
 
 /// How long a slid note keeps sounding after the next note starts, in ticks:
@@ -157,6 +165,12 @@ pub struct Engine {
     rec_tail: Vec<RecPending>,
     /// Pitches held live per track, a bit each (`live_note_on`).
     live_held: [u128; NUM_TRACKS],
+    /// The pressure on every pitch played live now, and lately (Capture).
+    /// By pitch alone: what is played live goes to one track.
+    press_now: [u8; 128],
+    press_log: press::PressLog,
+    /// The log as it was when the take in `cap_take` was captured.
+    cap_press: press::PressLog,
     /// Retroactive capture input (Move manual §14.3). Runtime-only.
     capture: CaptureRing,
     /// A stopped capture's take, frame-stamped, kept while the overlay is up so
@@ -280,6 +294,7 @@ struct ClipboardNote {
     gate: u32,
     pitch: u8,
     vel: u8,
+    press: Option<press::Curve>,
 }
 
 impl Engine {
@@ -316,6 +331,9 @@ impl Engine {
             rec_pending: Vec::new(),
             rec_tail: Vec::new(),
             live_held: [0; NUM_TRACKS],
+            press_now: [0; 128],
+            press_log: press::PressLog::with_room(),
+            cap_press: Default::default(),
             capture: CaptureRing::new(),
             capture_gen: 0,
             cap_take: Vec::new(),
@@ -640,6 +658,7 @@ impl Engine {
                 gate: n.gate,
                 pitch: n.pitch,
                 vel: n.vel,
+                press: self.tracks[track].active().curve(n).copied(),
             })
             .collect();
         self.lock_clipboard = self.tracks[track]
@@ -674,12 +693,13 @@ impl Engine {
         let cb = self.clipboard.clone();
         let clip = self.tracks[track].active_mut();
         for cn in cb {
-            clip.add_note_raw(
+            clip.add_note_pressed(
                 dest_step + cn.rel_step,
                 base_tick + cn.rel_tick,
                 cn.gate,
                 cn.pitch,
                 cn.vel,
+                cn.press,
             );
         }
         let lb = self.lock_clipboard.clone();
@@ -1434,6 +1454,7 @@ impl Engine {
         };
         let last = self.cap_take.last().map(|e| e.frame).unwrap_or(first);
         self.cap_take_first = first;
+        self.cap_press = self.press_log.clone();
         self.cap_track = track;
 
         let onsets: Vec<u64> = self
@@ -1493,6 +1514,7 @@ impl Engine {
         } else {
             self.cap_mode = CapMode::None;
             self.cap_take.clear();
+            self.cap_press = Default::default();
         }
         wrote
     }
@@ -1557,9 +1579,10 @@ impl Engine {
                 step = step.min((loop_start_steps + len_steps).saturating_sub(1));
             }
             let stored = (ev.pitch as i32 - transpose).clamp(0, 127) as u8;
+            let press = self.cap_press.curve(ev.pitch, ev.frame, gate, frames_per_tick);
             self.tracks[track]
                 .active_mut()
-                .add_note_raw(step, tick, gate, stored, ev.vel);
+                .add_note_pressed(step, tick, gate, stored, ev.vel, press);
             span_end = span_end.max(start + gate);
             wrote = true;
         }
@@ -1609,6 +1632,7 @@ impl Engine {
         }
         self.cap_mode = CapMode::None;
         self.cap_take.clear();
+        self.cap_press = Default::default();
         self.capture_gen = self.capture_gen.wrapping_add(1);
     }
 
@@ -1674,6 +1698,8 @@ impl Engine {
         };
 
         let now_abs = self.master_tick as u32;
+        let frames_per_tick =
+            self.clock.sample_rate() as f64 * 6000.0 / (self.clock.bpm_x100().max(1) as f64 * PPQN as f64);
         // Where in the transport's bar the phrase began — the phase a
         // bar-quantized launch has to preserve.
         let first_phase = first_abs % TICKS_PER_BAR;
@@ -1718,9 +1744,10 @@ impl Engine {
             // now ahead of the playhead — a phrase that ran over the loop end —
             // has to sound this time round rather than wait for the next repeat.
             let step = self.anchor_step(tick, snum, sden);
+            let press = self.press_log.curve(ev.pitch, ev.frame, gate, frames_per_tick);
             self.tracks[track]
                 .active_mut()
-                .add_note_raw(step, tick, gate, stored, ev.vel);
+                .add_note_pressed(step, tick, gate, stored, ev.vel, press);
             span_end = span_end.max(tick + gate);
             wrote = true;
         }
@@ -1837,7 +1864,7 @@ impl Engine {
             self.tracks[p.track].clips[p.slot].keep_one_at(step, step, None);
         }
         self.tracks[p.track].clips[p.slot]
-            .record_note(step, tick, gate, stored, p.vel, same_pass);
+            .record_note(step, tick, gate, stored, p.vel, same_pass, p.press.finish());
     }
 
     /// The longest gate a captured note may be given.
@@ -1942,7 +1969,18 @@ impl Engine {
             track,
             slot: self.tracks[track].active_clip,
             start_cycle: self.tracks[track].cycle,
+            press: Default::default(),
         });
+    }
+
+    /// The pressure on a pitch being played live, from its pad or key. Comes
+    /// straight from the audio thread's MIDI input, ahead of the UI's
+    /// `live_note_on` for the same press, so it is kept whether or not the
+    /// pitch is known to be held. 0 when it is let go.
+    pub fn live_pressure(&mut self, pitch: u8, val: u8) {
+        let pitch = pitch & 0x7F;
+        self.press_now[pitch as usize] = val;
+        self.press_log.push(self.frame_now, pitch, val);
     }
 
     /// Finalize a recorded note (start → now) into the clip on note-off,
@@ -2275,6 +2313,10 @@ impl Engine {
         if !self.tracks[ti].clips[slot].exists() {
             return;
         }
+        // The notes being recorded here follow their pads' pressure.
+        for p in self.rec_pending.iter_mut().chain(&mut self.rec_tail).filter(|p| p.track == ti) {
+            p.press.tick(self.press_now[(p.pitch & 0x7F) as usize]);
+        }
         // Count this track's note gates down at the clip's scaled rate (this fn
         // runs N times per master tick), emitting note-offs first so a same-pitch
         // note starting this tick retriggers. Keeping the whole note lifecycle on
@@ -2288,6 +2330,10 @@ impl Engine {
                     let g = self.gates.swap_remove(gi);
                     out.push(OutEvent::NoteOff { track: g.track, pitch: g.pitch });
                     continue; // re-examine the element swapped into this slot
+                }
+                let g = &mut self.gates[gi];
+                if let Some(val) = g.press.as_mut().and_then(|p| p.tick()) {
+                    out.push(OutEvent::Pressure { track: g.track, pitch: g.pitch, val });
                 }
             }
             gi += 1;
@@ -2449,6 +2495,7 @@ impl Engine {
                          * comes round, and carries on): a clip whose notes
                          * all stop playing cannot leave it hanging. */
                         let ticks_left = if leg != crate::clip::LEG_NONE { clip_span + 1 } else { n.gate.min(room).max(1) };
+                        let curve = self.tracks[ti].clips[slot].curve(&n);
                         if let Some(gi) = self.gates.iter()
                             .position(|g| g.track == ti as u8 && g.pitch == emit_pitch)
                         {
@@ -2456,7 +2503,8 @@ impl Engine {
                             if g.leg != crate::clip::LEG_NONE && !g.fresh {
                                 /* Tied (or slid) into the same pitch: no new
                                  * attack — the sounding note becomes this one. */
-                                self.gates[gi] = Gate { ticks_left, leg, fresh: true, ..g };
+                                let press = press::Play::new(curve, g.press);
+                                self.gates[gi] = Gate { ticks_left, leg, fresh: true, press, ..g };
                                 continue;
                             }
                             self.gates.swap_remove(gi);
@@ -2469,6 +2517,7 @@ impl Engine {
                             ticks_left,
                             leg,
                             fresh: true,
+                            press: press::Play::new(curve, None),
                         });
                     }
                     let mono = self.track_mono[ti];
@@ -5788,7 +5837,7 @@ mod tests {
             let tick = step as u32 * TICKS_PER_STEP
                 + if step % 2 == 1 { swing + 5 } else { 0 };
             let anchor = e.anchor_step(tick, 1, 1);
-            e.tracks[0].active_mut().record_note(anchor, tick, 6, 42, 100, true);
+            e.tracks[0].active_mut().record_note(anchor, tick, 6, 42, 100, true, None);
         }
         e.tracks[0].active_mut().quant = 100;
         e.tracks[0].active_mut().release_pass_flags();   // undo record suppression

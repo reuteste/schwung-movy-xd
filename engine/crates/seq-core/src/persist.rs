@@ -18,10 +18,15 @@
 //! them.
 //!   sg <scene> <scene> …            (the song's raw scene presses; omitted when none)
 //! The `cp` line is optional — clips from older saves load with defaults.
+//!   pr <track> <slot> <curve;…> <note:curve;…>   (recorded pressure, press.rs)
+//! where a curve is its spacing's shift and two hex digits per point, `note`
+//! the note's place in the `cl` line and `curve` the curve's in this one, both
+//! from 0. Omitted when the clip has none.
 //! Unknown lines are ignored so the format can grow.
 
-use crate::clip::Clip;
+use crate::clip::{Clip, MAX_NOTES};
 use crate::engine::Engine;
+use crate::press::Curve;
 use crate::snap::Snap;
 use crate::track::{CLIPS_PER_TRACK, LANES};
 use std::fmt::Write;
@@ -89,6 +94,7 @@ fn write_clip(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Resul
         // Clip params on their own line (after `cl`, since load_clip
         // recreates the clip): omitted-on-legacy → defaults.
         writeln!(s, "cp {} {} {} {} {} {}", ti, ci, c.scale_num, c.scale_den, c.transpose, c.quant)?;
+        write_press(s, ti, ci, c)?;
         /* An audio take, only when there is one: a Set with no audio
          * track is byte-identical to before. */
         if c.audio_take != 0 {
@@ -131,6 +137,53 @@ fn write_clip(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Resul
         s.push('\n');
     }
     Ok(())
+}
+
+fn write_press(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Result {
+    if !c.notes.iter().any(|n| n.press > 0) {
+        return Ok(());
+    }
+    /* Numbered as they are written: a curve no note names stays behind. */
+    let mut at = vec![usize::MAX; c.curves.len() + 1];
+    let (mut n, mut pairs) = (0, String::new());
+    write!(s, "pr {ti} {ci} ")?;
+    for (i, note) in c.notes.iter().enumerate() {
+        let Some(curve) = c.curve(note) else { continue };
+        let seen = &mut at[note.press as usize];
+        if *seen == usize::MAX {
+            write!(s, "{}{}", if n > 0 { ";" } else { "" }, curve.shift())?;
+            for v in curve.points() {
+                write!(s, "{v:02x}")?;
+            }
+            *seen = n;
+            n += 1;
+        }
+        write!(pairs, "{}{i}:{seen}", if pairs.is_empty() { "" } else { ";" })?;
+    }
+    writeln!(s, " {pairs}")
+}
+
+fn load_press<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) -> Option<()> {
+    let track: usize = it.next()?.parse().ok()?;
+    let slot: usize = it.next()?.parse().ok()?;
+    let clip = engine.tracks.get_mut(track)?.clips.get_mut(slot)?;
+    let curve = |tok: &str| {
+        let hex = tok.get(1..)?.as_bytes();
+        let points: Option<Vec<u8>> = hex.chunks(2)
+            .map(|p| u8::from_str_radix(std::str::from_utf8(p).ok().filter(|p| p.len() == 2)?, 16).ok())
+            .collect();
+        Curve::new(tok.get(..1)?.parse().ok()?, &points?)
+    };
+    /* All or none: the numbers after them count on every one being there. */
+    clip.curves = it.next()?.split(';').take(MAX_NOTES).map(curve).collect::<Option<Vec<_>>>()?;
+    for pair in it.next()?.split(';') {
+        let (n, c) = pair.split_once(':')?;
+        let (n, c): (usize, usize) = (n.parse().ok()?, c.parse().ok()?);
+        if c < clip.curves.len() {
+            clip.notes.get_mut(n)?.press = c as u16 + 1;
+        }
+    }
+    Some(())
 }
 
 /// Replace the engine's persistent state from a serialized string. Returns
@@ -275,6 +328,9 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
                         engine.tracks[track].lane_label[lane] = label.to_string();
                     }
                 }
+            }
+            Some("pr") => {
+                load_press(engine, &mut it);
             }
             Some("lk") => load_locks(engine, &mut it),
             Some("tg") => load_trigs(engine, &mut it),
@@ -424,7 +480,7 @@ mod tests {
         // on-beat step. So it is stored.
         let mut e = Engine::new(44100, 12000);
         e.swing_pct = 70;
-        e.tracks[0].clips[0].record_note(1, crate::TICKS_PER_STEP + 13, 6, 42, 100, true);
+        e.tracks[0].clips[0].record_note(1, crate::TICKS_PER_STEP + 13, 6, 42, 100, true, None);
         assert_eq!(e.tracks[0].clips[0].notes[0].step, 1);
         let blob = serialize(&e);
         let mut e2 = Engine::new(44100, 12000);

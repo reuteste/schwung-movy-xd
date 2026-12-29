@@ -108,6 +108,7 @@ impl Engine {
         let len_ticks = len_steps as u32 * TICKS_PER_STEP;
         let c = &mut self.tracks[w.track].clips[w.slot];
         c.notes.clear();
+        c.curves.clear();
         c.locks.clear();
         c.trigs.clear();
         c.length_steps = len_steps;
@@ -126,6 +127,7 @@ impl Engine {
                 step: (((tick + TICKS_PER_STEP / 2) / TICKS_PER_STEP) as u16).min(len_steps - 1),
                 suppress: false,
                 fired: false,
+                press: 0,
             })
             .collect();
         notes.sort_by_key(|n| (n.tick, n.pitch));

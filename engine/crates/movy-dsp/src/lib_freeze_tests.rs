@@ -571,3 +571,45 @@ fn a_freeze_records_the_clips_pitch_bend() {
     assert_ne!(frz_mask(&mut inst) & (1 << 2), 0, "frozen");
     assert_eq!(BENDS.with(|b| b.borrow().iter().max().copied()), Some(16383), "and in the capture");
 }
+
+thread_local! {
+    static PRESSES: std::cell::RefCell<Vec<[u8; 3]>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+unsafe extern "C" fn press_note(i: *mut c_void, msg: *const u8, len: c_int, src: c_int) {
+    let m = unsafe { std::slice::from_raw_parts(msg, len.max(0) as usize) };
+    if m.len() == 3 && matches!(m[0] & 0xF0, 0x80 | 0xA0) {
+        PRESSES.with(|b| b.borrow_mut().push([m[0], m[1], m[2]]));
+    }
+    unsafe { fake_note(i, msg, len, src) };
+}
+
+/// The clip's recorded pressure goes into the freeze, and none is left standing
+/// on the chain when the capture ends.
+#[test]
+fn a_freeze_records_the_clips_pressure_and_lets_go_of_it() {
+    let api: &'static ffi::plugin_api_v2_t = Box::leak(Box::new(ffi::plugin_api_v2_t {
+        api_version: 0, create_instance: None, destroy_instance: None, on_midi: Some(press_note),
+        set_param: None, get_param: None, get_error: None, render_block: Some(fake_render),
+    }));
+    LAST_PITCH.with(|p| p.set(0));
+    let mut inst = Instance::new();
+    inst.chains.fake_chain_for_test(2, chain_host::ChainInstance::for_test(api), "fake");
+    // A note as long as its loop, pressed at 100 to the end.
+    let set = "movy1\nbpm 12000\ntk 2 0 0\ncl 2 0 16 0 0:384:60:100:0\ncp 2 0 1 1 0 0\npr 2 0 0000a64 0:0\n";
+    inst.set_param("state", set);
+    let mut audio = [0i16; 256];
+    inst.set_param("cmd", "play");
+    for _ in 0..1378 { inst.render(&mut audio); }
+    PRESSES.with(|b| b.borrow_mut().clear());
+    inst.set_param("frz", "2");
+    for _ in 0..20_000 {
+        if frz_mask(&mut inst) & (1 << 2) != 0 { break; }
+        inst.render(&mut audio);
+    }
+    assert_ne!(frz_mask(&mut inst) & (1 << 2), 0, "frozen");
+    let seen = PRESSES.with(|b| b.borrow().clone());
+    assert!(seen.iter().any(|m| m[0] == 0xA0 && m[2] == 100), "in the capture");
+    let last = seen.iter().rev().find(|m| m[0] == 0xA0).unwrap();
+    assert_eq!(last[2], 0, "left standing: {seen:?}");
+}

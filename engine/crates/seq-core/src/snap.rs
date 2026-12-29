@@ -13,6 +13,7 @@
 
 use crate::clip::{Clip, Lock, Note, Trig};
 use crate::engine::Engine;
+use crate::press::Curve;
 use crate::track::{Track, LANES};
 use std::sync::Arc;
 
@@ -106,7 +107,7 @@ fn saved_clip(c: &Clip) -> Clip {
 }
 
 fn same_note(a: &Note, b: &Note) -> bool {
-    a.tick == b.tick && a.gate == b.gate && a.pitch == b.pitch && a.vel == b.vel && a.step == b.step
+    a.tick == b.tick && a.gate == b.gate && a.pitch == b.pitch && a.vel == b.vel && a.step == b.step && a.press == b.press
 }
 
 fn same_clip(saved: &Clip, live: &Clip) -> bool {
@@ -123,6 +124,7 @@ fn same_clip(saved: &Clip, live: &Clip) -> bool {
         && saved.quant == live.quant
         && saved.audio_take == live.audio_take
         && saved.audio == live.audio
+        && saved.curves == live.curves
         && saved.notes.len() == live.notes.len()
         && saved.notes.iter().zip(&live.notes).all(|(a, b)| same_note(a, b))
 }
@@ -190,7 +192,7 @@ impl Snap {
 fn clip_bytes(c: &Clip) -> usize {
     use std::mem::size_of;
     size_of::<Clip>() + c.notes.len() * size_of::<Note>() + c.locks.len() * size_of::<Lock>()
-        + c.trigs.len() * size_of::<Trig>()
+        + c.trigs.len() * size_of::<Trig>() + c.curves.len() * size_of::<Curve>()
 }
 
 #[cfg(test)]

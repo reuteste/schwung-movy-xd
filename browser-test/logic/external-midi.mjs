@@ -94,16 +94,18 @@ export async function run() {
     const pp = await import('../../dist/esm/track/pad-pressure.js');
     pp.restorePressure(null); seqEngineTick();
     eq('the engine is told the default', engine.params.padpress, '1');
+    eq('and every track\'s, for what its clips recorded', engine.params.seqpress, '1'.repeat(16));
     pp.setPressure(6, 2); selectTrack(6); seqEngineTick();
     eq('and the selected track\'s own', engine.params.padpress, '2');
+    eq('beside the others', engine.params.seqpress, '1111112111111111');
     pp.restorePressure(null); selectTrack(4); seqEngineTick();
 
     /* A re-dlopened engine knows no route. */
     resetSeqEngine();
-    for (const k of ['extmap', 'extcc', 'padpress']) engine.params[k] = undefined;
+    for (const k of ['extmap', 'extcc', 'padpress', 'seqpress']) engine.params[k] = undefined;
     seqEngineTick(); seqEngineTick();
     eq('the route is pushed again after an engine reset', engine.params.extmap, '4,36,38,42');
-    eq('with the claimed CCs and the pressure', `${engine.params.extcc} ${engine.params.padpress}`, '22 1');
+    eq('with the claimed CCs and the pressure', `${engine.params.extcc} ${engine.params.padpress} ${engine.params.seqpress}`, '22 1 ' + '1'.repeat(16));
     macros.resetMacros();
     undo();
 
