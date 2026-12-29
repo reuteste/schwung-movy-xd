@@ -22,6 +22,7 @@ import './dist/scenarios/smoke.js';
 import './dist/scenarios/versions.js';
 import './dist/scenarios/sets.js';
 import './dist/scenarios/seq.js';
+import './dist/scenarios/clips.js';
 import './dist/scenarios/widgets.js';
 import './dist/scenarios/testbus.js';
 import './dist/scenarios/master-volume.js';
