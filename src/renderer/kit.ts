@@ -135,9 +135,9 @@ export function drawRow(y: number, selected: boolean, win: ListWindow): number {
 }
 
 /** Nothing when every row is on screen: the bar is a reason to turn the jog. */
-export function drawScrollbar(top: number, win: ListWindow): void {
+export function drawScrollbar(top: number, win: ListWindow, rowH = LIST_ROW_H): void {
     if (!scrolls(win)) return;
-    const h = win.visible * LIST_ROW_H - 1;
+    const h = win.visible * rowH - 1;
     const thumb = Math.max(4, Math.round(h * win.visible / win.count));
     const y = top + Math.round((h - thumb) * win.first / (win.count - win.visible));
     drawDottedV(W - 1, top, top + h - 1);

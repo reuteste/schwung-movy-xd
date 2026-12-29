@@ -12,9 +12,8 @@
 
 export const NV_TOP = 0;
 export const NV_BOT = 58;            // row 59 is the gap above the strip band
-const SPAN = NV_BOT - NV_TOP + 1;
+export const NV_BOT_BAND = 55;       // row 56 is the gap above the generator's band
 const ROW_CAP = 12;                  // max row pitch (note + 1 px gap)
-const MAX_ROWS = (SPAN + 1) >> 1;    // a 1 px note needs a 1 px gap too
 const TICKS_PER_BAR = 16 * 24;       // mirror of seq-core
 
 export interface NoteEv { tick: number; gate: number; pitch: number }
@@ -25,19 +24,21 @@ export interface NoteRun { x: number; w: number; y0: number; h: number; hatched:
 
 export interface NoteLayout { runs: NoteRun[]; noteH: number }
 
-function foldRows(notes: NoteEv[]): { rowOf: Map<number, number>; rows: number } {
+function foldRows(notes: NoteEv[], maxRows: number): { rowOf: Map<number, number>; rows: number } {
     const pitches = [...new Set(notes.map((n) => n.pitch))].sort((a, b) => a - b);
-    const per = Math.max(1, Math.ceil(pitches.length / MAX_ROWS));
+    const per = Math.max(1, Math.ceil(pitches.length / maxRows));
     const rowOf = new Map<number, number>();
     pitches.forEach((p, i) => rowOf.set(p, Math.floor(i / per)));
     return { rowOf, rows: Math.ceil(pitches.length / per) };
 }
 
-export function layoutNotes(notes: NoteEv[], win: NoteWindow): NoteLayout {
+/** `bot` is the lowest row: the strip's floor, or the generator band's. */
+export function layoutNotes(notes: NoteEv[], win: NoteWindow, bot = NV_BOT): NoteLayout {
     const runs: NoteRun[] = [];
     if (notes.length === 0 || win.bars <= 0) return { runs, noteH: 0 };
-    const { rowOf, rows } = foldRows(notes);
-    const rowH = Math.min(ROW_CAP, Math.max(2, Math.floor((SPAN + 1) / rows)));
+    const span = bot - NV_TOP + 1;
+    const { rowOf, rows } = foldRows(notes, (span + 1) >> 1);   // a 1 px note needs a 1 px gap too
+    const rowH = Math.min(ROW_CAP, Math.max(2, Math.floor((span + 1) / rows)));
     const noteH = rowH - 1;
     const vw = win.segW * win.bars;
     const t0 = win.fromBar * TICKS_PER_BAR;
@@ -60,7 +61,7 @@ export function layoutNotes(notes: NoteEv[], win: NoteWindow): NoteLayout {
             any = true;
         }
         if (!any) continue;
-        const y1 = NV_BOT - r * rowH;
+        const y1 = bot - r * rowH;
         const y0 = y1 - noteH + 1;
         /* 0 = dark, 1 = solid, 2 = hatched. A start that butts against another
          * note gives up its first column as the gap — only when the note has a
@@ -89,6 +90,31 @@ export function columnSpans(runs: NoteRun[], x: number): Array<[number, number]>
         else for (const y of hatchRows(r)) spans.push([y, 1]);
     }
     return spans;
+}
+
+/** A dotted vertical line behind the notes: its column and its lit rows. */
+export interface GridLine { x: number; ys: number[] }
+
+const LINE_BARS = 4;                 // more bars than this: the strip alone counts them
+const BAR_DOT = 4, BEAT_DOT = 8;     // rows from dot to dot
+
+/** Where each bar starts, or each beat when one bar fills the screen. No dot
+ *  touches a note: it would fill the 1 px gap that keeps two notes apart. */
+export function gridLines(win: NoteWindow, runs: NoteRun[], bot = NV_BOT): GridLine[] {
+    if (win.bars <= 0 || win.bars > LINE_BARS) return [];
+    const beats = win.bars === 1;
+    const count = beats ? 4 : win.bars, step = beats ? win.segW / 4 : win.segW;
+    const lines: GridLine[] = [];
+    for (let i = 1; i < count; i++) {
+        const x = i * step;
+        const near = [x - 1, x, x + 1].flatMap((c) => columnSpans(runs, c));
+        const ys: number[] = [];
+        for (let y = NV_TOP + 2; y <= bot; y += beats ? BEAT_DOT : BAR_DOT) {
+            if (!near.some(([y0, h]) => y >= y0 - 1 && y <= y0 + h)) ys.push(y);
+        }
+        lines.push({ x, ys });
+    }
+    return lines;
 }
 
 /** Hatched runs keep their BOTTOM row lit, so a 1 px row still shows. */

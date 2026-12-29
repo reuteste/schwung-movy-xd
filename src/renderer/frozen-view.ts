@@ -11,14 +11,17 @@
 import type { FrozenViewVM } from '../seq/frozen-view-vm.js';
 import { WAVE_BOT, WAVE_TOP, waveSpans } from '../seq/frozen-view-vm.js';
 import { fontPrint, fontWidth } from '../font/index.js';
-import { drawBankBar, drawHeader } from './header.js';
+import { drawBankBar, drawHeader, drawTabHeader } from './header.js';
 import { W } from './layout.js';
 
 const MARK_GAP = 3;
 
 export function renderFrozenView(vm: FrozenViewVM): void {
     clear_screen();
-    drawHeader(vm.label + ' ' + vm.tag, vm.name ? vm.name.toUpperCase() : null, true);
+    const name = vm.name.toUpperCase();
+    /* Inverted while it is live: a value under your hand, or the capture. */
+    if (vm.held || vm.recording) drawHeader(vm.label + ' ' + vm.tag, name || null, true);
+    else drawTabHeader(vm.label.slice(1), vm.tag, name);
     drawBankBar(vm.slot, vm.slotCount);
     if (vm.empty) {
         const t = 'EMPTY CLIP';

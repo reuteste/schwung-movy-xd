@@ -5,9 +5,9 @@
  * it keep the frame alive while content is showing; *Tick() ages them. */
 
 import { drawJogToast } from '../renderer/overlay.js';
-import { W, HEADER_H, BAND_Y, BAND_H } from '../renderer/layout.js';
+import { W, HEADER_H, TOAST_Y, TOAST_H } from '../renderer/layout.js';
 import { fontPrint, fontWidth } from '../font/index.js';
-import { songBandTokens, songBandVisible, songTerminal } from './song.js';
+import { SONG_GAP, songBandTokens, songBandVisible, songTerminal } from './song.js';
 import { seqState } from './state.js';
 
 export { drawLoopStrip, playheadX, stripPlayheadX, stripWindow } from './loop-strip.js';
@@ -107,9 +107,9 @@ export function resetSeqToast(): void {
  * Unlike the Loop strip this does NOT repaint every tick: nothing in it moves
  * between scene changes. songBandTick draws only when the content changed, or
  * when the view underneath was repainted over it. */
-/* The band sits inside the bottom toast's rows (layout.ts BAND_Y): anything
- * taller overlaps live UI above it. */
-const SONG_GAP = 2;
+/* The band takes the bottom toast's rows: anything taller overlaps live UI
+ * above it. */
+const LEAD_GAP = 4;
 
 let lastSongSig = '';
 
@@ -121,9 +121,9 @@ function songBandSig(): string {
 /** The inverted bottom band with its leading word; returns where tokens start.
  *  Shared by the Song band and the AI preview selector (ai/preview-render.ts). */
 export function drawBandLead(lead: string): number {
-    fill_rect(0, BAND_Y, W, BAND_H, 1);       // inverted band, as the toast draws
-    fontPrint(2, BAND_Y + 1, lead, 0);
-    return 2 + fontWidth(lead) + SONG_GAP * 2;
+    fill_rect(0, TOAST_Y, W, TOAST_H, 1);     // inverted band, as the toast draws
+    fontPrint(2, TOAST_Y + 1, lead, 0);
+    return 2 + fontWidth(lead) + LEAD_GAP;
 }
 
 /** One band entry at x; `current` is boxed. Returns the x after it, or -1 when
@@ -133,11 +133,13 @@ export function drawBandToken(x: number, label: string, current: boolean, gap = 
     if (x + w > W - 1) return -1;
     if (current) {
         /* Boxed rather than inverted again: the band is already inverted,
-         * so the current entry is a hole punched back through it. */
-        fill_rect(x - 1, BAND_Y, w + 2, BAND_H, 0);
-        fontPrint(x, BAND_Y + 1, label, 1);
+         * so the current entry is a hole punched back through it. It must
+         * leave the next label alone where the gap is tight. */
+        const pad = gap < 4 ? 1 : 2;
+        fill_rect(x - pad, TOAST_Y, Math.min(W, x + w + pad) - x + pad, TOAST_H, 0);
+        fontPrint(x, TOAST_Y + 1, label, 1);
     } else {
-        fontPrint(x, BAND_Y + 1, label, 0);
+        fontPrint(x, TOAST_Y + 1, label, 0);
     }
     return x + w + gap;
 }
@@ -152,7 +154,7 @@ export function drawSongBand(): void {
     const { tokens, leading } = songBandTokens(
         seqState.songScenes, seqState.songPos, W - x - 2 - endW, fontWidth);
     if (leading) {
-        fontPrint(x, BAND_Y + 1, '.', 0);
+        fontPrint(x, TOAST_Y + 1, '.', 0);
         x += fontWidth('.') + SONG_GAP;
     }
     for (const t of tokens) {
@@ -161,7 +163,7 @@ export function drawSongBand(): void {
         x = next;
     }
     if (end) {
-        fontPrint(x + SONG_GAP, BAND_Y + 1, 'END', 0);
+        fontPrint(x + SONG_GAP, TOAST_Y + 1, 'END', 0);
     }
 }
 

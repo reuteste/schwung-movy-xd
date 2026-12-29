@@ -376,6 +376,13 @@ export function occHasStep(step: number): boolean {
     return (seqState.occ[step >> 3] & (0x80 >> (step & 7))) !== 0;
 }
 
+/** A number that moves when the occupancy does: a repaint check, every tick. */
+export function occSum(bytes: Uint8Array = seqState.occ): number {
+    let h = 0;
+    for (let i = 0; i < bytes.length; i++) h = (Math.imul(h, 31) + bytes[i]) | 0;
+    return h;
+}
+
 export function occToggleStep(step: number): void {
     if (step < 0 || step > 255) return;
     seqState.occ[step >> 3] ^= 0x80 >> (step & 7);

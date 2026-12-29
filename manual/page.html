@@ -124,9 +124,9 @@ Track buttons | A **track button** | Selects the track. Hold it to look at a tra
 Jog wheel | In the chain, turn the **jog wheel** | Goes from place to place.
 Jog wheel | In the chain, click the **jog wheel** | Opens the pages of the module, or the browser if the place is empty.
 Shift | In the chain, **Shift** + click | Opens the browser to replace the module. `NONE` empties the place.
-Jog wheel | In the browser, turn and click the **jog wheel** | Chooses and loads. **Back** cancels. **Undo** brings the old module back, with its settings.
+Jog wheel | In the browser, turn and click the **jog wheel** | Chooses and loads. The small square marks the module that is loaded. **Back** cancels. **Undo** brings the old module back, with its settings.
 }}
-</div><div class="stackd">{{screen chain_empty | An empty place of the chain}}<p class="small">An empty place. Click to add a module.</p>{{screen chain | The synth's place in the chain, with its first page of knobs}}</div></div>
+</div><div class="stackd">{{screen chain_empty | An empty place of the chain}}<p class="small">An empty place. Click to add a module.</p>{{screen chain | The synth's place in the chain, with its first page of knobs}}{{screen browse_view | The browser: Forge is loaded, Hera is under the cursor}}</div></div>
 <h3 id="pages">Pages of knobs</h3>
 <div class="two"><div>
 <p>Every module shows its parameters eight at a time, one for each knob. Envelopes, filters and samples are drawn as pictures.</p>
@@ -200,7 +200,7 @@ Delete | **Delete** + **chord pad** | Clears the pad.
 <dl class="knobs"><dt>ROWS</dt><dd>`1`, `2` or `ALL` rows of chords, for 8, 16 or 32 chords</dd><dt>SOURCE</dt><dd>`USER`: your own chords. `KEY`: one chord on each note of the key, made for you. They move with `ROOT` and `KEY` and cannot be edited.</dd><dt>VOICING</dt><dd>For `KEY`: `TRIAD`, `7TH`, `SUS2`, `SUS4`, `9TH` or `POWER`. With more rows, each row has the next one.</dd></dl>
 </div><div class="stackd">{{pads chords | Five chords of a track in A minor. The first is held (green), and its notes are white on the keys below. Dim pads are free.}}</div></div>
 <h3 id="keyboard">MIDI keyboard</h3>
-<p>Connect a keyboard to Move's USB-A port. It plays the selected track on any MIDI channel, and you can record with it. On a drum track, C1 plays pad 1, C#1 pad 2 and so on. The pitch wheel is recorded, the mod wheel only plays. Aftertouch and MIDI clock are ignored.</p>
+<p>Connect a keyboard to Move's USB-A port. It plays the selected track on any MIDI channel, and you can record with it. On a drum track, C1 plays pad 1, C#1 pad 2 and so on. The pitch wheel is recorded, but not on a drum track. The mod wheel only plays. Aftertouch and MIDI clock are ignored.</p>
 </div></section>
 
 <section id="steps"><div class="in"><h2>Steps and clips</h2>
@@ -240,7 +240,7 @@ Steps | In Loop view, press two **steps** together | Loops everything from one t
 Copy | In Loop view, hold **Copy**, press a **step**, then another | Copies the bar.
 Delete | In Loop view, hold **Delete**, press a **step** | Clears the bar.
 }}
-<p>Notes outside the loop are silent, but they stay in the clip.</p>
+<p>Notes outside the loop are silent, but they stay in the clip. Dotted lines mark the bars, or the beats when the loop is one bar. Above four bars, only the line at the bottom shows them.</p>
 </div><div class="stackd">{{screen note_view_chords | Loop view: the chords of a clip as a piano roll}}{{screen note_view_drums | Loop view with drums}}</div></div>
 <h3 id="clippage">Clip page</h3>
 <div class="two"><div>
@@ -248,7 +248,8 @@ Delete | In Loop view, hold **Delete**, press a **step** | Clears the bar.
 Shift | **Shift** + **step 3** | Opens the page of this clip. Not in Session.
 }}
 <dl class="knobs"><dt>SCALE</dt><dd>Speed of the clip, from an eighth to four times</dd><dt>LEN</dt><dd>Length in steps, up to 256</dd><dt>TRANS</dt><dd>All notes up or down, by as much as 36 half steps. Not for drums.</dd><dt>QUANT</dt><dd>How close the notes play to the grid</dd></dl>
-</div><div class="stackd">{{screen page_clipparams | The Clip page}}</div></div>
+<p style="margin-top:18px">Below the knobs are the steps of the clip. Tall steps have a note. Dotted ones lie outside the loop: they are silent, but they stay in the clip. On a drum track you see the selected pad.</p>
+</div><div class="stackd">{{screen page_clipparams_cut | The Clip page: LEN 24 cuts off the last eight steps}}</div></div>
 <h3 id="quantize">Quantize</h3>
 <div class="two"><div>
 <p>Quantize is a setting of the clip. Your own timing is kept, so you can go back at any time. At `0%` you hear what you played, at `100%` all notes are on the grid.</p>
@@ -287,7 +288,7 @@ Delete | Hold **Delete**, touch a **knob** | Clears the locks and the automation
 Jog wheel | Hold a **step** with a note, turn the **jog wheel** left, past the first page | Opens the Step page. The next step you hold opens there too, until you turn away.
 }}
 <dl class="knobs"><dt>VEL</dt><dd>Velocity</dd><dt>LEN</dt><dd>Length. `FIT` lasts until the same note plays again, or until the loop ends.</dd><dt>PROB</dt><dd>The chance that the step plays, 10 to 100 %</dd><dt>COND</dt><dd>On which passes of the loop it plays. `2:4` is the second of every four. Up to `8:8`.</dd><dt>INV</dt><dd>Turns the condition around: `2:4` then plays on all passes but the second.</dd><dt>PITCH</dt><dd>The note. In a chord all notes move together.</dd><dt>LEG</dt><dd>`TIE` holds the note until the next one begins. `SLIDE` holds it a little longer, so that a synth with legato glide slides into the next note.</dd><dt>BEND</dt><dd>Pitch bend. It glides from step to step. How far it goes is set in the synth.</dd></dl>
-<p style="margin-top:18px">On a drum track the settings belong to the selected voice, and the last three do nothing.</p>
+<p style="margin-top:18px">On a drum track the settings belong to the selected voice. `PITCH`, `LEG` and `BEND` are off there and show `-`. If the clip has bends from before the track was drums, they stay in the clip but do not play.</p>
 <p>The glide of a slide comes from the synth. It works with Hush1 when Portamento is on Auto, with Chordism when Glide Legato is on, and with Plaits when Legato is on.</p>
 </div><div class="stackd">{{screen step page | The Step page: a chance of 60 percent, on the second of every four passes}}</div></div>
 </div></section>
@@ -516,7 +517,7 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td><a href="#type">Track types</a></td><td>Make any track a keyboard, a drum kit, a one-note synth or an audio track. In Movy the synth alone decides.</td></tr>
 <tr><td><a href="#type">Shared synths</a></td><td>With `NOTES TO`, a track plays the synth of another track.</td></tr>
 <tr><td><a href="#chords">Chord pads</a></td><td>Save your own chords on the pads, or let Movy XD make them from the key.</td></tr>
-<tr><td><a href="#steppage">More for each step</a></td><td>Pitch, tie, slide and pitch bend, next to the velocity, length, chance and condition that Movy has. The pitch wheel of a MIDI keyboard is recorded.</td></tr>
+<tr><td><a href="#steppage">More for each step</a></td><td>Pitch, tie, slide and pitch bend for melodic tracks, next to the velocity, length, chance and condition that Movy has. The pitch wheel of a MIDI keyboard is recorded.</td></tr>
 <tr><td><a href="#macros">Macros</a></td><td>Eight knobs that each move up to eight parameters on any tracks, also from a MIDI controller.</td></tr>
 <tr><td><a href="#sounds">Saved sounds</a></td><td>Save the chain of a track under a name, and load it on any track in any Set. You hear a sound before you choose it.</td></tr>
 <tr><td><a href="#stems">Stems</a></td><td>Record every track to a WAV file of its own.</td></tr>
@@ -530,6 +531,8 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td>A note played just before the end of the loop can make the clip a bar longer.</td><td>It goes on the first step of the loop.</td></tr>
 <tr><td>Link does not start on AbletonOS 3.16.</td><td><a href="#link">Link</a> works there.</td></tr>
 <tr><td>Each screen has a header and hints of its own.</td><td>All of them share one look. The tab at the top left says where you are: the number of the track, `MASTER`, or the name of the menu.</td></tr>
+<tr><td>The module browser is a list in small letters.</td><td>It has four <a href="#tracks">large rows</a> beside a picture of the place, and marks the module that is loaded.</td></tr>
+<tr><td>The Clip page has four knobs, and Loop view shows the notes.</td><td>The <a href="#clippage">Clip page</a> also shows the steps of the clip, and <a href="#loop">Loop view</a> has dotted lines for the bars.</td></tr>
 <tr><td>Made for Schwung 1.9.4.</td><td>Made for Schwung 1.12.0. It is a module of its own, with <a href="#movy">its own Sets</a>.</td></tr>
 </tbody></table>
 <p>The <a href="https://github.com/reuteste/schwung-movy-xd/blob/main/CHANGELOG.md">changelog</a> has every detail.</p>

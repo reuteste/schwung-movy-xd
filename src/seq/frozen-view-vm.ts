@@ -50,6 +50,8 @@ export type FrozenViewVM = {
     marks?: number[];
     /** What is pressed or held, as columns [x0, x1): drawn inverted (X9). */
     hilite?: [number, number];
+    /** `name` is a value under your hand (a knob, a slice, a step). */
+    held?: boolean;
 };
 
 /** Peak of `wave` over steps [s0, s1) of the clip. */
@@ -68,22 +70,20 @@ function selectedSlot(track: number): { slot: number; exists: boolean } {
     return { slot, exists: !!st && (st.exist & (1 << slot)) !== 0 };
 }
 
-/** The header name of an audio track: a knob's value, what is pressed (X9),
- *  or its input level while armed. */
-function audioName(track: number): string {
-    const r = audioClipReadout();
-    if (r) return r;
-    const h = audioHighlight(track, audioTakeLength(track));
-    if (h) return h.label;
+/** The header name of an audio track: a knob's value or what is pressed (X9),
+ *  both `held`, or its input level while armed. */
+function audioName(track: number): { name: string; held: boolean } {
+    const under = audioClipReadout() ?? audioHighlight(track, audioTakeLength(track))?.label;
+    if (under) return { name: under, held: true };
     const l = audioInputLevel();
-    return l < 0 ? 'AUDIO' : 'IN ' + Math.min(100, Math.round(l / 10)) + '%';
+    return { name: l < 0 ? 'AUDIO' : 'IN ' + Math.min(100, Math.round(l / 10)) + '%', held: false };
 }
 
 export function buildFrozenViewVM(track: number, chainIdx: number, slotCount: number): FrozenViewVM {
     const { slot, exists } = selectedSlot(track);
     const audio = trackIsAudio(track);
-    const name = audio ? audioName(track) : frozenName(track);
     if (audio) {
+        const { name, held } = audioName(track);
         const a = exists && seqState.lenSteps > 0 ? audioLayout(track, slot, WAVE_COLS, NONE) : null;
         const steps = audioTakeLength(track);
         const colOf = (s: number): number => Math.max(0, Math.min(WAVE_COLS, Math.round((s / steps) * WAVE_COLS)));
@@ -91,7 +91,7 @@ export function buildFrozenViewVM(track: number, chainIdx: number, slotCount: nu
         const marks = a && steps > 0 ? audioSliceBounds().slice(0, -1).map(colOf) : undefined;
         const hilite: [number, number] | undefined = h ? [colOf(h.start), Math.max(colOf(h.start) + 1, colOf(h.start + h.len))] : undefined;
         return { label: 'T' + (track + 1), name, slot: chainIdx, slotCount, tag: audioPageName(), recording: false,
-                 cols: a ? a.cols : new Array(WAVE_COLS).fill(NONE), empty: !exists, region: a?.region, marks, hilite };
+                 cols: a ? a.cols : new Array(WAVE_COLS).fill(NONE), empty: !exists, region: a?.region, marks, hilite, held };
     }
     const wave = !exists || seqState.lenSteps <= 0 ? null : frozenWave(track, slot);
     const cols = new Array(WAVE_COLS).fill(NONE);
@@ -111,7 +111,7 @@ export function buildFrozenViewVM(track: number, chainIdx: number, slotCount: nu
             cols[x] = peakOver(wave, s0, s0 + span / width);
         }
     }
-    return { label: 'T' + (track + 1), name, slot: chainIdx, slotCount,
+    return { label: 'T' + (track + 1), name: frozenName(track), slot: chainIdx, slotCount,
              cols, empty: !exists, recording: false, tag: 'FROZEN' };
 }
 

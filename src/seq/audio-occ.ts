@@ -7,7 +7,7 @@
  * shows. A ONE-SHOT clip is melodic and shows every note already. */
 
 import { trackIsAudio } from '../track/track-type.js';
-import { seqState } from './state.js';
+import { occSum, seqState } from './state.js';
 
 const all = new Uint8Array(32);
 
@@ -21,5 +21,8 @@ export function audioOccOther(t: number, step: number): boolean {
     if (!trackIsAudio(t) || seqState.watchLane < 0 || step < 0 || step > 255) return false;
     return (all[step >> 3] & (0x80 >> (step & 7))) !== 0;
 }
+
+/** Moves when any lane's events do (`occSum`). */
+export function audioOccSum(): number { return occSum(all); }
 
 export function resetAudioOcc(): void { all.fill(0); }

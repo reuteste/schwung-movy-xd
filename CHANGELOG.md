@@ -14,6 +14,36 @@ far. Earlier work is summarised in the timeline below for context.
 
 ## [Unreleased]
 
+### Changed
+
+- **Module browser**: four large rows in Schwung's 6x12 face beside a picture of
+  the slot (synth, MIDI effect or audio effect), where it had six small ones.
+  The tab names the slot and the loaded module stands beside it, with the
+  position in the list on the right. A small square marks the loaded module. A
+  name too long for the large face is drawn small.
+- **Clip Parameters shows the clip**: its steps fill the lower half, tall for a
+  note, short for an empty step, dotted for a note outside the loop, so LEN
+  shows what it cuts off. The header gives the length (`1 BAR + 8`), or on a
+  drum track the pad whose steps these are. An audio clip shows every event.
+- **Audio and frozen tracks have the tab header** of the other screens. It is
+  inverted only while a knob, slice or step is held, and while freezing.
+- **Bar lines in the Loop view and in a generator's versions**: a dotted line at
+  each bar up to four bars, at each beat in a loop of one bar.
+- **The SONG, GEN and hold bands are 7 px high**, like every other bottom band,
+  so their letters no longer touch the edge. The scene numbers stand further
+  apart, so a long song shows a few less at once.
+
+### Fixed
+
+- **LEG on a drum pad showed options it could not set** (issue 1): OFF, TIE and
+  SLIDE ran past under the hand and it fell back to OFF. A drum hit has no next
+  note to tie or slide into, so LEG now reads `-` there and does not turn.
+- **BEND is off on drum tracks**: on the Step page it reads `-` like PITCH and
+  LEG, where its dial moved under the hand and fell back. A clip that was given
+  bends while its track was melodic no longer bends the whole kit once the track
+  is drums; the bends stay in the clip and play again on a melodic track.
+  ENGINE_VERSION 0.154.0.
+
 ## [0.39.0] — 2026-12-29
 
 The first release of **Movy XD**, a fork of Movy 0.38.1.

@@ -50,6 +50,8 @@ import * as lfo from '/data/UserData/schwung/shared/param_pages/lfo_page.mjs';
 // @ts-ignore
 import * as lvm from '/data/UserData/schwung/shared/lane_voice_map.mjs';
 // @ts-ignore
+import * as tz from '/data/UserData/schwung/shared/param_pages/font_tamzen6x12.mjs';
+// @ts-ignore
 import * as kdf from '/data/UserData/schwung/shared/param_pages/knob_direction_filter.mjs';
 
 /** Everything movy uses from param_pages. Typed loosely on purpose: these are
@@ -115,6 +117,20 @@ const lib: SchwungLib = {
 };
 
 export function schwungLib(): SchwungLib { return lib; }
+
+/** Schwung's 6x12 face, the one its big values are drawn in (`big-font.ts`). */
+export interface SchwungBigFont {
+    fontPrint(ctx: { fillRect(x: number, y: number, w: number, h: number, c: any): void },
+              x: number, y: number, text: string, color: number): void;
+    fontWidth(text: string): number;
+    missingGlyphs(text: string): Set<string>;
+}
+
+const bigFont: SchwungBigFont = {
+    fontPrint: tz.fontPrint, fontWidth: tz.fontWidth, missingGlyphs: tz.missingGlyphs,
+};
+
+export function schwungBigFont(): SchwungBigFont { return bigFont; }
 
 /*
  * SCHWUNG'S OWN LFO PAGE — the contract its Slot Settings and Master FX

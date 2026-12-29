@@ -120,6 +120,10 @@ await esbuild.build({
         resolve(root, 'src/renderer/kit.ts'),
         resolve(root, 'src/renderer/keys-view.ts'),
         resolve(root, 'src/renderer/browse-view.ts'),
+        resolve(root, 'src/browser/browse-vm.ts'),
+        resolve(root, 'src/seq/clip-map-vm.ts'),
+        resolve(root, 'src/renderer/clip-map-view.ts'),
+        resolve(root, 'src/renderer/big-font.ts'),
         /* The other browser — the one a file parameter dives into. An entry
          * point for the same reason as its sibling: the screenshot scene has to
          * render it, and folded into a chunk there is no path to import. */

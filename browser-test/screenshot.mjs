@@ -33,7 +33,7 @@ const ACTUAL_DIR = join(__dir, 'screenshots', 'actual');
 const UPDATE     = process.argv.includes('--update');
 
 const PRESETS = [
-    'keys_view', 'browse_view', 'browse_scrolled', 'browse_empty', 'session_booting', 'session_loading', 'session_modules',
+    'keys_view', 'browse_view', 'browse_short', 'browse_scrolled', 'browse_empty', 'session_booting', 'session_loading', 'session_modules',
     'session_sounds', 'session_preparing', 'session_failed', 'session_failed_mismatch', 'versions_empty',
     'versions_list', 'versions_confirm', 'sets_list', 'sets_long_names', 'sets_confirm',
     'chain_synth', 'chain_empty', 'chain_jog_toast', 'knobs_jog_toast', 'chain_t2',
@@ -46,7 +46,7 @@ const PRESETS = [
     'ai_preview_orig', 'ai_preview_opt1', 'ai_preview_opt3', 'ai_preview_var8', 'ai_preview_scrolled', 'ai_hold_progress_50', 'ai_hold_variation_50', 'ai_hold_double_50', 'ai_hold_newclip_50',
     'cpu-movy-tracks', 'cpu-unsplit-module', 'cpu-overscale',
     'cpu-empty', 'cpu-sends', 'cpu-sends-quiet', 'cpu-master', 'cpu-frozen', 'leave_modal',
-    'power_modal', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_clip_view', 'audio_steps_view', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
+    'power_modal', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
     'undo_empty', 'undo_unavailable', 'clip-undo-toast', 'track_volume_unity',
     'track_volume_quiet', 'track_volume_min', 'track_volume_max', 'master_volume',
     'font_5x3_all', 'font_small_all', 'font_big_all_1', 'font_big_all_2', 'page_body', 'page_body_panel',
@@ -54,7 +54,7 @@ const PRESETS = [
     'page_config_filter', 'page_config_mix', 'page_config_mod', 'page_sample',
     'page_mod_cell', 'page_mod_cell_held', 'page_held_lock', 'page_lane_unheld',
     'page_held_unassignable', 'page_held_enum', 'page_chrome_held', 'page_chrome_flip',
-    'page_chrome_file', 'page_clipparams', 'page_setparams', 'page_stepparams',
+    'page_chrome_file', 'page_clipparams', 'page_clipparams_cut', 'page_clipparams_long', 'page_clipparams_drum', 'page_setparams', 'page_stepparams', 'page_stepparams_drum',
     'page_master_chain', 'page_lane_mark', 'page_lane_mark_held', 'page_held_drum',
     'page_lfo', 'page_lfo_master', 'page_mix_returns', 'page_macro', 'macro_ranges', 'page_enum_list', 'mixer_p1', 'mixer_p2', 'mixer_held',
     'step_piano_triad', 'step_piano_adjacent', 'step_piano_wide', 'step_piano_spread', 'step_piano_empty',
@@ -72,13 +72,13 @@ const PAGE_SCENES = new Set(['page_body', 'page_body_p2', 'page_body_panel', 'pa
     'page_mod_cell', 'page_mod_cell_held',
     'page_held_lock', 'page_lane_unheld', 'page_held_unassignable', 'page_held_enum',
     'page_chrome_held', 'page_chrome_flip', 'page_chrome_file',
-    'page_clipparams', 'page_setparams', 'page_stepparams', 'page_master_chain',
+    'page_clipparams', 'page_clipparams_cut', 'page_clipparams_long', 'page_clipparams_drum', 'page_setparams', 'page_stepparams', 'page_stepparams_drum', 'page_master_chain',
     'page_lane_mark', 'page_lane_mark_held', 'page_held_drum',
     'page_lfo', 'page_lfo_master', 'page_mix_returns', 'page_macro', 'macro_ranges', 'page_enum_list', 'mixer_p1', 'mixer_p2', 'mixer_held']);
 
 /* Which mock preset backs each (possibly synthetic) screenshot. */
 const BASE = {
-        keys_view: 'test8', browse_view: 'test8', browse_scrolled: 'test8', browse_empty: 'test8', file_browse: 'test8',
+        keys_view: 'test8', browse_view: 'test8', browse_short: 'test8', browse_scrolled: 'test8', browse_empty: 'test8', file_browse: 'test8',
             chain_synth: 'test8', chain_empty: 'test8', chain_jog_toast: 'test8',
     knobs_jog_toast: 'test8', chain_t2: 'test8', chain_t4: 'test8',
                                 /* D14: knob 0 is an enum (Mode, at rest LP); the held step locks HP. */
@@ -106,7 +106,7 @@ const BASE = {
     'flags-top': 'test8', 'flags-scrolled': 'test8', gen_preview_knob: 'test8',
     ai_preview_orig: 'test8', ai_preview_opt1: 'test8', ai_preview_opt3: 'test8', ai_preview_var8: 'test8', ai_preview_scrolled: 'test8', ai_hold_progress_50: 'test8', ai_hold_variation_50: 'test8', ai_hold_double_50: 'test8', ai_hold_newclip_50: 'test8',
                                                                             lfo_chain: 'test8',         lfo_assign_toast: 'test8',
-    leave_modal: 'test8', power_modal: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
+    leave_modal: 'test8', power_modal: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
     master_volume: 'test8',
     track_volume_unity: 'test8', track_volume_quiet: 'test8',
     track_volume_min: 'test8', track_volume_max: 'test8',
@@ -122,11 +122,12 @@ const BASE = {
     /* Virtual components (SP-53) — no module port at all, so the mock is
      * irrelevant; movy's own state IS the contract. `test8` only because
      * every OTHER scene needs a named mock and the runner asks for one. */
-    page_clipparams: 'test8', page_setparams: 'test8',
+    page_clipparams: 'test8', page_clipparams_cut: 'test8', page_clipparams_long: 'test8', page_clipparams_drum: 'test8',
+    page_setparams: 'test8',
     mixer_p1: 'test8', mixer_p2: 'test8', mixer_held: 'test8',
     // SP-54: the step page's five cells are the held-trig mirror, never a
     // module's own params — same reasoning as its two Set/Clip Params siblings.
-    page_stepparams: 'test8',
+    page_stepparams: 'test8', page_stepparams_drum: 'test8',
     page_master_chain: 'test16',
 };
 
@@ -247,6 +248,9 @@ const { renderFileBrowseView } = await import('../dist/esm/renderer/file-browse-
 const { renderChainView }  = await import('../dist/esm/renderer/chain-view.js');
 const { buildStepPageVM }  = await import('../dist/esm/seq/step-page-vm.js');
 const { headerOnlyVM }     = await import('../dist/esm/seq/header-vm.js');
+const { NV_BOT_BAND }      = await import('../dist/esm/seq/note-layout.js');
+const { buildClipMapVM }   = await import('../dist/esm/seq/clip-map-vm.js');
+const { renderClipMap }    = await import('../dist/esm/renderer/clip-map-view.js');
 const { setStepPageSelected, resetStepPage } = await import('../dist/esm/seq/step-page.js');
 const { seqState, resetSeqState }      = await import('../dist/esm/seq/state.js');
 const { appState }                     = await import('../dist/esm/app/state.js');
@@ -313,7 +317,8 @@ Date.now = () => (nowOverride === null ? REAL_NOW() : nowOverride);
 
 /* Each helper sets lastRender so the post-state settle repaints THIS view. */
 function showKeys()  { lastRender = () => renderKeysView(model.getModuleName(), 60, midiName); lastRender(); }
-function showBrowse(mods, idx) { lastRender = () => renderBrowseView(mods, idx); lastRender(); }
+function showBrowse(vm) { lastRender = () => renderBrowseView(vm); lastRender(); }
+const namesOf = (s) => s.split('|').map((name) => ({ name }));
 function showChain(chainIndex, jogTouched, activeSlot) {
     const label = 'T' + ((activeSlot ?? 0) + 1);
     lastRender = () => renderChainView(
@@ -455,10 +460,15 @@ function applyView(preset) {
             lastRender(); break;
         }
         /* A list longer than the screen: its scrollbar, long names cut clear of it. */
-        case 'browse_scrolled':  showBrowse(Array.from({ length: 24 }, (_, i) => (
-            { name: i % 3 ? 'Module ' + (i + 1) : 'A Module With A Rather Long Name ' + (i + 1) })), 12); break;
-        case 'browse_empty':     showBrowse([], 0); break;
-        case 'browse_view':      showBrowse([{ name: 'Plaits' }, { name: 'Wurl' }, { name: 'Bass' }], 1); break;
+        case 'browse_scrolled':  showBrowse({ slot: 'FX 1', icon: 'effect', loaded: 12, loadedName: 'Module 13', index: 12,
+            modules: Array.from({ length: 24 }, (_, i) => (
+                { name: i % 3 ? 'Module ' + (i + 1) : 'A Module With A Rather Long Name ' + (i + 1) })) }); break;
+        case 'browse_empty':     showBrowse({ slot: 'SYNTH', icon: 'synth', loaded: -1, loadedName: '', index: 0, modules: [] }); break;
+        case 'browse_view':      showBrowse({ slot: 'SYNTH', icon: 'synth', loaded: 7, loadedName: 'Forge', index: 8,
+            modules: namesOf('NONE|303|9W9|Braids|Chordism|Dexed|DrumRack32|Forge|Hera|Mini-JV|MrDrums|MrSample|OB-Xd|Plaits|Surge XT|Wurl') }); break;
+        /* Everything on screen: no scrollbar, the rows reach the edge. */
+        case 'browse_short':     showBrowse({ slot: 'MIDI FX', icon: 'midi', loaded: 0, loadedName: 'NONE', index: 1,
+            modules: namesOf('NONE|Arp|Chord Memory') }); break;
         /* The other browser: the one a FILE parameter opens, which is what "hold
          * the knob and click the jog" lands on. The cursor sits on a file rather
          * than the ".." row so the selection bar is over a loadable entry. */
@@ -539,7 +549,7 @@ function applyView(preset) {
             seqState.playing = true; seqState.posTick = sc.posTick;
             seqState.noteHash = preset;
             seedNoteViewForTest(sc.notes);
-            lastRender = () => { clear_screen(); noteViewTick(true); drawPreviewStrip(idx, labels, vis); };
+            lastRender = () => { clear_screen(); noteViewTick(true, Date.now(), NV_BOT_BAND); drawPreviewStrip(idx, labels, vis); };
             lastRender();
             break;
         }
@@ -555,7 +565,7 @@ function applyView(preset) {
             seqState.noteHash = preset;
             seedNoteViewForTest(sc.notes);
             seqHeaderAnnounce('HARMONY', 196, 'IV SEQ');
-            lastRender = () => { clear_screen(); drawSeqHeader(); noteViewTick(true); drawPreviewStrip(2, ['1', '2', '3', '4', '5', '6']); };
+            lastRender = () => { clear_screen(); drawSeqHeader(); noteViewTick(true, Date.now(), NV_BOT_BAND); drawPreviewStrip(2, ['1', '2', '3', '4', '5', '6']); };
             lastRender();
             break;
         }
@@ -571,7 +581,7 @@ function applyView(preset) {
             seqState.noteHash = preset;
             seedNoteViewForTest(sc.notes);
             seqHeaderAnnounce('GENERATOR: TURNAROUND', 196);
-            lastRender = () => { clear_screen(); drawSeqHeader(); noteViewTick(true); drawPreviewStrip(3, ['1', '2', '3', '4', '5', '6']); };
+            lastRender = () => { clear_screen(); drawSeqHeader(); noteViewTick(true, Date.now(), NV_BOT_BAND); drawPreviewStrip(3, ['1', '2', '3', '4', '5', '6']); };
             lastRender();
             break;
         }
@@ -782,6 +792,7 @@ function applyView(preset) {
          * Recorded silence is a flat line, so the recorded stretch reads whole. */
         /* An AUDIO track's clip page: the whole take, the region the clip
          * plays solid, the rest dimmed; a knob's value in the header. */
+        case 'audio_view':
         case 'audio_clip_view':
         case 'audio_steps_view': {
             const cols = Array.from({ length: 128 }, (_, x) => {
@@ -792,10 +803,10 @@ function applyView(preset) {
              * slice inverted, its name in the header. */
             const steps = preset === 'audio_steps_view';
             const vm = steps
-                ? { label: 'T5', name: 'SLICE 6', slot: 1, slotCount: 6, cols, empty: false, recording: false, tag: 'PLAY',
+                ? { label: 'T5', name: 'SLICE 6', slot: 1, slotCount: 6, cols, empty: false, recording: false, tag: 'PLAY', held: true,
                     region: [0, 128], marks: Array.from({ length: 16 }, (_, i) => i * 8), hilite: [40, 48] }
-                : { label: 'T5', name: 'START 2.1.1', slot: 1, slotCount: 6, cols, empty: false,
-                    recording: false, tag: 'PLAY', region: [32, 64] };
+                : { label: 'T5', name: preset === 'audio_view' ? 'AUDIO' : 'START 2.1.1', slot: 1, slotCount: 6, cols, empty: false,
+                    recording: false, tag: 'PLAY', held: preset !== 'audio_view', region: [32, 64] };
             lastRender = () => {
                 renderFrozenView(vm);
                 paintPlayheadColumn(44, frozenVmMod.WAVE_TOP, frozenVmMod.WAVE_BOT, frozenVmMod.waveSpans(vm, 44), true);
@@ -1389,17 +1400,30 @@ function applyView(preset) {
          * the same three functions the real render branch calls, so a
          * regression in any of them shows here as a pixel diff, not just in
          * the logic suite's assertions. */
-        case 'page_clipparams': {
+        case 'page_clipparams':
+        case 'page_clipparams_cut':      // LEN cuts the second bar in half
+        case 'page_clipparams_long':     // four rows, a loop inside them
+        case 'page_clipparams_drum': {   // the selected pad's steps
+            const beat = (bars) => Array.from({ length: bars * 16 }, (_, s) => s).filter((s) => [0, 2, 3, 6, 8, 10, 11, 14].includes(s % 16));
+            const [start, len, steps] = { page_clipparams: [0, 16, beat(1)], page_clipparams_cut: [0, 24, beat(2)],
+                page_clipparams_long: [32, 192, beat(16)], page_clipparams_drum: [0, 64, [4, 12, 20, 28, 31, 36, 44, 52, 60, 62, 63]] }[preset];
             resetSeqState();
-            seqState.clipScaleIdx = 4; seqState.lenSteps = 16; seqState.clipTranspose = 0;
+            seqState.clipScaleIdx = 4; seqState.lenSteps = len; seqState.clipTranspose = 0;
+            seqState.loopStart = start;
+            for (const s of steps) seqState.occ[s >> 3] |= 0x80 >> (s & 7);
+            const map = buildClipMapVM(0);
+            if (preset === 'page_clipparams_drum') map.label = 'PAD 5';
             schwungGridReload();
             const owner = pageOwnerForComponent(CLIP_PARAMS_COMPONENT);
             for (let i = 0; i < 12 * 60 && !owner.page; i++) owner.poll();
             if (!owner.page) throw new Error(preset + ': the contract never resolved');
             const body = schwungBodyFor(owner, false);
             if (!body) throw new Error(preset + ': claimed but no body — schwungBodyFor declined');
-            lastRender = () => renderKnobsView(headerOnlyVM('CLIP PARAMETERS'), false, 0,
-                body, schwungBankFor(owner, body), schwungChromeFor(owner, body, false));
+            lastRender = () => {
+                renderKnobsView(headerOnlyVM('CLIP PARAMETERS'), false, 0,
+                    body, schwungBankFor(owner, body), { ...schwungChromeFor(owner, body, false), pageLabel: map.label });
+                renderClipMap(map);
+            };
             lastRender();
             break;
         }
@@ -1451,16 +1475,21 @@ function applyView(preset) {
             if (preset === 'mixer_held') owner.page.knobTouch(2, false);
             break;
         }
-        case 'page_stepparams': {
+        case 'page_stepparams':
+        case 'page_stepparams_drum': {   // a drum pad's step: PITCH, LEG and BEND are not for it
             resetSeqState(); resetStepPage();
             seqState.holdVel = 100; seqState.holdGate = 96; seqState.holdGateMixed = false;
             seqState.holdProb = 100; seqState.holdCondA = 1; seqState.holdCondB = 1;
             seqState.holdInvert = false;
+            if (preset === 'page_stepparams_drum') seqState.watchLane = 36;
             setStepPageSelected(true);
             schwungGridReload();
             const owner = pageOwnerForComponent(STEP_PARAMS_COMPONENT);
             for (let i = 0; i < 12 * 60 && !owner.page; i++) owner.poll();
             if (!owner.page) throw new Error(preset + ': the contract never resolved');
+            if (preset === 'page_stepparams_drum') {   // LEG under the hand, turned as far as SLIDE would be
+                owner.page.knobTouch(6, true); owner.page.knobTurn(6, 48); owner.poll();
+            }
             const body = schwungBodyFor(owner);
             if (!body) throw new Error(preset + ': claimed but no body — schwungBodyFor declined');
             lastRender = () => renderKnobsView(buildStepPageVM(), false, 0,

@@ -3,19 +3,19 @@
  * value moves every tick); when it goes away the view repaints under it. */
 
 import { appState } from '../app/state.js';
-import { W, BAND_Y, BAND_H } from '../renderer/layout.js';
+import { W, TOAST_Y, TOAST_H } from '../renderer/layout.js';
 import { fontPrint, fontWidth } from '../font/index.js';
 import { holdLabel, holdProgress } from './hold.js';
 
 let shown = false;
 
 export function drawHoldProgress(frac: number, label = holdLabel()): void {
-    fill_rect(0, BAND_Y, W, BAND_H, 1);
-    fontPrint(2, BAND_Y + 1, label, 0);
+    fill_rect(0, TOAST_Y, W, TOAST_H, 1);
+    fontPrint(2, TOAST_Y + 1, label, 0);
     const x0 = 6 + fontWidth(label);
     const w = W - x0 - 2;
-    fill_rect(x0, BAND_Y + 1, w, BAND_H - 2, 0);
-    fill_rect(x0 + 1, BAND_Y + 2, Math.round((w - 2) * frac), BAND_H - 4, 1);
+    fill_rect(x0, TOAST_Y + 1, w, TOAST_H - 2, 0);
+    fill_rect(x0 + 1, TOAST_Y + 2, Math.round((w - 2) * frac), TOAST_H - 4, 1);
 }
 
 export function holdProgressTick(now: number): void {

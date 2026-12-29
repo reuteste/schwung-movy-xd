@@ -58,9 +58,10 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         pads.audioPadEvent(S(5), true, 90);
         vm = fv.buildFrozenViewVM(4, SYNTH, 6);
         eq('a held slice pad is highlighted (X9)', JSON.stringify(vm.hilite), '[40,48]');
-        eq('and named in the header', vm.name, 'SLICE 6');
+        eq('and named in the header, as a value under your hand', vm.name + ' ' + vm.held, 'SLICE 6 true');
         pads.audioPadEvent(S(5), false);
-        eq('let go: gone', fv.buildFrozenViewVM(4, SYNTH, 6).hilite, undefined);
+        vm = fv.buildFrozenViewVM(4, SYNTH, 6);
+        eq('let go: gone, and the header is a tab again', [vm.hilite, vm.held].join(), ',false');
 
         _log('\nTest: a HITS clip\'s marks are the engine\'s');
         se.parseStatusForTest('play=0 acl=0,0,0,3,0,0,60,20,0,64,-1,3,5 ahs=000000a00200');

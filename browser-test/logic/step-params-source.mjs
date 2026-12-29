@@ -191,9 +191,21 @@ _log('\nTest: the virtual source writes the held trig');
     ok('a drum lane: PITCH, LEG and BEND send nothing',
        !peekSeqCmdQueue().some((o) => o.startsWith('etrn') || o.startsWith('eleg') || o.startsWith('aset')));
 
+    /* The page draws a turn before it is written, so LEG offers nothing to
+     * turn to: TIE and SLIDE ran past and could not be set (issue 1). */
+    const cell = (k) => JSON.parse(source.getParam(key('chain_params'))).find((p) => p.key === k);
+    const legOptions = () => cell('leg').options.join(',');
+    const bare = () => ['pitch', 'leg', 'bend'].map((k) => cell(k).display ?? 'widget').join(',');
+    eq('a drum lane: LEG has no options', legOptions(), '-');
+    eq('a drum lane: all three are text, no box or dial to turn', bare(), 'big,big,big');
+    seqState.holdBend = 84;   // a lock from before the track was drums
+    eq('a drum lane: BEND reads "-"', source.formatValue(key('bend'), '20', 'cell'), '-');
+
     /* TIE and SLIDE are one knob, LEG (X8 took the room): OFF, TIE, SLIDE. */
     reset();
     editStepDown(0);
+    eq('a melodic step: LEG has its three', legOptions(), 'OFF,TIE,SLIDE');
+    eq('a melodic step: LEG keeps its box, BEND its dial', bare(), 'big,widget,widget');
     eq('LEG reads OFF', source.getParam(key('leg')), '0');
     source.setParam(key('leg'), '1');
     eq('TIE writes leg 1', seqState.holdLeg, 1);

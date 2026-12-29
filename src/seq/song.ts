@@ -113,6 +113,10 @@ function entryEnd(scenes: number[], pos: number): number {
     return i;
 }
 
+/** Pixels between the band's scene numbers: the boxes of two that both play
+ *  (one scene pressed twice) meet and read as one. */
+export const SONG_GAP = 4;
+
 /* The song as display tokens, windowed to `maxW` pixels so the entry now
  * playing and the one after it are always on screen — you should never have to
  * guess where in the arrangement you are. The window then fills leftward with
@@ -131,10 +135,9 @@ export function songBandTokens(
     const must = entryEnd(scenes, Math.min(curTo, scenes.length - 1)) - 1;
 
     const label = (i: number) => String(scenes[i] + 1);
-    const GAP = 2;
     const span = (a: number, b: number) => {
         let w = 0;
-        for (let i = a; i <= b; i++) w += (i > a ? GAP : 0) + width(label(i));
+        for (let i = a; i <= b; i++) w += (i > a ? SONG_GAP : 0) + width(label(i));
         return w;
     };
 
@@ -144,12 +147,12 @@ export function songBandTokens(
     let from = curFrom;
     let to = must;
     let used = span(from, to);
-    while (to < scenes.length - 1 && used + GAP + width(label(to + 1)) <= maxW) {
-        used += GAP + width(label(to + 1));
+    while (to < scenes.length - 1 && used + SONG_GAP + width(label(to + 1)) <= maxW) {
+        used += SONG_GAP + width(label(to + 1));
         to++;
     }
-    while (from > 0 && used + GAP + width(label(from - 1)) <= maxW) {
-        used += GAP + width(label(from - 1));
+    while (from > 0 && used + SONG_GAP + width(label(from - 1)) <= maxW) {
+        used += SONG_GAP + width(label(from - 1));
         from--;
     }
 

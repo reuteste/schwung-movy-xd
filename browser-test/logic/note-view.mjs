@@ -8,11 +8,11 @@
 import { appState, installMockEngine, uninstallMockEngine, eq, ok, _log } from './harness.mjs';
 
 export async function run() {
-    const { layoutNotes, columnSpans, NV_BOT } = await import('../../dist/esm/seq/note-layout.js');
+    const { layoutNotes, columnSpans, gridLines, NV_BOT, NV_BOT_BAND } = await import('../../dist/esm/seq/note-layout.js');
     const { parseNoteList, noteViewActive, noteViewTick, resetNoteView } =
         await import('../../dist/esm/seq/note-view.js');
     const { seqState, resetSeqState } = await import('../../dist/esm/seq/state.js');
-    const { stripWindow } = await import('../../dist/esm/seq/render.js');
+    const { stripWindow, resetSeqHeader } = await import('../../dist/esm/seq/render.js');
     const { VIEW_KNOBS, VIEW_MIXER } = await import('../../dist/esm/app/state.js');
     const BAR = 384, STEP = 24;
     const n = (step, steps, pitch) => ({ tick: step * STEP, gate: steps * STEP, pitch });
@@ -139,5 +139,43 @@ export async function run() {
     const hatch = layoutNotes(Array.from({ length: 256 }, (_, s) => n(s, 1, 60)),
         { fromBar: 0, bars: 16, segW: 8 }).runs;
     eq('a hatched 11 px row is 6 one-pixel spans', columnSpans(hatch, 5).length, 6);
+}
+
+/* ── bar and beat lines ──────────────────────────────────────────────────── */
+{
+    _log('\nnote view bar lines:');
+    const bars = (b) => ({ fromBar: 0, bars: b, segW: Math.floor(128 / b) });
+    const xs = (b) => gridLines(bars(b), []).map((l) => l.x).join();
+    eq('a line where each bar starts', [xs(2), xs(3), xs(4)].join(' '), '64 42,84 32,64,96');
+    eq('one bar shows its beats, with fewer dots', xs(1) + ' ' + (gridLines(bars(1), [])[0].ys.length < gridLines(bars(2), [])[0].ys.length), '32,64,96 true');
+    eq('more than 4 bars: the strip alone', xs(5) + xs(16), '');
+    const { runs } = layoutNotes([n(12, 4, 60), n(16, 4, 60)], bars(2));
+    const y0 = runs[0].y0, y1 = y0 + runs[0].h;
+    ok('no dot touches a note, nor fills the gap between two',
+       gridLines(bars(2), runs)[0].ys.every((y) => y < y0 - 1 || y > y1));
+
+    const { runs: low } = layoutNotes([n(0, 4, 36)], one, NV_BOT_BAND);
+    eq('over a generator\'s band the notes stand higher', low[0].y0 + low[0].h - 1, NV_BOT_BAND);
+
+    /* The playhead crosses every column, lines and notes: what it leaves
+     * behind is what a fresh paint draws. */
+    const eng = installMockEngine();
+    const saved = globalThis.fill_rect;
+    let fb = new Uint8Array(128 * 64);
+    globalThis.fill_rect = (x, y, w, h, c) => { for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) fb[b * 128 + a] = c; };
+    resetSeqState(); resetNoteView(); resetSeqHeader();
+    seqState.lenSteps = 64; seqState.loopMode = true;
+    appState.currentView = VIEW_KNOBS;
+    eng.notes = '0.384.60,384.384.60,768.96.64,1152.24.36'; seqState.noteHash = 'lines';
+    noteViewTick(true, 1000);
+    const fresh = fb.join('');
+    seqState.playing = true;
+    for (let x = 0; x < 128; x++) { seqState.posTick = x * 12; noteViewTick(false, 1001); }
+    ok('the playhead covers the dots', Array.from({ length: 59 }, (_, y) => fb[y * 128 + 127]).filter(Boolean).length === 59);
+    seqState.playing = false;
+    noteViewTick(false, 1002);
+    ok('and the dots are back when it has passed', fb.join('') === fresh && fresh.includes('1'));
+    globalThis.fill_rect = saved;
+    uninstallMockEngine(); resetSeqState(); resetNoteView();
 }
 }

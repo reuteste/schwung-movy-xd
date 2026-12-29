@@ -34,12 +34,6 @@ export const TOAST_Y  = 57;
 export const GRID_BODY_RECT = { x: 0, y: 10, w: W, h: 47 };
 export const TOAST_H  = 7;
 
-/* The Song and generator bands and the hold bar keep the older, shorter band:
- * the note view plays its notes and playhead down to row 58, straight above
- * them. */
-export const BAND_Y   = 58;
-export const BAND_H   = 6;
-
 /* Every list: rows of a glyph plus 2, the first one clear of the title rule. */
 export const LIST_ROW_H = 7;
 export const LIST_TOP   = 11;

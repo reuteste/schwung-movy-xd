@@ -42,6 +42,10 @@ import { STEP_PARAMS_COMPONENT } from '../chain/config.js';
 
 const asIndex = (v: string): number => Math.round(Number(v)) || 0;
 const LEG_LABELS = ['OFF', 'TIE', 'SLIDE'];
+/** A drum lane takes no PITCH, LEG or BEND: all three are a bare "-" there, with
+ *  no box or dial that would move under the hand and then fall back (issue 1). */
+const onDrumLane = (): boolean => seqState.watchLane >= 0;
+const bareOnDrums = (): 'big' | undefined => (onDrumLane() ? 'big' : undefined);
 
 const cells: VirtualCellSpec[] = [
     {
@@ -125,7 +129,9 @@ const cells: VirtualCellSpec[] = [
     },
     {
         /* TIE and SLIDE in one knob (X8 needed the room): OFF, TIE, SLIDE. */
-        key: 'leg', name: 'Leg', shortName: 'LEG', type: 'enum', options: LEG_LABELS,
+        key: 'leg', name: 'Leg', shortName: 'LEG', type: 'enum',
+        options: () => (onDrumLane() ? ['-'] : LEG_LABELS),
+        display: bareOnDrums,
         peek: false,
         /* Three options: at the enum rate (2) one flick crossed all of them.
          * 6 makes an option 24 raw units, so a flick lands on the next one. */
@@ -140,6 +146,7 @@ const cells: VirtualCellSpec[] = [
         /* One raw unit a value, as the macro knobs: at the int default (8) a
          * full sweep took 1000 raw units. */
         rawPerDetent: 1,
+        display: bareOnDrums,
         get: () => String(heldBend() ?? 0),
         set: (v) => applyStepBend(Number(v) || 0),
         format: () => formatBend(heldBend()),

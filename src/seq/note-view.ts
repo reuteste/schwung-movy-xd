@@ -12,7 +12,7 @@ import { W } from '../renderer/layout.js';
 import { paintPlayheadColumn } from '../renderer/playhead-column.js';
 import { appState, VIEW_CHAIN, VIEW_KEYS, VIEW_KNOBS } from '../app/state.js';
 import { paramGet } from '../host/param.js';
-import { columnSpans, hatchRows, layoutNotes, NV_BOT, NV_TOP, type NoteEv, type NoteRun } from './note-layout.js';
+import { columnSpans, gridLines, hatchRows, layoutNotes, NV_BOT, NV_BOT_BAND, NV_TOP, type GridLine, type NoteEv, type NoteRun } from './note-layout.js';
 import { drawSeqHeader, seqHeaderActive, stripPlayheadX, stripWindow } from './render.js';
 import { seqState } from './state.js';
 
@@ -25,6 +25,8 @@ let notes: NoteEv[] = [];
 let fetchedHash = '';
 let lastFetchMs = -FETCH_MS;
 let runs: NoteRun[] = [];
+let lines: GridLine[] = [];
+let bot = NV_BOT;
 let drawnKey = '';
 let playX = -1;
 
@@ -69,22 +71,34 @@ function liveNotes(): { list: NoteEv[]; heldEnd: number } {
     return { list, heldEnd };
 }
 
+function paintLine(l: GridLine, top: number): void {
+    for (const y of l.ys) if (y >= top) fill_rect(l.x, y, 1, 1, 1);
+}
+
 function paintColumn(x: number, top: number, inverted: boolean): void {
-    paintPlayheadColumn(x, top, NV_BOT, columnSpans(runs, x), inverted);
+    paintPlayheadColumn(x, top, bot, columnSpans(runs, x), inverted);
+    // The playhead is a solid line; the dots under it come back when it moves on.
+    if (!inverted) for (const l of lines) if (l.x === x) paintLine(l, top);
 }
 
 function paintAll(top: number): void {
-    fill_rect(0, NV_TOP, W, NV_BOT - NV_TOP + 1, 0);
+    fill_rect(0, NV_TOP, W, bot - NV_TOP + 1, 0);
+    for (const l of lines) paintLine(l, NV_TOP);
     for (const r of runs) {
         if (!r.hatched) fill_rect(r.x, r.y0, r.w, r.h, 1);
         else for (const y of hatchRows(r)) fill_rect(r.x, y, r.w, 1, 1);
     }
-    if (top > NV_TOP) drawSeqHeader();   // the announcement sits over the notes
+    if (top > NV_TOP) {                  // the announcement sits over the notes
+        fill_rect(0, NV_TOP, W, top - NV_TOP, 0);
+        drawSeqHeader();
+    }
 }
 
 /* Per tick while the view is up. `repainted` = the frame under it was redrawn
- * this tick (the view branch cleared the screen). */
-export function noteViewTick(repainted: boolean, nowMs: number = Date.now()): void {
+ * this tick (the view branch cleared the screen). `floor` = the lowest row: a
+ * generator's versions stand on their taller band. */
+export function noteViewTick(repainted: boolean, nowMs: number = Date.now(),
+                             floor = aiPreviewActive() ? NV_BOT_BAND : NV_BOT): void {
     refresh(nowMs);
     const win = stripWindow();
     const { list, heldEnd } = liveNotes();
@@ -93,9 +107,13 @@ export function noteViewTick(repainted: boolean, nowMs: number = Date.now()): vo
      * the tick, or a hold would repaint the whole view every tick. */
     const heldCol = heldEnd < 0 ? -1
         : Math.floor(((heldEnd - win.fromBar * 384) * win.segW) / 384);
-    const key = `${fetchedHash}|${notes.length}|${win.fromBar}|${win.bars}|${win.segW}|${heldCol}`;
+    const key = `${fetchedHash}|${notes.length}|${win.fromBar}|${win.bars}|${win.segW}|${heldCol}|${floor}`;
     if (repainted || key !== drawnKey) {
-        if (key !== drawnKey) runs = layoutNotes(list, win).runs;
+        if (key !== drawnKey) {
+            bot = floor;
+            runs = layoutNotes(list, win, bot).runs;
+            lines = gridLines(win, runs, bot);
+        }
         drawnKey = key;
         paintAll(top);
         playX = -1;
@@ -119,6 +137,7 @@ export function resetNoteView(): void {
     fetchedHash = '';
     lastFetchMs = -FETCH_MS;
     runs = [];
+    lines = [];
     drawnKey = '';
     playX = -1;
 }

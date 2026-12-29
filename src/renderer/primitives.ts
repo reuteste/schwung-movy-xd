@@ -64,16 +64,16 @@ export function hatchRect(x: number, y: number, w: number, h: number, color: num
     }
 }
 
-/** A small icon from rows of bits, the highest of `w` bits leftmost. One rect
- *  a run of lit pixels, not one a pixel. */
-export function drawBits(x: number, y: number, rows: number[], w: number, color: number): void {
+/** A small icon from rows of bits, the highest of `w` bits leftmost, `scale`
+ *  pixels a bit. One rect a run of lit pixels, not one a pixel. */
+export function drawBits(x: number, y: number, rows: number[], w: number, color: number, scale = 1): void {
     const top = 1 << (w - 1);
     for (let r = 0; r < rows.length; r++) {
         for (let c = 0; c < w; c++) {
             if (!(rows[r] & (top >> c))) continue;
             let e = c;
             while (e + 1 < w && rows[r] & (top >> (e + 1))) e++;
-            fill_rect(x + c, y + r, e - c + 1, 1, color);
+            fill_rect(x + c * scale, y + r * scale, (e - c + 1) * scale, scale, color);
             c = e;
         }
     }

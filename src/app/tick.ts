@@ -19,7 +19,9 @@ import { buildCpuPageVM } from '../seq/cpu-page-vm.js';
 import { cpuPageActive } from '../seq/cpu-page.js';
 import { keyboardState, baseNoteFor, padMapFor } from '../keyboard/state.js';
 import { isSounding } from '../keyboard/held-notes.js';
-import { browserState } from '../browser/state.js';
+import { buildBrowseVM } from '../browser/browse-vm.js';
+import { buildClipMapVM, clipMapSig } from '../seq/clip-map-vm.js';
+import { renderClipMap } from '../renderer/clip-map-view.js';
 import { CHAIN_SLOTS, isMasterMacroSlot, isMasterMixSlot, isMixSlot, MASTER_FX_SLOTS, CLIP_PARAMS_COMPONENT, MIXER_COMPONENT, SET_PARAMS_COMPONENT, STEP_PARAMS_COMPONENT } from '../chain/config.js';
 import { drumPadLedColor } from '../keyboard/leds.js';
 import { drumNoteOfPhys } from '../keyboard/drum-grid.js';
@@ -403,8 +405,9 @@ function cpuRepaintTick(): void {
 
 let lastClipSig = '';
 function clipSig(): string {
-    return [clipPageActive(), seqState.clipScaleIdx, seqState.lenSteps,
-        seqState.clipTranspose].join(',');
+    if (!clipPageActive()) return '';
+    return [seqState.clipScaleIdx, seqState.lenSteps, seqState.clipTranspose,
+        clipMapSig(appState.activeTrack.index)].join(',');
 }
 
 /* Same idea for the 4×4 drum grid: the drum-pad colors update at poll rate
@@ -843,11 +846,7 @@ function tickBody(): void {
             if (vst !== _schwungView) { _schwungView = vst; mlog('schwung-view ' + vst); }
         }
         if (appState.currentView === VIEW_BROWSE) {
-            // A browser opened from the master chain shows the master slot label.
-            const browseTitle = seqState.sessionMode
-                ? (MASTER_FX_SLOTS[mIdx]?.label ?? 'Module')
-                : (activeModel?.getModuleName() ?? 'Module');
-            renderBrowseView(browserState.modules, browserState.browseIndex, browseTitle);
+            renderBrowseView(buildBrowseVM(seqState.sessionMode ? masterModel : activeModel));
         } else if (appState.currentView === VIEW_FILE_BROWSE) {
             if (appState.fileBrowserState) renderFileBrowseView(appState.fileBrowserState);
         } else if (!sessionReady()) {
@@ -911,10 +910,14 @@ function tickBody(): void {
              * before this branch is, or the dive would never draw, the same way
              * VIEW_KNOBS sits after it for a module's own divable params. */
             const vm = headerOnlyVM('CLIP PARAMETERS');
+            const map = buildClipMapVM(appState.activeTrack.index);
             const chrome = schwungChromeFor(drawnPageOwner, schwungBody, false);
             renderKnobsView(vm, false, appState.activeTrack.index,
                             paramBodyFor(drawnPageOwner, schwungBody, lastAutoView),
-                            schwungBankFor(drawnPageOwner, schwungBody), chrome);
+                            schwungBankFor(drawnPageOwner, schwungBody),
+                            chrome && map ? { ...chrome, pageLabel: map.label } : chrome);
+            // An open option list (SCALE) lies over the lower half.
+            if (map && !drawnPageOwner.page?.peekOpen()) renderClipMap(map);
             jogToastShown = !!(chrome && chrome.footer);
             lightKnobRow(schwungBody);
         } else if (appState.currentView === VIEW_CPU) {

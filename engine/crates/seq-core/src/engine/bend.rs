@@ -5,7 +5,8 @@
 //! next step's lock, so a recorded bend sounds smooth rather than in 1/16
 //! stairs. A step with no lock keeps the value it reached; the loop's first
 //! step without one starts from centre. A track that stops, or the transport
-//! stopping, puts its synth back to centre.
+//! stopping, puts its synth back to centre. A drum track plays none: a clip
+//! bent while its track was melodic keeps its locks, silently.
 //!
 //! Recording: with Rec on, the external controller's bend (`ext_bend`, from
 //! movy-dsp's external input) writes a lock on the step the playhead is on,
@@ -62,7 +63,7 @@ impl Engine {
             if l.step == next { ahead = Some(l.val); }
         }
         let b = &mut self.bend;
-        if !any {
+        if !any || self.track_drum[ti] {
             b.from[ti] = BEND_CENTRE;
             b.to[ti] = BEND_CENTRE;
             return;

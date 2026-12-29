@@ -48,10 +48,10 @@ export interface VirtualCellSpec {
      *  or an enum square by construction rather than by choice. */
     viz?: Record<string, unknown>;
     /** Schwung's `display: "big"` (1.5.0): the value is read, not aimed, so it
-     *  draws in the big face — the text `format()` gives, else the option,
-     *  else the number. A declaration whose widest text cannot fit the cell
-     *  keeps the widget it would have had, so this cannot spill. */
-    display?: 'big';
+     *  draws in the big face: `format()`'s text, else the option, else the
+     *  number. Text too wide for the cell keeps the widget, so this cannot
+     *  spill. A FUNCTION where it depends on the lane, like `options`. */
+    display?: 'big' | (() => 'big' | undefined);
     /** Set false where the cell's square already shows the whole value, so the
      *  turn does not also raise the option panel over it — the old pages
      *  raised an overlay only for SCALE and KEY/MODE/LAYOUT, whose values are
@@ -117,7 +117,7 @@ export function createVirtualSource(componentKey: string,
             const entry: Record<string, unknown> = { key: c.key, name: c.name, type: c.type };
             if (c.shortName) entry.short_name = c.shortName;
             if (c.viz) entry.viz = c.viz;
-            if (c.display) entry.display = c.display;
+            entry.display = typeof c.display === 'function' ? c.display() : c.display;   // JSON drops an undefined
             if (c.type === 'enum') {
                 /* EVERY PAIR ON THESE PAGES IS ORDERED (Pad Layout, Note Mode
                  * …), so a two-option cell is set by direction rather than

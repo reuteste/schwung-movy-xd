@@ -40,7 +40,7 @@ Movy XD turns [Ableton Move](https://www.ableton.com/move/) into a groovebox for
 <td valign="top"><img src="manual/images/lfo.png" width="100%" alt="An LFO with its wave"><br><b>LFOs</b><br>Two for each track and two for the master effects.</td>
 </tr>
 <tr>
-<td valign="top"><img src="manual/images/loop.png" width="100%" alt="The chords of a clip as a piano roll"><br><b>Clips and loops</b><br>Eight clips per track, up to 16 bars each, with a loop you can move while it plays.</td>
+<td valign="top"><img src="manual/images/loop.png" width="100%" alt="The chords of a clip as a piano roll, with a dotted line at each bar"><br><b>Clips and loops</b><br>Eight clips per track, up to 16 bars each, with a loop you can move while it plays.</td>
 <td valign="top"><img src="manual/images/songs.png" width="100%" alt="A song of the scenes 1, 2, 2 and 3"><br><b>Scenes and songs</b><br>Launch a whole column of clips, and put scenes in a row to make a song.</td>
 </tr>
 <tr>
@@ -70,7 +70,7 @@ Movy XD is made from Movy 0.38.1 and keeps everything it does.
 - **Audio tracks** that record, load, slice and stretch audio
 - **Track types**, and tracks that play the synth of another track
 - **Chord pads** with your own chords, or chords made from the key
-- **Pitch, ties, slides and pitch bend** for each step
+- **Pitch, ties, slides and pitch bend** for each step, except on drum tracks
 - **Eight macros**, also from a MIDI controller
 - **Saved sounds** that you can load in any Set
 - **Stems**: every track as a WAV file
@@ -83,6 +83,8 @@ Movy XD is made from Movy 0.38.1 and keeps everything it does.
 - Notes outside the loop are silent. In Movy they play, moved into the loop.
 - Ableton Link also works on AbletonOS 3.16.
 - All screens of Movy XD share one look.
+- The module browser has large rows and marks the module that is loaded.
+- The Clip page also shows the steps of the clip, and Loop view has lines for the bars.
 - It is made for Schwung 1.12.0 instead of 1.9.4.
 - It installs beside Movy and starts with a copy of your Movy Sets, sounds and settings. Movy's own files stay as they are.
 

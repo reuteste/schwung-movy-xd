@@ -97,6 +97,29 @@ fn a_drum_track_does_not_record_the_wheel() {
     assert!(e.tracks[0].active().locks.iter().all(|l| l.lane != BEND_LANE), "no BEND lane on a drum clip");
 }
 
+/// A clip bent while its track was melodic, on a track that is drums now: the
+/// step page shows no BEND there, so the kit must not bend either.
+#[test]
+fn a_drum_track_does_not_play_a_clips_bend() {
+    let mut e = Engine::new(44100, 12000);
+    let mut out = Vec::new();
+    apply_batch(&mut e, &format!("tog 0 0 36 100;aset 0 {BEND_LANE} 2 127 1;play"), &mut out);
+    run_to(&mut e, 3 * TICKS_PER_STEP, &mut out);
+    assert_eq!(bends(&out).last(), Some(&16383), "bent while melodic");
+    e.set_track_drum(0, true);
+    out.clear();
+    run_to(&mut e, 5 * TICKS_PER_STEP, &mut out);
+    assert_eq!(bends(&out), vec![BEND_CENTRE], "back to centre at the next step, once");
+    out.clear();
+    run_to(&mut e, TICKS_PER_STEP, &mut out);
+    run_to(&mut e, 4 * TICKS_PER_STEP, &mut out);
+    assert!(bends(&out).is_empty(), "and no bend on the next pass: {:?}", bends(&out));
+    e.set_track_drum(0, false);
+    run_to(&mut e, TICKS_PER_STEP, &mut out);
+    run_to(&mut e, 3 * TICKS_PER_STEP, &mut out);
+    assert_eq!(bends(&out).last(), Some(&16383), "the lock is kept for a melodic track");
+}
+
 #[test]
 fn leaving_the_wheel_off_rest_hands_the_clip_bend_back() {
     let mut e = Engine::new(44100, 12000);

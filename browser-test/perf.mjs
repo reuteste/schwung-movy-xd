@@ -277,6 +277,18 @@ _origLog('\nTest 5: sequencer perf budgets');
         fillRectCount = 0;
         noteViewTick(false);
         check('note view quiet tick fill_rect', fillRectCount, 0);
+        /* Four bars: the most that draw bar lines, over the same 512 notes. */
+        seqState.lenSteps = 64; seqState.playing = false; seqState.noteHash = 'perf4';
+        seedNoteViewForTest(notes.map((n) => ({ ...n, tick: n.tick % (64 * 24) })));
+        fillRectCount = 0;
+        noteViewTick(true);
+        check('note view with bar lines, full paint fill_rect', fillRectCount, 450);
+        seqState.playing = true; seqState.posTick = 24 * 16;      // onto the first line
+        noteViewTick(false);
+        fillRectCount = 0;
+        seqState.posTick = 24 * 17;                               // and off it: its dots come back
+        noteViewTick(false);
+        check('note view playhead leaving a bar line fill_rect', fillRectCount, 60);
         seqState.loopMode = false; resetNoteView();
     }
 
@@ -682,6 +694,27 @@ _origLog('\nTest: freeze per-tick cost');
         for (let i = 0; i < 100; i++) fz.freezeBusyToast();
         check('busy toast: repaints over 100 ticks at one step', seqToastVersion() - v1, 0);
         fz.resetFreeze();
+    }
+
+    /* The module browser and the clip's steps: drawn on a repaint only. The
+     * check for a repaint of the steps runs every tick the page is up. */
+    {
+        const { renderBrowseView } = await import('../dist/esm/renderer/browse-view.js');
+        const { buildClipMapVM, clipMapSig } = await import('../dist/esm/seq/clip-map-vm.js');
+        const { renderClipMap } = await import('../dist/esm/renderer/clip-map-view.js');
+        fillRectCount = 0;
+        renderBrowseView({ slot: 'SYNTH', icon: 'synth', loaded: 3, loadedName: 'WEIRD DREAMS', index: 3,
+                           modules: Array.from({ length: 87 }, () => ({ name: 'WEIRD DREAMS' })) });
+        check('module browser fill_rect per repaint', fillRectCount, 700);
+        const occ = [...seqState.occ];
+        seqState.occ.fill(0xff); seqState.loopStart = 0; seqState.lenSteps = 256;
+        fillRectCount = 0;
+        renderClipMap(buildClipMapVM(0));
+        check('clip map fill_rect per repaint (256 steps)', fillRectCount, 300);
+        const t0 = performance.now();
+        for (let i = 0; i < 2000; i++) clipMapSig(0);
+        check('clip map repaint check, us per tick', Math.round((performance.now() - t0) / 2), 50);
+        seqState.occ.set(occ);
     }
 
     fillRectCount = 0;

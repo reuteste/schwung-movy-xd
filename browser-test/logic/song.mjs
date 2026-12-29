@@ -180,6 +180,15 @@ export async function run() {
            rects.filter(([y, h]) => y + h > 64).length, 0);
         eq('the band is exactly the toast height',
            Math.max(...rects.map(([y, h]) => y + h)) - TOAST_Y <= TOAST_H, true);
+
+        /* Drawn for real: no letter on the screen's last row, and the box of a
+         * scene pressed twice is one box. */
+        const fb = new Uint8Array(128 * 64);
+        globalThis.fill_rect = (x, y, w, h, c) => { for (let b = y; b < y + h; b++) for (let a = x; a < x + w; a++) fb[b * 128 + a] = c; };
+        drawSongBand();
+        globalThis.fill_rect = prev;
+        const dark = Array.from({ length: 128 }, (_, x) => x).filter((x) => !fb[63 * 128 + x]);
+        ok('the last row is the band, but for the box', dark.length > 0 && dark[dark.length - 1] - dark[0] === dark.length - 1);
         resetSeqState(); resetSongBand();
     }
 

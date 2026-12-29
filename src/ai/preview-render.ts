@@ -8,7 +8,7 @@ import { drawBandLead, drawBandToken } from '../seq/render.js';
 import { previewIndex, previewLabels, previewVisible } from './preview.js';
 
 const GAP = 8;
-/* A boxed entry reaches 1 px past its label on each side. */
+/* Where a boxed entry reaches 1 px past its label (`drawBandToken`). */
 const MIN_GAP = 3;
 let drawn = '';
 
