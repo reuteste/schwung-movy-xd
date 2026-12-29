@@ -62,7 +62,7 @@ import { openVersionsPage, versionsPageActive, versionsPageClick, versionsPageJo
 import { cpuPageActive } from '../seq/cpu-page.js';
 import { closeParamPage, paramPageActive } from '../seq/param-page.js';
 import { CHAIN_SLOTS, MASTER_FX_SLOTS, LAST_CHAIN_INDEX, LAST_MASTER_INDEX,
-         LFO_CHAIN_INDEX, MASTER_LFO_INDEX, isLfoSlot, isMasterLfoSlot, isMasterMixSlot, isMasterMacroSlot } from '../chain/config.js';
+         LFO_CHAIN_INDEX, MASTER_LFO_INDEX, isMasterLfoSlot, isVirtualSlot, isMasterMixSlot, isMasterMacroSlot } from '../chain/config.js';
 import { keyboardState } from '../keyboard/state.js';
 import { browserState, browsedTrack } from '../browser/state.js';
 import { noteOn, changeOctave } from '../keyboard/handler.js';
@@ -112,7 +112,9 @@ import {
 import { padsHaveOctave } from '../seq/pads.js';
 import { captureOverlayActive, captureOverlayAction, captureJog, captureDismiss } from '../seq/capture.js';
 import { resetHeldInput } from '../app/input-reset.js';
-import { jogHintTouch } from '../app/jog-hint.js';
+import { jogHintDrop, jogHintTouch, jogRowTouch, jogRowTurn } from '../app/jog-hint.js';
+import { chainRowHere } from '../app/chain-row-vm.js';
+import { countInAway } from '../seq/count-in.js';
 import { MASTER_CC, volumeTrackDown, volumeTrackUp, volumeTouch, volumeKnobDelta } from '../mixer/track-volume.js';
 import { masterVolumeKnob, masterVolumeTouch } from '../mixer/master-volume.js';
 import { toggleSolo } from '../mixer/track-mutes.js';
@@ -160,6 +162,11 @@ function activeModel() {
     return appState.trackModels[appState.activeTrack.index]?.[appState.trackChainIndex[appState.activeTrack.index]];
 }
 
+/* A hand on a knob: its page comes back over the count-in and the chain's row. */
+function knobTaken(): void {
+    const count = countInAway();
+    if (jogHintDrop() || count) appState.dirty = true;
+}
 function chainIndex(): number { return appState.trackChainIndex[appState.activeTrack.index]; }
 function setChainIndex(i: number): void { appState.trackChainIndex[appState.activeTrack.index] = i; }
 
@@ -386,6 +393,7 @@ export function onMidiMessageInternal(data: number[]): void {
     /* Capacitive knob touch: NoteOn note=0..7. Hold-Clear (Delete) + touch
      * clears that knob's automation lane. */
     if ((status & 0xF0) === 0x90 && d1 < 8) {
+        if (d2 > 0) knobTaken();
         /*
          * A RELEASE IS OWED TO THE PRESS, NOT TO WHAT IS ON SCREEN NOW.
          *
@@ -564,7 +572,8 @@ export function onMidiMessageInternal(data: number[]): void {
      * In the generator preview the touch itself names the generator showing. */
     if ((status & 0xF0) === 0x90 && d1 === JOG_TOUCH) {
         if (appState.currentView === VIEW_CHAIN || appState.currentView === VIEW_KNOBS || aiPreviewActive()) {
-            if (jogHintTouch(d2 > 0)) appState.dirty = true;
+            if (chainRowHere()) jogRowTouch(d2 > 0);
+            else if (jogHintTouch(d2 > 0)) appState.dirty = true;
         }
         return;
     }
@@ -710,6 +719,7 @@ export function onMidiMessageInternal(data: number[]): void {
         const k     = d1 - KNOB_CC_BASE;
         const delta = decodeDelta(d2);
         holdTurnCancel();   // a knob turn cancels a pending / active hold-to-modulate
+        knobTaken();
         // Main/Clip Params first, for the same reason as the touch branch above:
         // the page on screen owns its knobs, whatever a step hold thinks.
         if (mixerPageActive()) { mixerKnobTurn(k, delta); return; }
@@ -1161,17 +1171,17 @@ export function onMidiMessageInternal(data: number[]): void {
                 if (appState.fileBrowserState) audioBrowseCursor(appState.fileBrowserState, Date.now());
             } else if (appState.currentView === VIEW_CHAIN) {
                 const isEmpty = activeModel()?.getViewModel().isEmpty ?? false;
-                // The LFO slot has no module to add/swap — a click always drills.
-                if (!isLfoSlot(chainIndex()) && (appState.shiftHeld || isEmpty)) {
+                // LFO and MIX have no module to add/swap — a click always drills.
+                if (!isVirtualSlot(CHAIN_SLOTS[chainIndex()]) && (appState.shiftHeld || isEmpty)) {
                     openBrowser(CHAIN_SLOTS[chainIndex()], appState.activeTrack.index, () => activeModel()?.reload());
                     appState.browseOrigin = VIEW_CHAIN;
                 } else {
                     appState.currentView = VIEW_KNOBS;
                     appState.dirty = true;
                 }
-            } else if (!isLfoSlot(chainIndex())) {
+            } else if (!isVirtualSlot(CHAIN_SLOTS[chainIndex()])) {
                 // VIEW_KNOBS, Shift held (or no page to pick a section of) →
-                // module browser. The LFO slot has no module to swap.
+                // module browser. LFO and MIX have no module to swap.
                 openBrowser(CHAIN_SLOTS[chainIndex()], appState.activeTrack.index, () => activeModel()?.reload());
                 appState.browseOrigin = VIEW_KNOBS;
             }
@@ -1183,7 +1193,9 @@ export function onMidiMessageInternal(data: number[]): void {
     if (d1 === MoveMainKnob) {
         const delta = decodeDelta(d2);
         if (delta !== 0) {
-            jogHintTouch(false);   // a turn answers the hint's question — drop it
+            const onChain = chainRowHere();
+            jogHintDrop();   // a turn answers the hint's question
+            countInAway();   // and what it moves has to be seen
             /* The editor's list is what the jog moves while it is up — ahead of
              * everything, because a modal that let the page change underneath
              * it would commit against a parameter you can no longer see. */
@@ -1212,6 +1224,7 @@ export function onMidiMessageInternal(data: number[]): void {
                 return;
             }
             if (cpuPageActive()) return;   // sixteen columns fit; nothing to scroll
+            if (onChain) jogRowTurn();
             if (masterOnScreen()) {
                 masterStep(delta > 0 ? 1 : -1);
             } else if (appState.currentView === VIEW_CHAIN) {

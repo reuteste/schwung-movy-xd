@@ -6,23 +6,20 @@
 import { CHAIN_SLOTS, MASTER_FX_SLOTS } from '../chain/config.js';
 import type { FileBrowserState } from '../app/state.js';
 import type { ListVM } from '../renderer/list-view.js';
-import type { SlotIcon } from '../renderer/slot-icons.js';
+import { moduleIcon } from '../chain/module-icon.js';
 import { browserState } from './state.js';
 
 type LoadedModule = { getModuleId(): string; getModuleName(): string };
-
-function iconFor(type: string | undefined): SlotIcon {
-    return type === 'sound_generator' ? 'synth' : type === 'midi_fx' ? 'midi' : 'effect';
-}
 
 export function buildBrowseVM(model: LoadedModule | null | undefined): ListVM {
     const { modules, browseIndex, componentKey } = browserState;
     const slot = [...CHAIN_SLOTS, ...MASTER_FX_SLOTS].find((s) => s.componentKey === componentKey);
     const id = model?.getModuleId() ?? '';
     const loaded = modules.findIndex((m) => m.id === id);
+    const at = modules[browseIndex];
     return {
         tab: slot?.label ?? 'MODULE', name: modules[loaded]?.name ?? model?.getModuleName() ?? '',
-        large: true, icon: iconFor(slot?.expectedType),
+        large: true, icon: moduleIcon(at?.id ?? '', at?.name ?? '', slot?.expectedType ?? ''),
         rows: modules.map((m, i) => ({ name: m.name, sign: i === loaded ? 'here' as const : undefined })),
         selected: browseIndex, empty: 'NO MODULES FOUND',
         hints: modules.length ? [['CLICK', 'LOAD'], ['BACK', 'CANCEL']] : [['BACK', 'CANCEL']],

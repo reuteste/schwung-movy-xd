@@ -63,6 +63,8 @@ export interface SchwungLib {
     /* "How full is this control" — the ring, the arc and the dot share it. */
     normalizedOf: any;
     drawFooter: any; isTurnable: any; KIND_ENUM: any;
+    /* One name or value under a knob, as every page draws it. */
+    drawLabelCell: any;
     PAGE_KNOBS: any; PAGE_PRESET: any; PAGE_ITEMS: any; PAGE_MENU: any;
     drawEnumList: any;
     registerWidget: any; clearWidgets: any; isWidgetAvailable: any;
@@ -90,6 +92,7 @@ const lib: SchwungLib = {
     applyInput: pi.applyInput,
     renderPageMovy: rpm.renderPageMovy, BAND_H: rpm.BAND_H,
     normalizedOf: rpm.normalizedOf,
+    drawLabelCell: rpm.drawLabelCell,
     drawFooter: rpm.drawFooter, isTurnable: pm.isTurnable, KIND_ENUM: pm.KIND_ENUM,
     PAGE_KNOBS: pp.PAGE_KNOBS, PAGE_PRESET: pp.PAGE_PRESET,
     PAGE_ITEMS: pp.PAGE_ITEMS, PAGE_MENU: pp.PAGE_MENU,

@@ -766,21 +766,43 @@ _origLog('\nTest: freeze per-tick cost');
 
     fillRectCount = 0;
     const cols = Array.from({ length: 128 }, (_, x) => (x * 37) % 256);
-    renderFrozenView({ label: 'T4', name: 'OBXD', slot: 1, slotCount: 6, cols, empty: false, recording: false, tag: 'FROZEN' });
+    const cells = [['GAIN', '-3.0'], ['PITCH', '+7.05'], ['REV', 'OFF'], ['START', '2.1.1'], ['LEN', '1.0.0']]
+        .map(([name, value], i) => ({ name, value, lit: i === 3, lock: i === 1 }));
+    renderFrozenView({ tab: '4', title: 'FROZEN', name: 'OBXD', slot: 1, slotCount: 6, cols, empty: false });
     /* The waveform: one rect a column, drawn only when the view repaints —
      * the playhead moves it at most 128 times a loop (seq/freeze-screen.ts),
      * never per tick. Under a module page's full paint. */
     check('frozen view fill_rect per repaint', fillRectCount, 300);
     fillRectCount = 0;
-    renderFrozenView({ label: 'T5', name: 'AUDIO', slot: 1, slotCount: 6, cols, empty: false, recording: false,
-                       tag: 'AUDIO', region: [40, 60] });
+    renderFrozenView({ tab: '5', title: 'PLAY', name: 'LOOP', slot: 1, slotCount: 6, cols, empty: false, region: [40, 60] });
     check('audio view fill_rect per repaint (dimmed: half the columns)', fillRectCount, 240);
+    /* Its knobs, names and values, on top: together still under a module page. */
+    const wave = fillRectCount;
     fillRectCount = 0;
-    renderFrozenView({ label: 'T5', name: 'SLICE 6', slot: 1, slotCount: 6, cols, empty: false, recording: false,
-                       tag: 'PLAY', region: [0, 128], marks: Array.from({ length: 16 }, (_, i) => i * 8), hilite: [40, 48] });
+    renderFrozenView({ tab: '5', title: 'PLAY', name: 'LOOP', slot: 1, slotCount: 6, cols, empty: false, region: [40, 60], cells });
+    check('audio view: its row of knobs', fillRectCount - wave, 260);
+    fillRectCount = 0;
+    renderFrozenView({ tab: '5', title: 'PLAY', name: 'SLICE 6', slot: 1, slotCount: 6, cols, empty: false, region: [0, 128], marks: Array.from({ length: 16 }, (_, i) => i * 8), hilite: [40, 48] });
     /* X9 / X15: 16 dotted marks (16 dots each) and the inverted span, on top
      * of the wave's 128 columns — still only on a repaint, never per tick. */
     check('audio STEPS view fill_rect per repaint (marks + held slice; 459 measured)', fillRectCount, 480);
+    {
+        /* Seven places with the busiest pictures, under a module page's paint;
+         * drawn on a turn of the jog, never per tick (screens.mjs). */
+        const { renderChainRow } = await import('../dist/esm/renderer/chain-row.js');
+        const { renderCountView } = await import('../dist/esm/renderer/count-view.js');
+        const place = (icon) => ({ place: 'MIDI FX 1', name: 'WAVETABLES', icon });
+        fillRectCount = 0;
+        renderChainRow({ tab: 'MASTER', at: 4, places: ['synth', 'space', 'sampler', 'steps', 'pads', 'knobs', 'mix', 'voice', 'midi', 'keys'].map(place),
+                         hints: [['SHIFT+CLICK', 'SWAP'], ['CLICK', 'OPEN']] });
+        check('chain row fill_rect per repaint', fillRectCount, 620);
+        fillRectCount = 0;
+        renderChainRow({ tab: '1', at: 0, places: Array.from({ length: 7 }, () => ({ place: 'FX 1' })), hints: [['CLICK', 'ADD MODULE']] });
+        check('chain row, all places empty', fillRectCount, 620);
+        fillRectCount = 0;
+        renderCountView('12', 4, true);
+        check('count-in fill_rect per beat', fillRectCount, 200);
+    }
     {
         /* SELECT TYPE (X3): drawn only on a repaint
          * (a jog step), never per tick. The pads preview is diffed against its
@@ -858,7 +880,7 @@ _origLog('\nTest: freeze per-tick cost');
         check('frozen view repaints per loop (the playhead is per tick)', changes, 1);
         /* The playhead: two columns a move, never the view. */
         const { frozenPlayheadTick } = await import('../dist/esm/seq/frozen-playhead.js');
-        const vm = { label: 'T4', name: '', slot: 1, slotCount: 6, cols, empty: false, recording: false, tag: 'FROZEN' };
+        const vm = { tab: '4', title: 'FROZEN', name: '', slot: 1, slotCount: 6, cols, empty: false };
         frozenPlayheadTick(vm, true, 10);
         fillRectCount = 0;
         frozenPlayheadTick(vm, false, 11);

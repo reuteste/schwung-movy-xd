@@ -130,6 +130,13 @@ await esbuild.build({
          * point for the same reason as its sibling: the screenshot scene has to
          * render it, and folded into a chunk there is no path to import. */
         resolve(root, 'src/renderer/chain-view.ts'),
+        resolve(root, 'src/renderer/chain-row.ts'),
+        resolve(root, 'src/renderer/count-view.ts'),
+        resolve(root, 'src/renderer/slot-icons.ts'),
+        resolve(root, 'src/chain/module-icon.ts'),
+        resolve(root, 'src/app/chain-row-vm.ts'),
+        resolve(root, 'src/seq/count-in.ts'),
+        resolve(root, 'src/seq/audio-cells.ts'),
         resolve(root, 'src/renderer/overlay.ts'),
         resolve(root, 'src/renderer/leave-modal-view.ts'),
         resolve(root, 'src/renderer/volume-overlay.ts'),

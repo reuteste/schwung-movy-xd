@@ -167,9 +167,9 @@ export async function run() {
         fz.freezeStatusField('frzc', '3:1/3:30:2:500');
         vm = buildFreezingViewVM(3, 1, 6);
         eq('recorded silence is a flat line', JSON.stringify(vmMod.waveSpans(vm, 40)),
-            JSON.stringify([[(vmMod.WAVE_TOP + vmMod.WAVE_BOT) >> 1, 1]]));
+            JSON.stringify([[(vmMod.WAVE_TOP + vmMod.waveBottom(vm)) >> 1, 1]]));
         fz.freezeStatusField('frzc', '3:1/3:30:2:250');
-        eq('it says FREEZING', vm.recording, true);
+        eq('it says FREEZING', vm.title, 'FREEZING');
         eq('the playhead is where the capture writes', freezingPlayX(), 32);
         fz.freezeStatusField('frzc', '-');
         st.playing = false; st.loopStart = 0; st.lenSteps = 0; st.posTick = 0;

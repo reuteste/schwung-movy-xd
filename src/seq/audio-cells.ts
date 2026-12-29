@@ -1,0 +1,60 @@
+/* audio-cells.ts — the knobs of an AUDIO track's page as the row under its
+ * waveform shows them (seq/audio-clip-page.ts): name and value of each, in the
+ * order of the knobs. A knob that does nothing in this mode shows a dash; while
+ * a step is held, its locks show, marked. */
+
+import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart } from './audio-clip-state.js';
+import { audioLockKnob, audioLockRecValue, audioLockValue } from './audio-locks.js';
+import { audioFluxShown, audioKnobLit, audioPageKnobs, SENS, TEXTURE } from './audio-clip-page.js';
+
+export interface AudioCell { name: string; value: string; lit: boolean; lock: boolean }
+
+/* A cell is 25 pixels wide on PLAY, 32 on SETUP. The mode is written out in the
+ * header beside them. */
+const NAMES = ['GAIN', 'PITCH', 'REV', 'MODE', 'START', 'LEN', 'WARP', 'GRAIN', 'SENS'];
+const MODE_WORDS = ['LOOP', 'SHOT', 'STEPS', 'HITS'];
+const WARP_WORDS = ['OFF', 'BEATS', 'TEXT'];
+const NONE = '-';
+const HITS = 3;
+const GAIN_MIN = -48;
+
+const signed = (n: number, s: string): string => (n > 0 ? '+' : '') + s;
+
+/** Steps as bars.beats.sixteenths: a position from 1.1.1, a length from 0.0.0. */
+function bbs(steps: number, from: number): string {
+    return (Math.floor(steps / 16) + from) + '.' + (Math.floor((steps % 16) / 4) + from) + '.' + (steps % 4 + from);
+}
+
+function semis(cents: number): string {
+    if (cents % 100 === 0) return signed(cents, String(cents / 100));
+    /* From ten up the cell has no room for a plus, nor for a minus and the
+     * second decimal. */
+    return cents > 1000 ? (cents / 100).toFixed(2) : signed(cents, (cents / 100).toFixed(cents < -1000 ? 1 : 2));
+}
+
+function valueOf(k: number, lock: number | null): string {
+    const clip = audioClipSettings();
+    switch (k) {
+        case 0: { const g = lock ?? clip.gain; return g <= GAIN_MIN ? '-24.0' : signed(g, (g / 2).toFixed(1)); }
+        case 1: return semis(lock ?? clip.cents);
+        case 2: return (lock !== null ? lock === 1 : clip.reverse) ? 'ON' : 'OFF';
+        case 3: return MODE_WORDS[audioClipMode()];
+        case 4: return bbs(audioRegionStart(), 1);
+        case 5: return bbs(audioRegionLen(), 0);
+        case 6: return WARP_WORDS[clip.warp] ?? 'OFF';
+        case 7: return clip.warp !== TEXTURE ? NONE : audioFluxShown() ? clip.flux + '%' : clip.grain + ' MS';
+        default: return String(clip.sens);
+    }
+}
+
+/** The page's knobs; `empty`: the clip has no recording, so none does anything. */
+export function audioCells(empty: boolean, nowMs = Date.now()): AudioCell[] {
+    return audioPageKnobs().map((k) => {
+        const lit = !empty && audioKnobLit(k, nowMs);
+        const lock = audioLockKnob(k) ? audioLockRecValue(k) ?? audioLockValue(k) : null;
+        /* SENS can be set ahead of HITS: its value shows under the finger. */
+        const off = empty || (k === SENS && audioClipMode() !== HITS && !lit);
+        return { name: k === 7 && lit && audioFluxShown() ? 'FLUX' : NAMES[k], value: off ? NONE : valueOf(k, lock),
+                 lit, lock: !empty && lock !== null };
+    });
+}

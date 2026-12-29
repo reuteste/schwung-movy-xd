@@ -11,8 +11,8 @@
  * engine draws it; the playhead is where the capture writes.
  *
  * An AUDIO track (seq/audio-track.ts) draws the same screen on its synth
- * slot (seq/audio-view.ts): the whole take, its region solid, and the
- * input level while the track is armed. */
+ * slot (seq/audio-view.ts): the whole take, its region solid, lower, with the
+ * knobs' names and values under it (audio-cells.ts). */
 
 import { seqState, loopBarCount, loopStartBar } from './state.js';
 import { frozenName, freezePeaksSeq, freezeCaptureAt, isFrozen as isFrozenTrack } from './freeze.js';
@@ -20,38 +20,39 @@ import { frozenWave, type FrozenWave } from './freeze-wave.js';
 import { stripPlayheadX, stripWindow } from './loop-strip.js';
 import { trackIsAudio } from '../track/track-type.js';
 import { audioInputLevel, audioWavesSeq } from './audio-track.js';
-import { audioClipReadout, audioClipSettings, audioPageName } from './audio-clip-page.js';
+import { audioClipSettings, audioPageName } from './audio-clip-page.js';
+import { audioClipMode, MODES } from './audio-clip-state.js';
+import { audioCells, type AudioCell } from './audio-cells.js';
 import { audioHighlight, audioScreenSig, audioSliceBounds } from './audio-screen.js';
 import { audioLayout, audioPlayX, audioTakeLength } from './audio-view.js';
 
 export const WAVE_COLS = 128;
 export const WAVE_TOP = 11;      // under the header and the slot bar
-export const WAVE_BOT = 57;      // over the toast / strip band
-const MID = (WAVE_TOP + WAVE_BOT) >> 1;
-const HALF = (WAVE_BOT - WAVE_TOP) >> 1;
+const WAVE_BOT = 57;             // over the toast / strip band
+const WAVE_BOT_CELLS = 43;       // over an audio track's two rows of cells
 /* Not recorded (outside the window, or not reached yet): blank. 0 is recorded
  * silence, which draws a flat line so the recorded stretch reads as one. */
 const NONE = -1;
 
 export type FrozenViewVM = {
-    label: string;
+    /** The header: the track's number in the tab, FROZEN, FREEZING or an audio
+     *  page's name beside it, and one fact on the right. */
+    tab: string;
+    title: string;
     name: string;
     slot: number;
     slotCount: number;
     /** 0..255 per screen column; NONE where nothing was recorded. */
     cols: number[];
     empty: boolean;
-    recording: boolean;
-    /** The header's word after the track: FROZEN, FREEZING or AUDIO. */
-    tag: string;
     /** An audio clip's region in columns [x0, x1); the rest draws dimmed. */
     region?: [number, number];
     /** A STEPS / HITS clip's slice starts, as columns (X15). */
     marks?: number[];
     /** What is pressed or held, as columns [x0, x1): drawn inverted (X9). */
     hilite?: [number, number];
-    /** `name` is a value under your hand (a knob, a slice, a step). */
-    held?: boolean;
+    /** An audio track's knobs, under the wave. */
+    cells?: AudioCell[];
 };
 
 /** Peak of `wave` over steps [s0, s1) of the clip. */
@@ -70,28 +71,31 @@ function selectedSlot(track: number): { slot: number; exists: boolean } {
     return { slot, exists: !!st && (st.exist & (1 << slot)) !== 0 };
 }
 
-/** The header name of an audio track: a knob's value or what is pressed (X9),
- *  both `held`, or its input level while armed. */
-function audioName(track: number): { name: string; held: boolean } {
-    const under = audioClipReadout() ?? audioHighlight(track, audioTakeLength(track))?.label;
-    if (under) return { name: under, held: true };
+/** Where the wave ends. */
+export function waveBottom(vm: FrozenViewVM): number { return vm.cells ? WAVE_BOT_CELLS : WAVE_BOT; }
+
+/** The right of an audio track's header: what is pressed (X9), its input level
+ *  while armed, else the clip's mode. */
+function audioFact(track: number): string {
+    const pressed = audioHighlight(track, audioTakeLength(track))?.label;
+    if (pressed) return pressed;
     const l = audioInputLevel();
-    return { name: l < 0 ? 'AUDIO' : 'IN ' + Math.min(100, Math.round(l / 10)) + '%', held: false };
+    return l < 0 ? MODES[audioClipMode()] : 'IN ' + Math.min(100, Math.round(l / 10)) + '%';
 }
 
 export function buildFrozenViewVM(track: number, chainIdx: number, slotCount: number): FrozenViewVM {
     const { slot, exists } = selectedSlot(track);
     const audio = trackIsAudio(track);
     if (audio) {
-        const { name, held } = audioName(track);
         const a = exists && seqState.lenSteps > 0 ? audioLayout(track, slot, WAVE_COLS, NONE) : null;
         const steps = audioTakeLength(track);
         const colOf = (s: number): number => Math.max(0, Math.min(WAVE_COLS, Math.round((s / steps) * WAVE_COLS)));
         const h = a && steps > 0 ? audioHighlight(track, steps) : null;
         const marks = a && steps > 0 ? audioSliceBounds().slice(0, -1).map(colOf) : undefined;
         const hilite: [number, number] | undefined = h ? [colOf(h.start), Math.max(colOf(h.start) + 1, colOf(h.start + h.len))] : undefined;
-        return { label: 'T' + (track + 1), name, slot: chainIdx, slotCount, tag: audioPageName(), recording: false,
-                 cols: a ? a.cols : new Array(WAVE_COLS).fill(NONE), empty: !exists, region: a?.region, marks, hilite, held };
+        return { tab: String(track + 1), title: audioPageName(), name: audioFact(track), slot: chainIdx, slotCount,
+                 cols: a ? a.cols : new Array(WAVE_COLS).fill(NONE), empty: !exists, region: a?.region, marks, hilite,
+                 cells: audioCells(steps <= 0) };
     }
     const wave = !exists || seqState.lenSteps <= 0 ? null : frozenWave(track, slot);
     const cols = new Array(WAVE_COLS).fill(NONE);
@@ -111,8 +115,7 @@ export function buildFrozenViewVM(track: number, chainIdx: number, slotCount: nu
             cols[x] = peakOver(wave, s0, s0 + span / width);
         }
     }
-    return { label: 'T' + (track + 1), name: frozenName(track), slot: chainIdx, slotCount,
-             cols, empty: !exists, recording: false, tag: 'FROZEN' };
+    return { tab: String(track + 1), title: 'FROZEN', name: frozenName(track), slot: chainIdx, slotCount, cols, empty: !exists };
 }
 
 export function buildFreezingViewVM(track: number, chainIdx: number, slotCount: number): FrozenViewVM {
@@ -126,17 +129,17 @@ export function buildFreezingViewVM(track: number, chainIdx: number, slotCount: 
             cols[x] = peakOver(wave, s0, s0 + wave.recLen / WAVE_COLS);
         }
     }
-    return { label: 'T' + (track + 1), name: frozenName(track), slot: chainIdx, slotCount,
-             cols, empty: false, recording: true, tag: 'FREEZING' };
+    return { tab: String(track + 1), title: 'FREEZING', name: frozenName(track), slot: chainIdx, slotCount, cols, empty: false };
 }
 
 /** The lit run of column `x`: the wave, centred. */
 export function waveSpans(vm: FrozenViewVM, x: number): [number, number][] {
     const v = vm.cols[x] ?? NONE;
     if (v < 0) return [];
-    if (v === 0) return [[MID, 1]];
-    const h = Math.max(1, Math.round((v / 255) * HALF));
-    return [[MID - h, 2 * h]];
+    const bot = waveBottom(vm), mid = (WAVE_TOP + bot) >> 1;
+    if (v === 0) return [[mid, 1]];
+    const h = Math.max(1, Math.round((v / 255) * ((bot - WAVE_TOP) >> 1)));
+    return [[mid - h, 2 * h]];
 }
 
 /** Whether track `t`'s screen on chain slot `chainIdx` is the wave view: a
@@ -162,8 +165,8 @@ export function freezingPlayX(): number {
 export function frozenViewSig(track: number): string {
     const { slot } = selectedSlot(track);
     const w = stripWindow();
-    const audio = trackIsAudio(track) ? ':' + audioWavesSeq() + ':' + Math.round(audioInputLevel() / 10) + ':' + (audioClipReadout() ?? '')
-        + ':' + JSON.stringify(audioClipSettings()) + ':' + audioPageName() + ':' + audioScreenSig() : '';
+    const audio = trackIsAudio(track) ? ':' + audioWavesSeq() + ':' + Math.round(audioInputLevel() / 10)
+        + ':' + JSON.stringify(audioClipSettings()) + JSON.stringify(audioCells(audioTakeLength(track) <= 0)) + ':' + audioPageName() + ':' + audioScreenSig() : '';
     return slot + ':' + seqState.loopStart + ':' + seqState.lenSteps + ':' + w.fromBar + ':' + w.bars
         + ':' + freezePeaksSeq() + audio;
 }

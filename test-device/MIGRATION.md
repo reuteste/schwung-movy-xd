@@ -158,7 +158,7 @@ probe and have the fewest traps.
 | 13 | `test-migrate.sh` | 169 | lifecycle + legacy slot seeding; hardest |
 
 `test-jog-hint.mjs` was listed here as blocked on `SNAPSHOT_DISPLAY`; it never
-was (see `MIGRATION-STATUS.md`) and now lives in `smoke` as `jog-hint-hold`.
+was (see `MIGRATION-STATUS.md`) and now lives in `smoke` as `chain-row-hold`.
 
 Do **one suite per commit**. Keep the bash script until its scenario is green,
 then delete both in the same commit.

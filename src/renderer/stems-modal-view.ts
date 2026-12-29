@@ -34,7 +34,7 @@ export function drawStemsMenu(v: StemsMenuView): void {
     const y = MENU_Y + 17;
     if (v.master === null) centreText(y + 1, v.note, 1, MENU_X, MENU_W);
     else {
-        drawHints([['TURN', 'MASTER']], y, MENU_X + 6, 0);
+        drawHints([['JOG', 'MASTER']], y, MENU_X + 6, 0);
         const text = v.master ? 'ON' : 'OFF', x = MENU_X + MENU_W - 8 - fontWidth('OFF');
         fontPrint(x, y + 1, text, 1);
         const sx = x - 4 - SWITCH_W;

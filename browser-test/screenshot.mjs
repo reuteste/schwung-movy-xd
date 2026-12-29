@@ -37,6 +37,8 @@ const PRESETS = [
     'session_sounds', 'session_preparing', 'session_failed', 'session_failed_mismatch', 'versions_empty',
     'versions_list', 'versions_confirm', 'sets_list', 'sets_long_names', 'sets_confirm',
     'chain_synth', 'chain_empty', 'chain_midi_fx2', 'chain_jog_toast', 'knobs_jog_toast', 'chain_t2',
+    'chain_row', 'chain_row_empty', 'chain_row_step', 'chain_row_audio', 'chain_row_long', 'chain_row_master', 'chain_row_master_end',
+    'count_in_4', 'count_in_1', 'count_in_wait', 'slot_icons',
     'chain_t4', 'lfo_chain', 'mix_page_chain', 'master_send_slot', 'master_send_empty',
     'lfo_master_chain', 'lfo_assign_toast', 'file_browse',
     'step_indicator', 'step_rec_header', 'loop_strip_midclip', 'loop_strip_outside',
@@ -46,7 +48,7 @@ const PRESETS = [
     'ai_preview_orig', 'ai_preview_opt1', 'ai_preview_opt3', 'ai_preview_var8', 'ai_preview_scrolled', 'ai_hold_progress_50', 'ai_hold_variation_50', 'ai_hold_double_50', 'ai_hold_newclip_50',
     'cpu-movy-tracks', 'cpu-unsplit-module', 'cpu-overscale',
     'cpu-empty', 'cpu-sends', 'cpu-sends-quiet', 'cpu-master', 'cpu-frozen', 'leave_modal',
-    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
+    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'audio_setup_loop', 'audio_setup_shot', 'audio_setup_hits', 'audio_empty', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
     'undo_empty', 'undo_unavailable', 'clip-undo-toast', 'track_volume_unity',
     'track_volume_quiet', 'track_volume_min', 'track_volume_max', 'master_volume',
     'font_5x3_all', 'font_small_all', 'font_big_all_1', 'font_big_all_2', 'page_body', 'page_body_panel',
@@ -107,6 +109,9 @@ const BASE = {
     ai_preview_orig: 'test8', ai_preview_opt1: 'test8', ai_preview_opt3: 'test8', ai_preview_var8: 'test8', ai_preview_scrolled: 'test8', ai_hold_progress_50: 'test8', ai_hold_variation_50: 'test8', ai_hold_double_50: 'test8', ai_hold_newclip_50: 'test8',
                                                                             lfo_chain: 'test8',         lfo_assign_toast: 'test8',
     leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', track_menu_pressure: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
+    audio_setup_loop: 'test8', audio_setup_shot: 'test8', audio_setup_hits: 'test8', audio_empty: 'test8',
+    chain_row: 'test8', chain_row_empty: 'test8', chain_row_step: 'test8', chain_row_audio: 'test8', chain_row_long: 'test8', chain_row_master: 'test8', chain_row_master_end: 'test8',
+    count_in_4: 'test8', count_in_1: 'test8', count_in_wait: 'test8', slot_icons: 'test8',
     master_volume: 'test8',
     track_volume_unity: 'test8', track_volume_quiet: 'test8',
     track_volume_min: 'test8', track_volume_max: 'test8',
@@ -248,6 +253,10 @@ const { surfaceOf }        = await import('../dist/esm/renderer/schwung-voices.j
 const { renderKeysView }   = await import('../dist/esm/renderer/keys-view.js');
 const { renderLoadingView } = await import('../dist/esm/renderer/loading-view.js');
 const { renderChainView }  = await import('../dist/esm/renderer/chain-view.js');
+const { renderChainRow }   = await import('../dist/esm/renderer/chain-row.js');
+const { renderCountView }  = await import('../dist/esm/renderer/count-view.js');
+const { drawSlotIcon, SLOT_ICONS } = await import('../dist/esm/renderer/slot-icons.js');
+const { moduleIcon }       = await import('../dist/esm/chain/module-icon.js');
 const { buildStepPageVM }  = await import('../dist/esm/seq/step-page-vm.js');
 const { headerOnlyVM }     = await import('../dist/esm/seq/header-vm.js');
 const { NV_BOT_BAND }      = await import('../dist/esm/seq/note-layout.js');
@@ -509,6 +518,49 @@ function applyView(preset) {
         case 'chain_empty':      showChain(SYNTH + 1, false); break;         // fx1 = empty
         case 'chain_jog_toast':  showChain(SYNTH, true); break;
         case 'knobs_jog_toast':  showKnobsJogToast(); break;
+        /* A chain as a row of places, while the jog moves along it. */
+        case 'chain_row':
+        case 'chain_row_empty':
+        case 'chain_row_step':
+        case 'chain_row_audio':
+        case 'chain_row_long':
+        case 'chain_row_master':
+        case 'chain_row_master_end': {
+            const icon = (id, name, kind) => ({ name, icon: moduleIcon(id, name, kind) });
+            const OPEN = [['CLICK', 'OPEN']], SWAP = [['SHIFT+CLICK', 'SWAP'], ['CLICK', 'OPEN']], ADD = [['CLICK', 'ADD MODULE']];
+            const track = [
+                { place: 'MIDI FX 1', ...icon('superarp', 'Super Arp', 'midi_fx') }, { place: 'MIDI FX 2' },
+                { place: 'SYNTH', ...icon('plaits', 'Plaits', 'sound_generator') },
+                { place: 'FX 1', ...icon('cloudseed', 'CloudSeed', 'audio_fx') }, { place: 'FX 2' },
+                { place: 'LFO', name: 'LFO', icon: 'mod' }, { place: 'MIX', name: 'MIX', icon: 'mix' }];
+            const master = [
+                { place: 'SEND 1', ...icon('mverb', 'MVerb', 'audio_fx') }, { place: 'SEND 2', ...icon('tapedelay', 'TapeDelay', 'audio_fx') },
+                { place: 'SEND 3' }, { place: 'MFX 1', ...icon('4k-eq', '4K EQ', 'audio_fx') },
+                { place: 'MFX 2', ...icon('busdriver', 'Bus Driver', 'audio_fx') }, { place: 'MFX 3' }, { place: 'MFX 4' },
+                { place: 'LFO', name: 'LFO', icon: 'mod' }, { place: 'MIX', name: 'MIX', icon: 'mix' }, { place: 'MACRO', name: 'MACRO', icon: 'knobs' }];
+            const vm = {
+                chain_row: { tab: '1', places: track, at: 2, hints: SWAP },
+                chain_row_empty: { tab: '1', places: track, at: 4, hints: ADD },
+                chain_row_step: { tab: '1', places: [{ place: 'STEP', name: 'STEP', icon: 'steps' }, ...track], at: 0, hints: OPEN },
+                chain_row_audio: { tab: '12', places: track.map((p, i) => (i === 2 ? { place: 'AUDIO', name: 'SETUP', icon: 'sampler' } : i < 2 ? { place: p.place } : p)),
+                                   at: 2, hints: [['CLICK', 'LOAD']] },
+                chain_row_long: { tab: '1', places: track.map((p, i) => (i === 2 ? { place: 'SYNTH', ...icon('setbfree-organ', 'setBfree Tonewheel Organ', 'sound_generator') } : p)),
+                                  at: 2, hints: SWAP },
+                chain_row_master: { tab: 'MASTER', places: master, at: 0, hints: SWAP },
+                chain_row_master_end: { tab: 'MASTER', places: master, at: 9, hints: OPEN },
+            }[preset];
+            lastRender = () => renderChainRow(vm);
+            lastRender();
+            break;
+        }
+        case 'count_in_4':    lastRender = () => renderCountView('1', 4, false); lastRender(); break;
+        case 'count_in_1':    lastRender = () => renderCountView('1', 1, false); lastRender(); break;
+        case 'count_in_wait': lastRender = () => renderCountView('12', 3, true); lastRender(); break;
+        /* Every picture a place can have. */
+        case 'slot_icons':
+            lastRender = () => { clear_screen(); SLOT_ICONS.forEach((icon, i) => drawSlotIcon(1 + (i % 10) * 13, 2 + Math.floor(i / 10) * 14, icon)); };
+            lastRender();
+            break;
         /* Post-capture overlay, both variants, over the view it interrupts. */
         /* The quantize panel over the Clip Params page: it is a strip, not a
          * takeover, so the page underneath has to survive. `three` puts the
@@ -811,22 +863,37 @@ function applyView(preset) {
          * plays solid, the rest dimmed; a knob's value in the header. */
         case 'audio_view':
         case 'audio_clip_view':
-        case 'audio_steps_view': {
+        case 'audio_steps_view':
+        case 'audio_setup_loop':
+        case 'audio_setup_shot':
+        case 'audio_setup_hits':
+        case 'audio_empty': {
             const cols = Array.from({ length: 128 }, (_, x) => {
                 const ph = (x * 8 / 128) % 1;
                 return Math.round(30 + 210 * Math.exp(-ph * 5));
             });
             /* X9 / X15: a STEPS clip with a slice pad held — its marks, the
              * slice inverted, its name in the header. */
-            const steps = preset === 'audio_steps_view';
-            const vm = steps
-                ? { label: 'T5', name: 'SLICE 6', slot: 1, slotCount: 6, cols, empty: false, recording: false, tag: 'PLAY', held: true,
-                    region: [0, 128], marks: Array.from({ length: 16 }, (_, i) => i * 8), hilite: [40, 48] }
-                : { label: 'T5', name: preset === 'audio_view' ? 'AUDIO' : 'START 2.1.1', slot: 1, slotCount: 6, cols, empty: false,
-                    recording: false, tag: 'PLAY', held: preset !== 'audio_view', region: [32, 64] };
+            const base = { tab: '5', slot: 2, slotCount: 7, cols, empty: false, region: [32, 64] };
+            const play = (o = {}) => [['GAIN', '-3.0'], ['PITCH', '+2'], ['REV', 'OFF'], ['START', '2.1.1'], ['LEN', '1.0.0']]
+                .map(([name, value]) => ({ name, value: o[name] ?? value, lit: o.lit === name, lock: name in o }));
+            const setup = (mode, warp, grain, sens) => [['MODE', mode], ['WARP', warp], ['GRAIN', grain], ['SENS', sens]]
+                .map(([name, value]) => ({ name, value, lit: false, lock: false }));
+            const vm = {
+                audio_view:       { ...base, title: 'PLAY', name: 'LOOP', cells: play() },
+                audio_clip_view:  { ...base, title: 'PLAY', name: 'LOOP', cells: play({ lit: 'START' }) },
+                audio_steps_view: { ...base, title: 'PLAY', name: 'SLICE 6', region: [0, 128], marks: Array.from({ length: 16 }, (_, i) => i * 8),
+                                    hilite: [40, 48], cells: play({ PITCH: '+12', REV: 'ON' }) },
+                audio_setup_loop: { ...base, title: 'SETUP', name: 'LOOP', cells: setup('LOOP', 'TEXT', '80 MS', '-') },
+                audio_setup_shot: { ...base, title: 'SETUP', name: 'ONE-SHOT', cells: setup('SHOT', 'OFF', '-', '-') },
+                audio_setup_hits: { ...base, title: 'SETUP', name: 'HITS', region: [0, 128], marks: [0, 32, 40, 64, 96],
+                                    cells: setup('HITS', 'BEATS', '-', '5') },
+                audio_empty:      { ...base, title: 'PLAY', name: 'LOOP', cols: cols.map(() => -1), empty: true, region: undefined,
+                                    cells: play().map((c) => ({ ...c, value: '-' })) },
+            }[preset];
             lastRender = () => {
                 renderFrozenView(vm);
-                paintPlayheadColumn(44, frozenVmMod.WAVE_TOP, frozenVmMod.WAVE_BOT, frozenVmMod.waveSpans(vm, 44), true);
+                if (!vm.empty) paintPlayheadColumn(44, frozenVmMod.WAVE_TOP, frozenVmMod.waveBottom(vm), frozenVmMod.waveSpans(vm, 44), true);
             };
             lastRender();
             break;
@@ -843,11 +910,11 @@ function applyView(preset) {
                 const ph = (x * 4 / 128) % 1;
                 return Math.round(40 + 200 * Math.exp(-ph * 6) * (1 - 0.15 * Math.floor(x * 4 / 128)));
             });
-            const vm = { label: 'T4', name: 'OBXD', slot: 1, slotCount: 6, cols, empty: false, recording: rec, tag: rec ? 'FREEZING' : 'FROZEN' };
+            const vm = { tab: '4', title: rec ? 'FREEZING' : 'FROZEN', name: 'OBXD', slot: 1, slotCount: 6, cols, empty: false };
             const px = cut ? 100 : rec ? 80 : 40;
             const draw = () => {
                 renderFrozenView(vm);
-                paintPlayheadColumn(px, frozenVmMod.WAVE_TOP, frozenVmMod.WAVE_BOT, frozenVmMod.waveSpans(vm, px), true);
+                paintPlayheadColumn(px, frozenVmMod.WAVE_TOP, frozenVmMod.waveBottom(vm), frozenVmMod.waveSpans(vm, px), true);
                 if (rec) drawJogToast('FREEZING T4 2/3 60%');
             };
             lastRender = preset === 'freeze_big_toast' ? () => { draw(); drawFreezeToast('T4'); } : draw;

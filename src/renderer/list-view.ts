@@ -97,7 +97,7 @@ function largeRows(vm: ListVM, win: ListWindow): void {
     const x0 = vm.icon ? PICTURE_W : 0, x = x0 + nameX(vm);
     const right = win.count > win.visible ? W - 4 : W;      // clear of the scrollbar
     if (vm.icon) {
-        drawSlotIcon(3, 21, vm.icon);
+        drawSlotIcon(3, 21, vm.icon, 1, 2);
         drawDottedV(PICTURE_W - 3, LARGE_TOP + 1, LARGE_TOP + LARGE_ROWS * LARGE_H - 1);
     }
     for (let i = 0; i < win.visible && win.first + i < win.count; i++) {

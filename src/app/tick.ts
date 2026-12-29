@@ -73,7 +73,11 @@ import { holdTick, assignActive, assignToastText } from '../lfo/assign-mode.js';
 import { macroFlush } from '../macro/macros.js';
 import { macroPageTick } from '../macro/macro-contract.js';
 import { buildMacroListVM, macroListActive } from '../macro/macro-ranges.js';
-import { jogHintTick, jogHintVisible } from './jog-hint.js';
+import { jogHintTick, jogHintVisible, jogRowVisible } from './jog-hint.js';
+import { buildChainRowVM, chainRowHere, forgetChainRow } from './chain-row-vm.js';
+import { renderChainRow } from '../renderer/chain-row.js';
+import { countInTick, countInView } from '../seq/count-in.js';
+import { renderCountView } from '../renderer/count-view.js';
 import { drawActionToast } from '../renderer/overlay.js';
 import { volumeOverlay } from '../mixer/track-volume.js';
 import { masterVolumeFlush, masterVolumeOverlay } from '../mixer/master-volume.js';
@@ -147,6 +151,12 @@ let jogToastShown = false;   // a bottom jog/browse toast is on screen (strip yi
 /* The views' own CLICK JOG hint; the generator preview names its option
  * instead, since a jog click there keeps the option. */
 const moduleJogHint = (): boolean => jogHintVisible() && !aiPreviewActive();
+/* The beats before a recording, large: over a chain, a module's page or the
+ * notes, which are what you record from; not over a page you opened, nor under
+ * a held step. A knob brings the page back. */
+const countShown = (): ReturnType<typeof countInView> => !anyStepHeld() && !aiPreviewActive()
+    && (appState.currentView === VIEW_CHAIN || appState.currentView === VIEW_KNOBS || appState.currentView === VIEW_KEYS)
+    ? countInView() : null;
 let pianoShown = '';         // stepPianoKey of the held-step piano on screen, '' = none
 
 /* Last-seen module name per "track:chainIdx", to detect a module swap on a
@@ -478,7 +488,8 @@ function tickBody(): void {
     stepAutoTick(); // promote a long single-step hold to step-automation mode
     stepRecTick();  // keep the step-record header band alive while Rec is held
     if (holdTick()) appState.dirty = true;    // knob-hold → LFO assign mode
-    if (jogHintTick()) appState.dirty = true; // jog rested without turning → CLICK JOG hint
+    if (jogHintTick()) appState.dirty = true; // a rested jog's hint, or its chain row gone
+    if (countInTick()) appState.dirty = true;
     if (appState.currentView === VIEW_SETS && setsPageTick()) appState.dirty = true;
     /* The keyboard animates its own cursor, so it repaints every tick it is up. */
     if (textEntryActive()) { textEntry()?.tickTextEntry(); appState.dirty = true; }
@@ -835,6 +846,8 @@ function tickBody(): void {
          * across non-dirty ticks since the on-screen toast persists too. */
         jogToastShown = false;
         noteViewInFrame = false;
+        const chainRow = jogRowVisible() && chainRowHere();
+        if (!chainRow) forgetChainRow();
         /* Which branch of this chain is about to draw. Logged once per change:
          * the Schwung delegation was put on VIEW_KNOBS, but `seqState.sessionMode`
          * is tested EARLIER in the same else-if chain, so in session mode
@@ -877,6 +890,10 @@ function tickBody(): void {
             clear_screen();
             renderSchwungEditor();
             updateSingleKnobLED(-1, 0);
+        } else if (countShown()) {
+            const c = countShown()!;
+            renderCountView(String(appState.activeTrack.index + 1), c.left, c.wait);
+            jogToastShown = true;   // the bottom row is its own
         } else if (appState.currentView === VIEW_MIXER) {
             /* Schwung's custom page: its header, bank bar and held-knob toast,
              * movy's sixteen strips in the body (mixer-contract.ts). */
@@ -947,10 +964,11 @@ function tickBody(): void {
                  * Schwung's body and chrome exactly as a track's VIEW_CHAIN does
                  * (SP-58) — `paging: false`, since the jog moves slots here. */
                 const chrome = schwungChromeFor(drawnPageOwner, schwungBody, false);
-                renderChainView(vm, mIdx, moduleJogHint(), 'MASTER', MASTER_FX_SLOTS[mIdx]?.label,
-                                MASTER_FX_SLOTS, paramBodyFor(drawnPageOwner, schwungBody, lastAutoView),
-                                chrome);
-                jogToastShown = moduleJogHint() || !!(chrome && chrome.footer);
+                if (chainRow) renderChainRow(buildChainRowVM());
+                else renderChainView(vm, mIdx, false, 'MASTER', MASTER_FX_SLOTS[mIdx]?.label,
+                                     MASTER_FX_SLOTS, paramBodyFor(drawnPageOwner, schwungBody, lastAutoView),
+                                     chrome);
+                jogToastShown = chainRow || !!(chrome && chrome.footer);
             }
             lightKnobRow(schwungBody);
         } else if (noteViewActive()) {
@@ -1069,7 +1087,9 @@ function tickBody(): void {
              * (seq/freeze.ts), and no jog toast over it. */
             const frozen = showsWave(appState.activeTrack.index, chainIdx, isMixSlot(chainIdx),
                                      CHAIN_SLOTS[chainIdx]?.componentKey === 'synth');
-            if (frozen) {
+            if (chainRow) {
+                renderChainRow(buildChainRowVM());
+            } else if (frozen) {
                 frozenVM = buildFrozenViewVM(appState.activeTrack.index, chainIdx, CHAIN_SLOTS.length);
                 renderFrozenView(frozenVM);
             } else {
@@ -1081,7 +1101,7 @@ function tickBody(): void {
             /* Must match what renderChainView actually drew: the Loop strip
              * clears rows 60-63 every tick and would erase a toast it was not
              * told about. */
-            jogToastShown = !frozen && (moduleJogHint() || !!(chrome && chrome.footer));
+            jogToastShown = chainRow || (!frozen && (moduleJogHint() || !!(chrome && chrome.footer)));
             perfPhase('leds');
             lightKnobRow(schwungBody);
             perfPhaseEnd();

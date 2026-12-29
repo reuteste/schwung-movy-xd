@@ -16,6 +16,9 @@ _log('\nlogic: audio clip screen (X9, X15, X18)');
 const tt = await import('../../dist/esm/track/track-type.js');
 const at = await import('../../dist/esm/seq/audio-track.js');
 const cp = await import('../../dist/esm/seq/audio-clip-page.js');
+const ce = await import('../../dist/esm/seq/audio-cells.js');
+/* The knob under your hand, as the row under the wave shows it. */
+const readout = (now) => { const c = ce.audioCells(false, now).find((x) => x.lit); return c ? c.name + ' ' + c.value : null; };
 const fv = await import('../../dist/esm/seq/frozen-view-vm.js');
 const se = await import('../../dist/esm/seq/engine.js');
 const st = await import('../../dist/esm/seq/state.js');
@@ -58,10 +61,10 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         pads.audioPadEvent(S(5), true, 90);
         vm = fv.buildFrozenViewVM(4, SYNTH, 6);
         eq('a held slice pad is highlighted (X9)', JSON.stringify(vm.hilite), '[40,48]');
-        eq('and named in the header, as a value under your hand', vm.name + ' ' + vm.held, 'SLICE 6 true');
+        eq('and named in the header', vm.name, 'SLICE 6');
         pads.audioPadEvent(S(5), false);
         vm = fv.buildFrozenViewVM(4, SYNTH, 6);
-        eq('let go: gone, and the header is a tab again', [vm.hilite, vm.held].join(), ',false');
+        eq('let go: gone, and the header names the mode again', [vm.hilite, vm.name].join(), ',STEPS');
 
         _log('\nTest: a HITS clip\'s marks are the engine\'s');
         se.parseStatusForTest('play=0 acl=0,0,0,3,0,0,60,20,0,64,-1,3,5 ahs=000000a00200');
@@ -79,8 +82,10 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         ss.heldAudioLocks.set(101, 67); ss.heldAudioLocks.set(102, 1);
         vm = fv.buildFrozenViewVM(4, SYNTH, 6);
         eq('the step row\'s slice', JSON.stringify(vm.hilite), '[16,24]');
-        eq('with its locks', vm.name, 'SLICE 3 +3ST REV');
-        eq('and PLAY, whatever the page', vm.tag, 'PLAY');
+        eq('named', vm.name, 'SLICE 3');
+        eq('its locks are in the cells, marked', vm.cells.map((c) => c.name + ' ' + c.value + (c.lock ? '*' : '')).join(),
+            'GAIN 0.0,PITCH +3*,REV ON*,START 1.1.1,LEN 4.0.0');
+        eq('and PLAY, whatever the page', vm.title, 'PLAY');
         rt.seqHandleMidi([0x80, 16 + 4, 0], false);
         ss.heldAudioLocks.clear();
 
@@ -105,7 +110,7 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         cp.audioClipTouch(1, true, Date.now() + 2000);
         cp.audioClipTurn(1, 2, false, Date.now() + 2000);
         ok('PITCH locks the step playing', since(n).includes('aset 4 101 7 66 1'));
-        eq('the readout shows what it wrote', cp.audioClipReadout(Date.now() + 2000), 'PITCH +2 ST');
+        eq('the readout shows what it wrote', readout(Date.now() + 2000), 'PITCH +2');
         ss.posTick = 9 * 24;
         ss.recording = true; ss.playing = true;
         n = eng.ops.length;
@@ -116,19 +121,17 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
 
         ss.recording = false; ss.playing = false; ss.posTick = 0;
 
-        _log('\nTest: a held step with many locks still fits the header');
-        cp.resetAudioClipPage(); pads.resetAudioPads();
-        cp.audioClipStatus('0,0,0,2,0,0,60,20,0,64,-1,16', 0);
-        pads.audioPadEvent(S(11), true, 90); pads.audioPadEvent(S(11), false);   // slice 12
-        rt.seqHandleMidi([0x90, 16 + 4, 127], false);
-        ss.heldAudioLocks.set(100, 71); ss.heldAudioLocks.set(101, 76); ss.heldAudioLocks.set(102, 1);
-        vm = fv.buildFrozenViewVM(4, SYNTH, 6);
-        eq('shortened', vm.name, 'S12 +12ST +3.5DB R');
-        ok('beside "T16 PLAY"', fontWidth(vm.name) + fontWidth('T16 PLAY') + 8 <= 128);
-        ss.heldAudioLocks.delete(100);
-        eq('a short one keeps its words', fv.buildFrozenViewVM(4, SYNTH, 6).name, 'SLICE 12 +12ST REV');
-        rt.seqHandleMidi([0x80, 16 + 4, 0], false);
-        ss.heldAudioLocks.clear();
+        _log('\nTest: a cell is wide enough for what it says');
+        const cellW = (n) => Math.floor(128 / n) - 2;
+        for (const [status, setup] of [['0,0,0,0,0,0,60,20,0,0,-1', false], ['0,0,0,0,0,0,60,20,0,0,-1', true], ['-47,-2400,1,0,0,2,200,20,0,0,-1', false],
+                                       ['-47,1255,1,1,0,2,200,20,0,0,-1', true], ['24,-1255,0,2,0,1,60,20,0,64,-1,16', false], ['0,0,0,3,0,0,60,20,0,64,-1,3,5', true]]) {
+            cp.resetAudioClipPage(); cp.audioClipLand(setup);
+            cp.audioClipStatus(status, 0);
+            const cells = ce.audioCells(false);
+            const wide = cells.filter((c) => Math.max(fontWidth(c.name), fontWidth(c.value)) > cellW(cells.length));
+            eq((setup ? 'SETUP ' : 'PLAY ') + cells.map((c) => c.value).join(' '), wide.map((c) => c.value).join(), '');
+        }
+        eq('an empty clip: nothing to turn', ce.audioCells(true).map((c) => c.value).join(''), '----');
 
         _log('\nTest: Delete + a knob with nothing on it does nothing');
         eo.deleteButton(true);
@@ -142,11 +145,11 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         cp.resetAudioClipPage();
         cp.audioClipLand(true);   // SETUP
         cp.audioClipTouch(0, true, 60_000);   // MODE
-        ok('MODE is read out', (cp.audioClipReadout(60_000) ?? '').startsWith('MODE'));
+        ok('MODE is read out', (readout(60_000) ?? '').startsWith('MODE'));
         rt.seqHandleMidi([0x90, 16 + 4, 127], false);   // a held step: PLAY
         cp.audioClipTouch(0, false, 60_100);
         rt.seqHandleMidi([0x80, 16 + 4, 0], false);
-        eq('the readout lets go of MODE', cp.audioClipReadout(70_000), null);
+        eq('the readout lets go of MODE', readout(70_000), null);
 
         _log('\nTest: a MODE change with a pad held strands nothing');
         /* Past any write's settling window (a region edit stamps real time). */

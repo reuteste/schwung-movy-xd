@@ -194,7 +194,7 @@ export async function run() {
             = await import('../../dist/esm/seq/set-session.js');
 
         eq('R14 an unreadable set is offered the wipe',
-            failureLines('SET FILE UNREADABLE', 'set')[2], 'JOG CLICK = START EMPTY');
+            failureLines('SET FILE UNREADABLE', 'set')[2], 'CLICK = START EMPTY');
         eq('R14 an engine failure is offered a reinstall',
             failureLines('ENGINE MISMATCH', 'engine')[1], 'REINSTALL MOVY XD');
         eq('R14 and no wipe at all',

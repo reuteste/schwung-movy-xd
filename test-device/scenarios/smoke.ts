@@ -162,21 +162,20 @@ scenario('smoke', async (t) => {
     t.note('windowLines', w0.length);
     lap('t_4_gesturesAndSample');
 
-    // ── the jog hint, on the real framebuffer ────────────────────────────────
+    // ── the chain's row of places, on the real framebuffer ──────────────────
     /* What used to be the jog-hint scenario, cut to the part only the device
-     * can show: the hold timing and the turn-clears rule are app-loop.mjs's
-     * ("jog touch shows the CLICK JOG hint only after a hold"); this proves the
-     * touch note reaches movy and the hint reaches the panel. The idle read is
+     * can show: when the row comes and goes is screens.mjs's; this proves the
+     * touch note reaches movy and the row reaches the panel. The idle read is
      * what keeps the held read honest — a band already lit would pass it.
-     * The hint is key caps on rows 57..63. Read on 57..59 only: the param body
-     * ends at 56 and the Loop strip starts at 60, so those rows are dark until
-     * the hint is up and about a quarter lit with it. A lit FRACTION, so the
-     * font is not re-encoded. HOLD_MS (1000 in
-     * model/constants.ts) is a wall clock in movy; 600 frames is ~1.7 s of
-     * device time, and only "at least HOLD_MS" matters here, so frames serve.
+     * The row's hints are key caps on rows 57..63. Read on 57..59 only: the
+     * param body ends at 56 and the Loop strip starts at 60, so those rows are
+     * dark until the row is up and about a quarter lit with it. A lit FRACTION,
+     * so the font is not re-encoded. HOLD_MS (1000 in model/constants.ts) and
+     * ROW_LINGER_MS (700, app/jog-hint.ts) are wall clocks in movy; 600 frames
+     * is ~1.7 s of device time, over both. The turns bring the row too, so the
+     * idle read waits for it to go.
      * On the SYNTH slot, two back from where the turns above ended: that one is
-     * empty in the fixture, and an empty slot's own hint is always on screen,
-     * so a held jog adds none there. */
+     * empty in the fixture, and an empty slot's own hint is always on screen. */
     await dev.tap.jogTurn(-1);
     await t.tx.frames(ACT);
     await dev.tap.jogTurn(-1);
@@ -184,19 +183,19 @@ scenario('smoke', async (t) => {
     const disp = new Display(t.tx);
     const band = () => disp.bandFill(57, 3);
     const LIT = 0.15;
+    await t.tx.frames(600);
     const hintIdle = await band();
     await t.tx.uiMidi(noteOn(NOTE_JOG_TOUCH, 127));
     await t.tx.frames(600);
     const hintHeld = await band();
-    await dev.tap.jogTurn(1);    // the turn that must clear it
-    await t.tx.frames(ACT);
-    const hintTurned = await band();
     await t.tx.uiMidi(noteOff(NOTE_JOG_TOUCH));
-    t.note('jogHintFill', { idle: hintIdle, held: hintHeld, turned: hintTurned });
-    t.check('jog-hint-hold', 'resting on the jog draws the hint; a turn removes it',
-        hintIdle < LIT && hintHeld > LIT && hintTurned < LIT,
-        { expected: `hint rows under ${LIT * 100}% lit idle, over it after a ~1.7 s rest, under it after a turn`,
-          actual: [hintIdle, hintHeld, hintTurned].map((v) => `${(v * 100).toFixed(0)}%`).join(' → ') });
+    await t.tx.frames(600);
+    const hintGone = await band();
+    t.note('chainRowFill', { idle: hintIdle, held: hintHeld, gone: hintGone });
+    t.check('chain-row-hold', 'resting on the jog draws the row of places; letting go removes it',
+        hintIdle < LIT && hintHeld > LIT && hintGone < LIT,
+        { expected: `hint rows under ${LIT * 100}% lit idle, over it after a ~1.7 s rest, under it ~1.7 s after letting go`,
+          actual: [hintIdle, hintHeld, hintGone].map((v) => `${(v * 100).toFixed(0)}%`).join(' → ') });
 
     // ── 1. the module loaded ─────────────────────────────────────────────────
     /* The bash printed the slot it opened on but asserted nothing about it. It

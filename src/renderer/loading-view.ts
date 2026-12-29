@@ -55,7 +55,7 @@ export function failureLines(reason: string, scope: string): [string, string, st
     /* Naming the button rather than "press to continue": this wipes the Set's
      * sequencer state, and a user who did not mean to should be able to tell
      * from the screen alone. */
-    return ['CANNOT LOAD THIS SET', reason, 'JOG CLICK = START EMPTY'];
+    return ['CANNOT LOAD THIS SET', reason, 'CLICK = START EMPTY'];
 }
 
 /* A wait shorter than this is a blank screen, without words. On the device

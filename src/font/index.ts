@@ -25,3 +25,9 @@ export function fontWidth(str: string): number {
 export function fontPrint(x: number, y: number, str: string, color: number): void {
     drawGlyphRun(x, y, str, color, glyphFor, FALLBACK_ADV, 0);
 }
+
+/** The same letters, `z` times as large. */
+export function fontPrintLarge(x: number, y: number, str: string, z: number): void {
+    drawGlyphRun(0, 0, str, 1, glyphFor, FALLBACK_ADV, 0,
+        (rx, ry, rw, rh, c) => fill_rect(x + rx * z, y + ry * z, rw * z, rh * z, c));
+}

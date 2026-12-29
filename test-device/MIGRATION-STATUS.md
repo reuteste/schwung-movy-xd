@@ -45,7 +45,7 @@ exactly in all eleven.
 
 `test-jog-hint.mjs` did migrate after all — `test-device/display.ts` reads the
 framebuffer over scp, no `SNAPSHOT_DISPLAY` needed — and its scenario was then
-folded into `smoke`'s `jog-hint-hold` check (2026-10-09): the hold timing is
+folded into `smoke`'s `chain-row-hold` check (2026-10-09): the hold timing is
 asserted locally by `browser-test/app-loop.mjs`, so the device keeps only the
 framebuffer half.
 

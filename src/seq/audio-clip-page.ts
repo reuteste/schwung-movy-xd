@@ -24,7 +24,7 @@ import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { audioWave } from './audio-track.js';
 import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, audioSetField, audioSetRegion, audioWriteField,
          MODES, resetAudioClipState } from './audio-clip-state.js';
-import { audioLockClear, audioLockKnob, audioLockRecRelease, audioLockRecValue, audioLockTurn, audioLockValue } from './audio-locks.js';
+import { audioLockClear, audioLockKnob, audioLockRecRelease, audioLockTurn } from './audio-locks.js';
 import { deleteActive, markDeleteActed } from './edit-ops.js';
 import { seqState } from './state.js';
 import { anyStepHeld } from './step-edit.js';
@@ -32,12 +32,15 @@ import { anyStepHeld } from './step-edit.js';
 export { audioClipSettings, audioClipStatus, audioRegionLen, audioRegionStart, audioSetField, audioSetRegion } from './audio-clip-state.js';
 export type { AudioClipSettings } from './audio-clip-state.js';
 
-export const KNOB_NAMES = ['GAIN', 'PITCH', 'REVERSE', 'MODE', 'START', 'LENGTH', 'WARP', 'GRAIN', 'SENS'];
+/* Written out, for the undo toast; the cells have shorter ones (audio-cells.ts). */
+const KNOB_NAMES = ['GAIN', 'PITCH', 'REVERSE', 'MODE', 'START', 'LENGTH', 'WARP', 'GRAIN', 'SENS'];
 const PAGES = [[0, 1, 2, 4, 5], [3, 6, 7, 8]];   // PLAY, SETUP: logical knobs
 const PAGE_NAMES = ['PLAY', 'SETUP'];
-const SENS = 8, SENS_MIN = 1, SENS_MAX = 9;
-const WARP_MODES = ['OFF', 'BEATS', 'TEXTURE'];
-const TEXTURE = 2, GRAIN_MIN = 10, GRAIN_MAX = 200;   // GRAIN in ms
+export const SENS = 8;
+const SENS_MIN = 1, SENS_MAX = 9;
+const WARPS = 3;   // OFF, BEATS, TEXTURE
+export const TEXTURE = 2;
+const GRAIN_MIN = 10, GRAIN_MAX = 200;   // GRAIN in ms
 const GAIN_MIN = -48;
 const GAIN_MAX = 24;
 const CENTS_MAX = 2400;
@@ -78,39 +81,14 @@ export function audioClipJog(dir: number): boolean {
 /** Arriving on the page from the next slot lands on its last page. */
 export function audioClipLand(fromRight: boolean): void { page = fromRight ? 1 : 0; }
 
-const signed = (n: number, s: string): string => (n > 0 ? '+' : '') + s;
+/** The page's knobs from left to right, as logical ones. */
+export function audioPageKnobs(): number[] { return PAGES[audioClipPage()]; }
+/** GRAIN was last turned with Shift: it shows FLUX. */
+export function audioFluxShown(): boolean { return fluxShown; }
 
-/** Steps as bars.beats.sixteenths: a position from 1.1.1, a length from 0.0.0. */
-function bbs(steps: number, from: number): string {
-    return (Math.floor(steps / 16) + from) + '.' + (Math.floor((steps % 16) / 4) + from) + '.' + (steps % 4 + from);
-}
-
-export function knobValue(k: number): string {
-    let clip = audioClipSettings();
-    const lock = audioLockKnob(k) ? audioLockRecValue(k) ?? audioLockValue(k) : null;   // a held step's (or a recording touch's) value
-    if (lock !== null) clip = k === 0 ? { ...clip, gain: lock } : k === 1 ? { ...clip, cents: lock } : { ...clip, reverse: lock === 1 };
-    switch (k) {
-        case 0: return clip.gain <= GAIN_MIN ? '-24.0 DB' : signed(clip.gain, (clip.gain / 2).toFixed(1)) + ' DB';
-        case 1: return clip.cents % 100 === 0
-            ? signed(clip.cents, String(clip.cents / 100)) + ' ST'
-            : signed(clip.cents, (clip.cents / 100).toFixed(2)) + ' ST';
-        case 2: return clip.reverse ? 'ON' : 'OFF';
-        case 3: return MODES[audioClipMode()];
-        case 4: return bbs(audioRegionStart(), 1);
-        case 5: return bbs(audioRegionLen(), 0);
-        case 6: return WARP_MODES[clip.warp] ?? 'OFF';
-        case 7: return fluxShown ? clip.flux + '%' : clip.grain + ' MS';
-        case SENS: return String(clip.sens);
-        default: return '';
-    }
-}
-
-/** What the header shows while a knob is touched or just turned, else null. */
-export function audioClipReadout(nowMs = Date.now()): string | null {
-    const k = touched.size ? Math.min(...touched) : nowMs < shown.until ? shown.knob : -1;
-    if (k === 7 && audioClipSettings().warp !== TEXTURE) return null;
-    const name = k === 7 && fluxShown ? 'FLUX' : KNOB_NAMES[k];
-    return k >= 0 && k < KNOB_NAMES.length ? name + ' ' + knobValue(k) : null;
+/** Logical knob `k` is touched, or was just turned with none touched. */
+export function audioKnobLit(k: number, nowMs: number): boolean {
+    return touched.size ? touched.has(k) : nowMs < shown.until && shown.knob === k;
 }
 
 /** The selected clip's take length in steps, or -1 when it has none. */
@@ -178,7 +156,7 @@ export function audioClipTurn(knob: number, delta: number, shift: boolean, nowMs
         const v = Math.max(SENS_MIN, Math.min(SENS_MAX, clip.sens + Math.sign(delta)));
         if (v !== clip.sens) audioWriteField(t, 10, v, { ...clip, sens: v }, nowMs);
     } else if (k === 6) {
-        const w = Math.max(0, Math.min(WARP_MODES.length - 1, clip.warp + Math.sign(delta)));
+        const w = Math.max(0, Math.min(WARPS - 1, clip.warp + Math.sign(delta)));
         if (w !== clip.warp) audioWriteField(t, 5, w, { ...clip, warp: w }, nowMs);
     } else {
         const step = shift ? STEPS_PER_BAR : 1;

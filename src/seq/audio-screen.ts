@@ -6,7 +6,7 @@
  *   highlight  the span of the pad held last: a slice, a jump place or an
  *              eighth, or a LOOP clip's region pad. With no pad held and a
  *              step held on a STEPS or HITS clip: the slice the step row
- *              edits, and the header shows that step's locks.
+ *              edits (its locks show in the cells, audio-cells.ts).
  *
  * All of it in steps of the take; frozen-view-vm.ts turns them into columns. */
 
@@ -15,15 +15,9 @@ import { audioClipSettings, audioHitStarts, audioRegionLen, audioRegionStart } f
 import { audioRegionHeldSlice } from './audio-pads.js';
 import { audioJumpHeldPlace } from './audio-jump-pads.js';
 import { audioHeldSlice, audioSelectedSlice } from './audio-steps-pads.js';
-import { AUDIO_LANES } from './audio-locks.js';
-import { seqState } from './state.js';
 import { anyStepHeld } from './step-edit.js';
-import { fontWidth } from '../font/index.js';
 
-const SLICES = 16, EIGHTHS = 8, ZERO = 64;
-/* Room for the header's right side next to the widest left label, "T16 PLAY"
- * (34 px): 128 - 2 - 34 - a gap - 2. */
-const HEADER_RIGHT_W = 84;
+const SLICES = 16, EIGHTHS = 8;
 
 export type AudioSpan = { start: number; len: number; label: string };
 
@@ -42,17 +36,6 @@ function sliceSpan(n: number, label: string): AudioSpan | null {
     return n >= 0 && n + 1 < b.length ? { start: b[n], len: b[n + 1] - b[n], label } : null;
 }
 
-/** The locks of the held step, as the header shows them: "+3ST -6DB REV". */
-function lockText(short = false): string {
-    const l = seqState.heldAudioLocks;
-    const out: string[] = [];
-    const p = l.get(AUDIO_LANES[1]), g = l.get(AUDIO_LANES[0]), r = l.get(AUDIO_LANES[2]);
-    if (p !== undefined) out.push((p > ZERO ? '+' : '') + (p - ZERO) + 'ST');
-    if (g !== undefined) out.push((g > ZERO ? '+' : '') + ((g - ZERO) / 2) + 'DB');
-    if (r === 1) out.push(short ? 'R' : 'REV');
-    return out.join(' ');
-}
-
 /** What the screen highlights on track `t`'s selected clip, or null. */
 export function audioHighlight(t: number, takeSteps: number): AudioSpan | null {
     const a = audioClipSettings();
@@ -61,10 +44,7 @@ export function audioHighlight(t: number, takeSteps: number): AudioSpan | null {
         if (held >= 0) return sliceSpan(held, 'SLICE ' + (held + 1));
         if (!anyStepHeld()) return null;
         const n = audioSelectedSlice(t);
-        /* Many locks do not fit beside the track label: shortened then. */
-        let label = ('SLICE ' + (n + 1) + ' ' + lockText()).trim();
-        if (fontWidth(label) > HEADER_RIGHT_W) label = ('S' + (n + 1) + ' ' + lockText(true)).trim();
-        return sliceSpan(n, label);
+        return sliceSpan(n, 'SLICE ' + (n + 1));
     }
     if (a.oneshot) return null;
     const place = audioJumpHeldPlace();

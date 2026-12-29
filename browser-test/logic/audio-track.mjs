@@ -138,7 +138,7 @@ _log('\nTest: status, wave view and Session look');
     st.seqState.session[4].exist = 0;
     const vm = fv.buildFrozenViewVM(4, 1, 6);
     eq('the header shows the input', vm.name, 'IN 51%');
-    eq('an audio track names its knob page, not FROZEN (X9)', vm.tag, 'PLAY');
+    eq('an audio track names its knob page, not FROZEN (X9)', vm.title, 'PLAY');
     ok('an empty slot draws empty', vm.empty);
     at.audioStatusBegin();
     eq('a status without `ain` clears it', at.audioInputLevel(), -1);

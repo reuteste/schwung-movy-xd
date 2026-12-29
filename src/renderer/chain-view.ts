@@ -3,7 +3,7 @@ import { fontWidth } from '../font/index.js';
 import { drawHeader, drawBankBar, drawTabHeader, PAD_ICON_W, padIconShown } from './header.js';
 import { drawEmptySlot, drawHintBar, drawHints, fitText, tabWidth } from './kit.js';
 import { W } from './layout.js';
-import { CHAIN_SLOTS, isVirtualSlot, type ChainSlot } from '../chain/config.js';
+import { CHAIN_SLOTS, isLfoComponent, isVirtualSlot, type ChainSlot } from '../chain/config.js';
 import type { PageChrome } from './schwung-page-chrome.js';
 import { drawPageFooter } from './schwung-footer.js';
 
@@ -29,7 +29,6 @@ export function renderChainView(vm: ViewModel, chainIndex: number, jogTouched: b
         } else {
             drawBankBar(chainIndex, slots.length);
         }
-        /* The hint stands here all the time, so a touched jog adds none. */
         drawEmptySlot(17, true);
         drawHints([['CLICK', 'ADD MODULE']], 44);
         return;
@@ -51,13 +50,14 @@ export function renderChainView(vm: ViewModel, chainIndex: number, jogTouched: b
          * reported from the device as a header that just read "T4 Voice-POC"
          * however many pads you moved through. Falls back to the module name
          * the moment the module has not declared one. */
-        /* A virtual slot (the LFO) has no module to name — this end names the
-         * PAGE, Schwung's own label (LFO 1 / LFO 2, SP-60). */
-        const right = fitText((virtual && chrome?.pageLabel) || vm.drumPadName || vm.moduleName, room);
+        /* A virtual slot (LFO, MIX) has no module to name. An LFO's page says
+         * which of the two it is (SP-60), where every other place has its name. */
+        const right = virtual ? '' : fitText(vm.drumPadName || vm.moduleName, room);
+        const place = (isLfoComponent(slot.componentKey) && chrome?.pageLabel) || effectiveSlotLabel;
         /* The slot beside the tab, only where it fits WHOLE and says something
          * the right-hand end does not. */
-        const slotFits = fontWidth(effectiveSlotLabel) + 4 + fontWidth(right) <= room;
-        const left = !virtual && slotFits && effectiveSlotLabel !== right ? effectiveSlotLabel : '';
+        const slotFits = fontWidth(place) + 4 + fontWidth(right) <= room;
+        const left = slotFits && place !== right ? place : '';
         drawTabHeader(tab, left, right, showIcon ? { count: vm.drumPadCount, pad: vm.drumCurrentPad } : null);
     }
 
@@ -75,7 +75,9 @@ export function renderChainView(vm: ViewModel, chainIndex: number, jogTouched: b
     /* THE CHAIN VIEW DRAWS THE KNOB BODY TOO — movy opens on this view. */
     body();
 
-    if (jogTouched) drawHintBar(virtual ? [['CLICK', 'EDIT LFOS']] : [['SHIFT+CLICK', 'SWAP'], ['CLICK', 'OPEN']]);
+    /* Only a frozen track's MIX: elsewhere a resting finger brings the row of
+     * places (chain-row.ts). */
+    if (jogTouched) drawHintBar([['CLICK', 'OPEN']]);
     /* Only ever the click pair here — the jog moves chain slots, not Schwung's
      * pages, so no jog verb is offered (`clickOnlyFooter`). */
     else if (chrome?.footer?.length) drawPageFooter(chrome.footer);
