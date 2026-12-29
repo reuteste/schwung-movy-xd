@@ -14,6 +14,8 @@ far. Earlier work is summarised in the timeline below for context.
 
 ## [Unreleased]
 
+## [0.40.0] — 2026-12-29
+
 ### Changed
 
 - **Module browser**: four large rows in Schwung's 6x12 face beside a picture of

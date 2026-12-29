@@ -52,17 +52,20 @@
  *   S12 the last bus was fed
  *   S13 and audio came out of it
  *   S14 and bus 0 was left alone
- *   S15 a Simian loads into a spare chain
+ *   S15 a drum module with per-pad sends loads into a spare chain
  *   S16 the engine recognises its per-pad sends (`vsnd=` declares mask)
  *   S17 a pad's Send A alone — track send at zero — reaches SEND 1
  *   S18 and nothing reaches SEND 2 (Send B is at zero)
  *   S19 Send A back at zero sends nothing
  */
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { scenario } from '../runner.js';
 import { Device } from '../device.js';
 import { Probe } from '../probe.js';
 import * as fixture from '../fixture.js';
 import { until } from '../wait.js';
+import { SSH_OPTS } from '../ssh.js';
 
 /* test-device/dist/scenarios/sends.js at run time. */
 
@@ -76,10 +79,18 @@ const SEND_FX = 'freeverb';
  * report it as a routing bug. Track 0 is movy chain 0. */
 const TRACK = 0;
 
-/* The per-pad arm's module: Simian publishes split voices and declares
- * `{id}_send_a` / `{id}_send_b`; `pad1` is its kick, on note 36. */
-const PAD_SYNTH = 'simian';
+/* The per-pad arm's module, the first of these the box has: both publish split
+ * voices and declare `{id}_send_a` / `{id}_send_b`, with `pad1` on note 36.
+ * Simian's pad1 is a kick; a DR32 pad is empty until it is given a model. The
+ * engine logs `synth = <id>` for a module that is not installed too, so a box
+ * without Simian passed S15 and then failed S16 and S17 (2026-12-29). */
+const PAD_MODULES = [
+    { id: 'simian', setup: [['pad1_decay', '2000']], on: '100', off: '0' },
+    { id: 'dr32', setup: [['pad1_model', 'simian/kick'], ['pad1_sm_decay', '2000']], on: '0', off: '-70' },   // dB
+];
 const PAD_SEND_A = 'pad1_send_a';
+const SYNTHS = '/data/UserData/schwung/modules/sound_generators';
+const run = promisify(execFile);
 
 /* Frames of device work. A frame is the shim's SPI period (~2.9 ms), so these
  * are quantities of device work and not wall clocks. */
@@ -426,20 +437,25 @@ scenario('sends', async (t) => {
      * `lfo.ts` owns chain 4. The track's OWN send stays at zero throughout, so
      * anything bus 0 receives came through the pads. */
     const PADS = 5;
-    const loadedLine = `chain ${PADS}: synth = ${PAD_SYNTH}`;
+    const { stdout: have } = await run('ssh', [...SSH_OPTS, `ableton@${t.host}`,
+        `cd ${SYNTHS} && for m in ${PAD_MODULES.map((m) => m.id).join(' ')}; do [ -f $m/dsp.so ] && echo $m; done; true`]);
+    const pad = PAD_MODULES.find((m) => have.split(/\s+/).includes(m.id));
+    if (!pad) throw new Error(`no drum module with per-pad sends on the box: install ${PAD_MODULES.map((m) => m.id).join(' or ')}`);
+    t.note('padModule', pad.id);
+    const loadedLine = `chain ${PADS}: synth = ${pad.id}`;
     t.need.register(async () => {
         await ep(`ch${PADS}:synth:module`, '');
         await ep(`ch${PADS}:mix`, unity(BUSES, -1));
     });
     const padsBefore = (await dev.logLines(loadedLine)).length;
-    await ep(`ch${PADS}:synth:module`, PAD_SYNTH);
+    await ep(`ch${PADS}:synth:module`, pad.id);
     let padsLoaded = true;
     try {
-        await until(t.tx, `chain ${PADS} to load ${PAD_SYNTH}`,
+        await until(t.tx, `chain ${PADS} to load ${pad.id}`,
             () => dev.logLines(loadedLine), (v) => v.length > padsBefore,
             { within: 3500, every: 120 });
     } catch { padsLoaded = false; }
-    t.check('pad-synth-loaded', `a ${PAD_SYNTH} loads into chain ${PADS}`, padsLoaded,
+    t.check('pad-synth-loaded', `a ${pad.id} loads into chain ${PADS}`, padsLoaded,
         { expected: `a "${loadedLine}" line`, actual: padsLoaded ? 'loaded' : 'never loaded' });
 
     await ep(`ch${PADS}:mix`, unity(BUSES, -1));
@@ -454,7 +470,7 @@ scenario('sends', async (t) => {
      * before a report's round trip lands — measured: the bus ran, `in` read 0.
      * So the kick rings for its longest decay, and is struck again before
      * every read. */
-    await ep(`ch${PADS}:synth:pad1_decay`, '2000');
+    for (const [key, value] of pad.setup) await ep(`ch${PADS}:synth:${key}`, value);
     const kick = `ch${PADS}:midi`;
     const strikeAndReport = async (what: string) => {
         await ep(kick, '144.36.127');
@@ -463,7 +479,7 @@ scenario('sends', async (t) => {
         await ep(kick, '128.36.0');
         return l;
     };
-    await ep(`ch${PADS}:synth:${PAD_SEND_A}`, '100');
+    await ep(`ch${PADS}:synth:${PAD_SEND_A}`, pad.on);
     let padFed = '';
     try {
         padFed = await until(t.tx, 'a pad send to reach bus 0',
@@ -481,7 +497,7 @@ scenario('sends', async (t) => {
         (busAt(padFed, 1)?.in ?? 0) === 0 && (vsndAt(padFed).feeds1 & (1 << PADS)) === 0,
         { expected: '1:in=0, no feeds1 bit', actual: padFed || 'no report line' });
 
-    await ep(`ch${PADS}:synth:${PAD_SEND_A}`, '0');
+    await ep(`ch${PADS}:synth:${PAD_SEND_A}`, pad.off);
     await t.tx.frames(SETTLE);
     const offs: string[] = [];
     for (let i = 0; i < 3; i++) offs.push(await strikeAndReport('the pad-send-off report'));
