@@ -149,11 +149,16 @@ export async function run() {
 
     /* A restore that never lands must not leave the page waiting forever: past
      * the bound, a late answer is no longer collected. */
-    restoreVersion('S1', 5);
+    restoreVersion('S1', 5, 1000);
     engine.vui = 'pending';
-    for (let i = 0; i < 200; i++) restoreTick();
+    for (let i = 0; i < 1000; i++) restoreTick(3400);
     engine.vui = '{"root":50}';
-    eq('a restore that never answers gives up', restoreTick(), false);
+    eq('a slow answer is still taken, however many ticks went by', restoreTick(3400), true);
+    restoreVersion('S1', 5, 1000);
+    engine.vui = 'pending';
+    restoreTick(3600);
+    engine.vui = '{"root":50}';
+    eq('a restore that never answers gives up', restoreTick(3600), false);
 
     resetVersionRestore();
     uninstallMockEngine();

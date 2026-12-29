@@ -12,11 +12,10 @@ import { redoOnce, undoOnce } from '../undo/apply.js';
 import { showUndoToast } from '../undo/toast.js';
 import { CC_MUTE, CC_NOTE_SESSION } from './constants.js';
 import { captureButton, captureClear } from './capture.js';
-import { closeParamPage, paramPageActive } from './param-page.js';
 import { deleteActive, deleteButton, markDeleteActed } from './edit-ops.js';
 import { copyButton as dupCopyButton } from './duplicate.js';
 import { loopButton } from './loop-mode.js';
-import { mixerHoldArm, mixerRelease, mixerSessionPress, mixerShiftPress } from './mixer-page.js';
+import { leaveParamPage, mixerHoldArm, mixerRelease, mixerSessionPress, mixerShiftPress } from './mixer-page.js';
 import { momentaryDown, momentaryUp } from './momentary.js';
 import { sessionDeleteButton } from './session.js';
 import { sessionButtonDown } from './track-select.js';
@@ -119,14 +118,14 @@ export function seqHandleButtonCc(d1: number, d2: number, shiftHeld: boolean): b
         }
         sessionButtonDown(d2 > 0);   // ends trackSelectHold on release (the switch commits)
         if (d2 > 0) {
-            sessionPrev = seqState.sessionMode;
-            momentaryDown(d1, () => { seqState.sessionMode = sessionPrev; });
-            mixerHoldArm(sessionPrev);   // held while latched → the mixer (mixer-page.ts)
-            /* Both param pages are Track-view pages: leaving for Session closes
+            /* The param pages are Track-view pages: leaving for Session closes
              * the layer. tick.ts renders VIEW_MAIN/CLIP_PARAMS ahead of
              * sessionMode, so one left open would sit over the master chain
              * while the pads had already become the clip grid. */
-            if (paramPageActive()) appState.currentView = closeParamPage();
+            leaveParamPage();
+            sessionPrev = seqState.sessionMode;
+            momentaryDown(d1, () => { seqState.sessionMode = sessionPrev; });
+            mixerHoldArm(sessionPrev);   // held while latched → the mixer (mixer-page.ts)
             // The pads become the clip grid: what they hold stops sounding now.
             // Letting go still ends the recording (midi/pad-release.ts).
             releaseAllLive();

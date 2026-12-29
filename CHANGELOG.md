@@ -49,6 +49,16 @@ far. Earlier work is summarised in the timeline below for context.
 - Saving no longer turns the whole Set into text on the audio thread.
 - A synth that listens to aftertouch now reacts when you press a pad harder. Set
   `PRESSURE` to `OFF` for the sound of before.
+- **Double copies all of the loop**: its locks, chance, conditions and ties too, not
+  only the notes. What lay hidden behind the loop is replaced; Undo brings it back.
+- **A clip or step pasted on another track keeps its automation on the same knobs.**
+  Before, it moved whatever knob had the same number there. What the other track
+  does not have, or has no free lane for, is left out, and the screen says
+  `PASTED WITHOUT` and its name.
+- **A loop moved while it plays starts on the next bar.** When the bar that plays is
+  outside the new loop, it goes on to its end, then the new loop starts from its
+  first bar. A held note you are recording ends there. An audio track still changes
+  at once, on the beat.
 
 ### Fixed
 
@@ -76,9 +86,28 @@ far. Earlier work is summarised in the timeline below for context.
   `SET NOT SAVED` until it worked.
 - Pressing one scene and then another before the bar could leave you editing, or
   recording into, an empty slot while another clip played.
+- Letting go of Loop before the bar's step entered a note, and the next press of a
+  bar changed the loop. Loop also stayed on after Loop and Session together.
+- A step held while you press Session stayed held, and pads and knobs went on
+  writing to it.
+- Steps entered on tracks 5 to 16 always had velocity 100. They now take the
+  velocity of the last pad, as on the first four.
+- Undo while a song plays skipped a scene.
+- With the mixer opened, then Settings, then Session, the pads launched clips
+  although the mixer was on the screen. Back from Settings returns to the mixer.
+- The pads no longer play while you type a name, and Shift no longer stays held
+  after it.
+- On a drum module that names its own pads, the steps edited another voice than the
+  one selected.
+- A knob let go after its page was closed, or after a change of track, is no longer
+  shown as touched.
+- Messages stay for as long as they were meant to; they went after half the time.
+  Restoring a backup waits up to 2.5 s for the scale, mutes and macros, and undoing a
+  module swap waits longer for the module. Both gave up early.
+- Undo after restoring a backup no longer puts the notes from before over it.
 
 A Set with recorded pressure opens in 0.40.0 without it, and saving it there
-loses the pressure. Engine 0.156.0.
+loses the pressure. Engine 0.157.0.
 
 ## [0.40.0] — 2026-12-29
 

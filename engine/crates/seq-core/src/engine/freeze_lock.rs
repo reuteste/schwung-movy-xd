@@ -221,6 +221,7 @@ impl Engine {
     /// own fraction). clip ticks = (acc + clock ticks x num) / den.
     fn restart_track_at(&mut self, t: usize, slot: usize, rel_clock: u64) {
         let k = &mut self.tracks[t];
+        k.play_window = None;
         let c = &mut k.clips[slot];
         c.release_pass_flags();
         let (num, den) = (c.scale_num.max(1) as u64, c.scale_den.max(1) as u64);
@@ -306,14 +307,15 @@ impl Engine {
         let slot = track.playing_slot?;
         let rec = self.freeze_lock.window(t, slot)?;
         let clip = track.playing()?;
-        let len = clip.length_ticks();
+        let (start, end) = track.window(slot);
+        let len = end - start;
         if len == 0 {
             return None;
         }
         let num = clip.scale_num.max(1) as f64;
         let den = clip.scale_den.max(1) as f64;
         let frac = (track.scale_acc as f64 + self.clock.tick_fraction() * num) / den;
-        let start = clip.loop_start_ticks() as f64;
+        let start = start as f64;
         let rel = (track.pos_tick as f64 - start + frac).rem_euclid(len as f64);
         let offset = start - rec.start_ticks as f64;
         let k = den / num;
@@ -522,6 +524,30 @@ mod tests {
                 assert_eq!((p.slot, p.win_start, p.win_len), (0, 16.0 * tps * k, 16.0 * tps * k));
                 assert!(p.pos >= p.win_start && p.pos < p.win_start + p.win_len, "{p:?}");
             }
+        }
+    }
+
+    /// A cut under the playhead: the part that sounds goes on to the bar line,
+    /// then the recording plays from the new part's start (engine/loop_move.rs).
+    #[test]
+    fn a_cut_away_from_the_playhead_lands_on_the_bar_line() {
+        let bar = crate::TICKS_PER_BAR as f64;
+        let mut e = locked(32, 1, 1);
+        let mut out = Vec::new();
+        apply_batch(&mut e, "play", &mut out);
+        e.advance_block(FRAMES * 20, &mut out);
+        apply_batch(&mut e, "loop 2 16 16", &mut out);
+        while (e.clock_ticks_f64()) < 2.0 * bar - 8.0 {
+            let at = e.clock_ticks_f64();
+            let p = e.loop_position(2).unwrap();
+            if at < bar - 2.0 {
+                assert_eq!((p.win_start, p.win_len), (0.0, 2.0 * bar), "at {at}");
+                assert!((p.pos - at).abs() < 1.5, "{p:?} at {at}");
+            } else if at > bar + 2.0 {
+                assert_eq!((p.win_start, p.win_len), (bar, bar), "at {at}");
+                assert!((p.pos - at).abs() < 1.5, "{p:?} at {at}");
+            }
+            e.advance_block(FRAMES, &mut out);
         }
     }
 

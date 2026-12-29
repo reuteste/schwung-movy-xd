@@ -12,9 +12,9 @@ export interface UndoToastVM {
     detail: string;  // target + values
 }
 
-/* ~1 s at the 63-205 Hz device tick. Long enough to read three short lines,
- * short enough not to sit over the next gesture. */
-export const UNDO_TOAST_TICKS = 120;
+/* Long enough to read three short lines, short enough not to sit over the next
+ * gesture. */
+export const UNDO_TOAST_MS = 1000;
 
 /* The head is the button's name, always — it is a label, not a result. What
  * happened goes in the body, so a failure fills the box the same way a success

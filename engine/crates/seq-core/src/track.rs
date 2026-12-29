@@ -9,6 +9,14 @@ pub const CLIPS_PER_TRACK: usize = 8;
 /// nothing outside the engine caps them; 32 is Schwung's own `LANE_MAX`.
 pub const LANES: usize = 32;
 
+/// A loop window that is still playing, in clip ticks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlayWindow {
+    pub slot: usize,
+    pub start: u32,
+    pub end: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct Track {
     pub clips: Vec<Clip>,
@@ -67,6 +75,10 @@ pub struct Track {
     /// 1-based pattern play count for the playing clip, for A:B trig conditions.
     /// Reset to 1 on (re)start/launch, incremented on each loop wrap. Not persisted.
     pub cycle: u32,
+    /// The part of the playing clip that sounds until the next bar line, after
+    /// its loop was moved away from the playhead (engine/loop_move.rs).
+    /// Runtime-only.
+    pub play_window: Option<PlayWindow>,
     /// Fixed-point accumulator for the clip's playback scale: each master tick
     /// adds `scale_num`; while it reaches `scale_den` one clip tick fires. Lets
     /// scales >1 run several ticks per master tick and <1 run one every few.
@@ -100,6 +112,7 @@ impl Track {
             auto_step: -1,
             auto_cur: [-1; LANES],
             cycle: 1,
+            play_window: None,
             scale_acc: 0,
         }
     }
@@ -146,6 +159,15 @@ impl Track {
     /// The clip currently producing playback, if any.
     pub fn playing(&self) -> Option<&Clip> {
         self.playing_slot.map(|s| &self.clips[s])
+    }
+
+    /// The (start, end) in ticks that `slot` plays: its loop, or the one before
+    /// it was moved while that still sounds.
+    pub fn window(&self, slot: usize) -> (u32, u32) {
+        match self.play_window {
+            Some(w) if w.slot == slot && self.playing_slot == Some(slot) => (w.start, w.end),
+            _ => (self.clips[slot].loop_start_ticks(), self.clips[slot].loop_end_ticks()),
+        }
     }
 
     /// Current step index within the playing clip (for the playhead LED).

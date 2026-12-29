@@ -15,7 +15,7 @@ import { appState, VIEW_BROWSE } from '../app/state.js';
 import { jogHintTouch } from '../app/jog-hint.js';
 import { mlog } from '../log.js';
 import { releaseAllLive } from '../keyboard/release.js';
-import { closeParamPage, paramPageActive } from '../seq/param-page.js';
+import { leaveParamPage } from '../seq/mixer-page.js';
 import { seqState } from '../seq/state.js';
 import { selectTrack } from './focus.js';
 import { chainInstance } from './ref.js';
@@ -33,7 +33,7 @@ export interface TrackSnapshot {
  * before closing them would save one into `trackView[]` and re-show it when the
  * track comes back. */
 export function beginTrackSwitch(): TrackSnapshot {
-    if (paramPageActive()) appState.currentView = closeParamPage();
+    leaveParamPage();
     return {
         track: appState.activeTrack.index,
         view: appState.currentView === VIEW_BROWSE ? appState.browseOrigin : appState.currentView,

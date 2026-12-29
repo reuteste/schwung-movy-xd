@@ -500,32 +500,42 @@ impl Clip {
         steps.clamp(1, MAX_STEPS - self.loop_start_steps)
     }
 
-    /// Double the loop: copy the window's notes into the following window and
-    /// double the length (native Double Loop; capped at 16 bars).
+    /// Double the loop: the window's whole content (notes with their pressure,
+    /// automation, chance, conditions, ties) again behind it, in place of
+    /// whatever was hidden there (native Double Loop; capped at 16 bars).
     pub fn double_loop(&mut self) {
-        if self.length_steps == 0 {
-            return;
-        }
-        let len = self.length_steps;
-        let start = self.loop_start_steps;
-        if start + len * 2 > MAX_STEPS {
+        let (start, len) = (self.loop_start_steps, self.length_steps);
+        if len == 0 || start + len * 2 > MAX_STEPS {
             return; // would exceed 16 bars
         }
+        let (mid, end) = (start + len, start + len * 2);
+        // A note pushed ahead of a loop end is filed on the step after it and
+        // sounds at the end of the window before (engine.rs `step_tick`).
+        let early = |n: &Note, step: u16| n.step == step && n.tick < step as u32 * TICKS_PER_STEP;
+        self.notes.retain(|n| {
+            let hidden = (n.step >= mid && n.step < end && !early(n, mid)) || early(n, end);
+            !hidden
+        });
         let span_ticks = len as u32 * TICKS_PER_STEP;
-        let win_start = start;
-        let win_end = start + len;
-        let copies: Vec<Note> = self
-            .notes
-            .iter()
-            .filter(|n| n.step >= win_start && n.step < win_end)
-            .map(|n| Note { tick: n.tick + span_ticks, step: n.step + len, suppress: false, fired: false, ..*n })
+        let copies: Vec<Note> = self.notes.iter()
+            .filter(|n| (n.step >= start && n.step < mid) || early(n, mid))
+            .map(|n| Note {
+                tick: n.tick + span_ticks,
+                step: (n.step + len).min(MAX_STEPS - 1),
+                suppress: false,
+                fired: false,
+                ..*n
+            })
             .collect();
-        for n in copies {
-            if self.notes.len() >= MAX_NOTES {
-                break;
-            }
-            self.notes.push(n);
-        }
+        self.notes.extend(copies.into_iter().take(MAX_NOTES.saturating_sub(self.notes.len())));
+        self.locks.retain(|l| l.step < mid || l.step >= end);
+        let locks: Vec<Lock> = self.locks.iter()
+            .filter(|l| l.step >= start && l.step < mid)
+            .map(|l| Lock { step: l.step + len, ..*l })
+            .collect();
+        self.locks.extend(locks.into_iter().take(MAX_LOCKS.saturating_sub(self.locks.len())));
+        let trigs = self.trigs_for_copy(start, mid - 1, None);
+        self.paste_trigs(mid, len, None, &trigs);
         self.length_steps = len * 2;
     }
 

@@ -58,8 +58,8 @@ export function mixerHoldTick(nowMs: number): boolean {
 
 /** Open the mixer over whatever is showing (the hold, or Shift + Step 4). */
 export function mixerOpen(): void {
-    if (mixerPageActive()) return;
     if (paramPageActive()) closeParamPage();
+    if (mixerPageActive()) return;
     origin = appState.currentView;
     originSession = seqState.sessionMode;
     /* Session mode on underneath: the pad router already treats the pads as
@@ -76,6 +76,15 @@ export function mixerClose(): void {
     appState.currentView = origin;
     seqState.sessionMode = originSession;
     appState.dirty = true;
+}
+
+/** Leave a param page for another view. The mixer it was opened over goes too:
+ *  shown again without the Session mode it runs on, its pads and steps would
+ *  be the clip grid's and the tracks'. */
+export function leaveParamPage(): void {
+    if (!paramPageActive()) return;
+    closeParamPage();
+    mixerClose();
 }
 
 /** A Session press. True when it closed the open mixer (and is spent). */

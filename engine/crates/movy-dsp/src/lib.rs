@@ -170,7 +170,7 @@ pub(crate) fn parse_mix(val: &str) -> Option<crate::mixer::TrackMix> {
 }
 
 const DEFAULT_BPM_X100: u32 = 12000;
-const ENGINE_VERSION: &str = "0.156.0";
+const ENGINE_VERSION: &str = "0.157.0";
 
 /* Blocks between autosaves. The callback runs at ~344 Hz, so this is ~2 s —
  * flash on this device is not free and the sequencer is dirty constantly while
@@ -1018,6 +1018,10 @@ impl Instance {
             "probersp" => Some(self.probe_rsp.clone()),
             "capinfo" => Some(self.engine.capture_info()),
             "alabels" => Some(self.engine.auto_labels()),
+            /* What a copy's automation moves, asked when it is pasted on
+             * another track (engine/paste.rs). */
+            "cblanes:clip" => Some(self.engine.clipboard_lanes(true)),
+            "cblanes:step" => Some(self.engine.clipboard_lanes(false)),
             /* Fetched only when status `nh=` moves (engine/note_view.rs). */
             "notes" => Some(self.engine.note_view_list()),
             /* AI MIDI: one track's clips, read once per AI request

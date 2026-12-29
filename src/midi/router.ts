@@ -7,6 +7,7 @@ import { CLIP_PARAMS_COMPONENT, SET_PARAMS_COMPONENT, STEP_PARAMS_COMPONENT } fr
 import { STEP_PAGE_CELL_COUNT } from '../seq/step-params-contract.js';
 import { pinPage, unpinPage } from './knob-page-pin.js';
 import { pinModel, unpinModel } from './knob-model-pin.js';
+import { oweKnobRelease, payKnobRelease } from './knob-release.js';
 import { perfPhase, perfPhaseEnd } from '../app/perf-probe.js';
 import { openSchwungEditor, schwungEditorActive, schwungEditorJog,
          schwungEditorCommit, schwungEditorCancel } from '../renderer/schwung-editor.js';
@@ -280,7 +281,14 @@ export function onMidiMessageInternal(data: number[]): void {
     /* Schwung's keyboard (the Sets page's rename) owns every control while it
      * is up, releases included — it tracks its own presses, a pad would
      * otherwise play under a screen that is typing, and Back is its cancel. */
-    if (textEntryActive()) { textEntry()?.handleTextEntryMidi(data); appState.dirty = true; return; }
+    if (textEntryActive()) {
+        /* Shift held when it opened (Shift + click renames) is let go under it:
+         * movy has to hear that too, or Shift stays held afterwards. */
+        if ((data[0] & 0xF0) === 0xB0 && data[1] === MoveShift && data[2] === 0) appState.shiftHeld = false;
+        textEntry()?.handleTextEntryMidi(data);
+        appState.dirty = true;
+        return;
+    }
 
     // The Leave-Movy modal owns the jog assembly while it is up: jog turn moves
     // the highlight, jog click confirms (Background parks / Close exits), Back
@@ -402,20 +410,23 @@ export function onMidiMessageInternal(data: number[]): void {
             if (d2 > 0 && masterChainActive() && isMasterMacroSlot(appState.masterChainIndex)) setMacroLearn(d1);
             else if (d2 === 0 && macroLearnIdx() === d1) setMacroLearn(-1);
         }
+        /* The touch left what its release has to do, on the page it was on. */
+        if (d2 === 0 && payKnobRelease(d1)) { appState.dirty = true; return; }
         // Main/Clip Params are pages the user opened deliberately and are what
         // app/tick.ts actually renders, so they own the knobs ahead of the step
         // page. (The other order let a step hold silently steer the knobs away
         // from the page on screen.)
-        if (mixerPageActive()) { mixerKnobTouch(d1, d2 > 0); return; }
+        if (mixerPageActive()) {
+            mixerKnobTouch(d1, d2 > 0);
+            if (d2 > 0) oweKnobRelease(d1, () => mixerKnobTouch(d1, false));
+            return;
+        }
         if (noteViewActive()) return;   // Loop mode's note view: knobs are idle
         if (mainPageActive()) {
             if (d1 < 8) {   // every knob on the page (3 is unused but harmless)
-                /* Same reasoning as Clip Params below: Set Params has no
-                 * per-track model to re-pin against, so asking fresh at touch
-                 * and at release is safe. */
-                const owner = mainParamsOwner();
-                if (d2 > 0) owner.page?.knobTouch(d1, true);
-                else { owner.page?.knobTouch(d1, false); mainPageRelease(d1); }
+                const end = () => { mainParamsOwner().page?.knobTouch(d1, false); mainPageRelease(d1); };
+                if (d2 > 0) { mainParamsOwner().page?.knobTouch(d1, true); oweKnobRelease(d1, end); }
+                else end();
             }
             appState.dirty = true;
             return;
@@ -425,14 +436,10 @@ export function onMidiMessageInternal(data: number[]): void {
              * transpose, quantize): refused before it is touched. */
             if (d1 < 4 && d2 > 0 && freezeGuard(appState.activeTrack.index)) { appState.dirty = true; return; }
             if (d1 < 4) {
-                /* SP-53: Clip Params has no per-track model to re-pin against
-                 * (its owner is the same fixed component whoever is touching
-                 * it), so — unlike the module page above — asking fresh at
-                 * touch and at release is safe: nothing about the answer can
-                 * change mid-hold the way a track switch changes `knobModel()`. */
-                const owner = clipParamsOwner();
-                if (d2 > 0) owner.page?.knobTouch(d1, true);
-                else { owner.page?.knobTouch(d1, false); clipPageRelease(d1, appState.activeTrack.index); }
+                const track = appState.activeTrack.index;
+                const end = () => { clipParamsOwner().page?.knobTouch(d1, false); clipPageRelease(d1, track); };
+                if (d2 > 0) { clipParamsOwner().page?.knobTouch(d1, true); oweKnobRelease(d1, end); }
+                else end();
             }
             appState.dirty = true;
             return;
@@ -449,12 +456,19 @@ export function onMidiMessageInternal(data: number[]): void {
             /* SP-54: gated to the page's real cells (all eight since PITCH,
              * TIE and SLIDE) so a knob past them never reaches a component
              * with no such key. */
-            if (d1 < STEP_PAGE_CELL_COUNT) stepParamsOwner().page?.knobTouch(d1, d2 > 0);
+            if (d1 < STEP_PAGE_CELL_COUNT) {
+                stepParamsOwner().page?.knobTouch(d1, d2 > 0);
+                if (d2 > 0) oweKnobRelease(d1, () => stepParamsOwner().page?.knobTouch(d1, false));
+            }
             appState.dirty = true;
             return;
         }
         // An audio track's waveform: the knobs edit its clip (seq/audio-clip-page.ts).
-        if (audioClipTouch(d1, d2 > 0)) { appState.dirty = true; return; }
+        if (audioClipTouch(d1, d2 > 0)) {
+            if (d2 > 0) oweKnobRelease(d1, () => audioClipTouch(d1, false));
+            appState.dirty = true;
+            return;
+        }
         /* A frozen track's chain is unloaded: a touch says so (the big toast)
          * and goes no further. The MIX slot is the engine's mixer and works. */
         if (d2 > 0 && frozenChainRefuses()) {
@@ -503,6 +517,17 @@ export function onMidiMessageInternal(data: number[]): void {
              * means something (`regularKnob`). */
             const armable = !!owner.page?.regularKnobAt(d1);
             holdTouch(knobLfoScope(), d1, armable ? info : null);   // arm hold-to-modulate
+            /* The ending belongs to the track and page touched: after a track
+             * change the recorded turn would stay up on the old one. */
+            const track = appState.activeTrack.index;
+            oweKnobRelease(d1, () => {
+                const now = owner.knobParamInfo(d1);
+                /* Letting go under Clear is still the knob's gesture, even
+                 * when Clear went down after the touch did. */
+                if (deleteActive()) markDeleteActed();
+                if (now) automationKnobReleased(track, d1, now);
+                holdRelease(d1);
+            });
         } else {
             const info = owner.knobParamInfo(d1);
             /* The same rule from the other end: letting go of a knob while

@@ -32,6 +32,7 @@ const CC_LOOP_BTN = 58;
 
 let held = false;          // Loop button currently down
 let loopPrev = false;      // loopMode before the current press (tap/hold decision)
+let shown = false;         // the current press put the bars on screen
 const heldBars = new Set<number>();
 let lastTapBar = -1;
 let lastTapMs = -DOUBLE_TAP_MS;
@@ -50,6 +51,7 @@ export function loopButton(down: boolean): void {
         held = true;
         if (seqState.sessionMode) return;
         loopPrev = seqState.loopMode;
+        shown = true;
         momentaryDown(CC_LOOP_BTN, () => {
             seqState.loopMode = loopPrev;
             appState.dirty = true;   // erase the readout band on the way out
@@ -65,7 +67,12 @@ export function loopButton(down: boolean): void {
          * sessionMode guard is for the press that STARTED in Track view and is
          * released after a view change: there are no bars in front of the user
          * to toggle away from. */
-        if (momentaryUp(CC_LOOP_BTN) === 'tap' && loopPrev && !seqState.sessionMode) {
+        const up = momentaryUp(CC_LOOP_BTN);
+        /* Another button pressed under the hold (Session) has taken the
+         * momentary over: this was a peek, so the bars go with it. */
+        if (up === 'none' && shown && !loopPrev) { seqState.loopMode = false; appState.dirty = true; }
+        shown = false;
+        if (up === 'tap' && loopPrev && !seqState.sessionMode) {
             seqState.loopMode = false; // tap while already in Loop → back to Note
             appState.dirty = true;
             seqHeaderAnnounce('Note');
@@ -161,6 +168,7 @@ export function doubleLoop(): void {
 export function resetLoopMode(): void {
     held = false;
     loopPrev = false;
+    shown = false;
     heldBars.clear();
     lastTapBar = -1;
     lastTapMs = -DOUBLE_TAP_MS;

@@ -11,7 +11,7 @@ import { seqState } from './state.js';
 import { previewTickAt } from './step-rec-preview.js';
 import { stepRecActive, stepRecHead } from './step-rec.js';
 
-const HEADER_TTL = 2;   // ticks — re-armed every tick, so it dies with the mode
+const HEADER_MS = 50;   // re-armed every tick, so it dies with the mode
 
 /* `STEP REC 5/16  C3 E3 G3`. The notes come from the engine's reply for the
  * head step and are shown as they will SOUND (clip transpose applied), so the
@@ -38,7 +38,7 @@ export function stepRecHeaderText(): string {
 export function stepRecTickAt(nowMs: number): void {
     previewTickAt(nowMs);
     if (!stepRecActive()) return;
-    seqHeaderAnnounce(stepRecHeaderText(), HEADER_TTL);
+    seqHeaderAnnounce(stepRecHeaderText(), HEADER_MS);
 }
 
 export function stepRecTick(): void { stepRecTickAt(Date.now()); }

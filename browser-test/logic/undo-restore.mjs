@@ -4,7 +4,7 @@
  * original indentation inside run() so blame survives the split.
  */
 
-import {
+import { timed,
     createModel, portFor, MOCK_SYNTHS, installMockEngine, uninstallMockEngine, popUndo,
     undoDepth, peekUndo, resetUndoState, beginEdit, endEdit, groupOpen,
     CLOSE, resetUndoGroups, installEditGuard, recordParamOp, takeUndoViolation, isUndoableVerb,
@@ -111,8 +111,9 @@ export async function run() {
     (await import('../../dist/esm/seq/automation.js')).resetAutomation();
     const { dumpModuleParams, paramTier } = await import('../../dist/esm/undo/module-dump.js');
     const {
-        beginModuleRestore, moduleRestoreTick, moduleRestorePending, resetModuleRestore,
+        beginModuleRestore, moduleRestoreTick: restoreTick1, moduleRestorePending, resetModuleRestore,
     } = await import('../../dist/esm/undo/module-apply.js');
+    const moduleRestoreTick = timed(restoreTick1);
 
     /* Real shapes from docs/module-dump/device-dump.json. airwindows is the
      * `clap` module: plugin_index picks the plugin behind param_0..5, so the
@@ -293,8 +294,9 @@ export async function run() {
 {
     _log('\nundo — adding and removing a module (not just swapping):');
     const {
-        beginModuleRestore, moduleRestoreTick, moduleRestorePending, resetModuleRestore,
+        beginModuleRestore, moduleRestoreTick: restoreTick1, moduleRestorePending, resetModuleRestore,
     } = await import('../../dist/esm/undo/module-apply.js');
+    const moduleRestoreTick = timed(restoreTick1);
     const store = {};
     const writes = [];
     globalThis.shadow_get_param = (slot, key) => store[key] ?? null;
@@ -408,8 +410,9 @@ export async function run() {
     _log('\nundo — a module restores from schwung\'s own state blob:');
     const { captureModuleState } = await import('../../dist/esm/undo/module-dump.js');
     const {
-        beginModuleRestore, moduleRestoreTick, moduleRestorePending, resetModuleRestore,
+        beginModuleRestore, moduleRestoreTick: restoreTick1, moduleRestorePending, resetModuleRestore,
     } = await import('../../dist/esm/undo/module-apply.js');
+    const moduleRestoreTick = timed(restoreTick1);
 
     /* `<component>:state` is schwung's whole-module save/restore channel — its
      * module presets and per-slot autosave both use it, and it calls writing it
@@ -488,8 +491,9 @@ export async function run() {
     _log('\nundo — a preset change restores the tweaks it discarded:');
     const { recordPresetState } = await import('../../dist/esm/undo/record.js');
     const { appState } = await import('../../dist/esm/app/state.js');
-    const { moduleRestoreTick: moduleRestoreTick2, resetModuleRestore: resetMR2 } =
+    const { moduleRestoreTick: restoreTick2, resetModuleRestore: resetMR2 } =
         await import('../../dist/esm/undo/module-apply.js');
+    const moduleRestoreTick2 = timed(restoreTick2);
     resetMR2();
 
     /* The scenario: load a preset, tweak a knob, then change preset. Writing

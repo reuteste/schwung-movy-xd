@@ -30,6 +30,8 @@ import { pollMigrationProgress, resetMigrateAction } from './migrate-action.js';
 import { saveNeeded, saveSet } from './set-save.js';
 import { resetWantedSet } from './set-source.js';
 import { resetLib } from './sets-lib.js';
+import { abandonGroup } from '../undo/group.js';
+import { invalidateUndo } from '../undo/state.js';
 import { libraryBlocked, libraryIdentity, libraryTick, resetLibSession } from './set-lib-session.js';
 
 export type Phase = 'booting' | 'loading' | 'settling' | 'ready' | 'switching' | 'failed';
@@ -86,9 +88,15 @@ export function currentSetName(): string { return setName; }
 /** Re-enter the load path for the Set already open — what a restore needs once
  *  the files on disk have changed under it. Deliberately the SAME path a set
  *  switch takes, so a restore inherits the settle wait and the module reload
- *  rather than inventing its own. */
+ *  rather than inventing its own.
+ *
+ *  The Undo steps go with what is replaced: the id stays the same, so nobody
+ *  else would notice, and an Undo would put the notes from before back over
+ *  the restored ones. */
 export function reloadCurrentSet(): void {
     if (!setId && !setName) return;
+    abandonGroup();
+    invalidateUndo('set reload');
     aiSetWillChange();
     enterLoading(setId, setName);
 }

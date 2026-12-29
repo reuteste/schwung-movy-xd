@@ -230,17 +230,20 @@ _log('\nclear + automation knob:');
         peekSeqCmdQueue().some((o) => o.startsWith('clipdel')), false);
 }
 
-/* ── toast shows a flat ~1s regardless of requested ttl ─────────────────── */
+/* ── a toast shows for a second, however fast the ticks come ────────────── */
 _log('\ntoast duration:');
 {
     const { seqToast, seqToastActive, seqToastTick, resetSeqToast } =
         await import('../../dist/esm/seq/render.js');
     resetSeqToast();
-    seqToast('hi', 10);            // request a short ttl (ignored)
-    let ticks = 0;
-    while (seqToastActive()) { seqToastTick(); ticks++; if (ticks > 1000) break; }
-    // ~1s at the device's ~196 ticks/s; flat regardless of the requested ttl.
-    eq('toast shows ~1s (180–210 ticks) regardless of requested ttl', ticks >= 180 && ticks <= 210, true);
+    const t0 = Date.now();
+    seqToast('hi');
+    for (let i = 0; i < 1000; i++) seqToastTick(t0 + 900);
+    eq('a thousand ticks do not end it', seqToastActive(), true);
+    eq('a second does, and says so', seqToastTick(t0 + 1100), true);
+    eq('once', seqToastTick(t0 + 1100), false);
+    seqToast('hi');
+    eq('nor is it stuck when the clock is set back', seqToastTick(1000), true);
 }
 
 /* ── duplicate gesture (Copy held → source → dest, replace) ──────────────── */

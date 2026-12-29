@@ -1680,7 +1680,7 @@ _log('\napp-loop: hold-knob → assign under Schwung pages lands on, and refresh
                 globalThis.fill_rect = orig;
                 return rects.some(([x, y, w, h, v]) => x === 0 && y === 60 && w === 128 && h === 4 && v === 0);
             };
-            t += 5000;                                   // any earlier peek has expired
+            t += 5000; advance(2);                       // any earlier peek or toast has expired
             appState.currentView = VIEW_KNOBS;
             eq('no list up: the Loop strip draws', stripOn(), true);
             /* Schwung's section picker: a full-screen list with a footer, the
@@ -3026,7 +3026,7 @@ _log('\napp-loop: CPU page is not painted over by the loop strip');
     const { seqToastActive } = await import('../dist/esm/seq/render.js');
     const stripRectsFor = (view, holdKnob = -1) => {
         resetApp();
-        for (let i = 0; i < 400 && seqToastActive(); i++) advance(1);
+        if (seqToastActive()) { const real = Date.now; Date.now = () => real() + 2000; advance(1); Date.now = real; }
         if (view === VIEW_CPU) handleStepButton(STEP_CPU, true, true);
         else appState.currentView = view;
         eq(`arm is on view ${view}`, appState.currentView, view);

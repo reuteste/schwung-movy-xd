@@ -11,7 +11,8 @@ impl Engine {
     /// ticks; nothing to do unless that clip plays and its length changed.
     pub fn align_after_resize(&mut self, t: usize, slot: usize, old_len: u32) {
         let me = &self.tracks[t];
-        if me.playing_slot != Some(slot) || me.clips[slot].length_ticks() == old_len {
+        // A moved loop is about to start on the bar line by itself (loop_move.rs).
+        if me.playing_slot != Some(slot) || me.clips[slot].length_ticks() == old_len || me.play_window.is_some() {
             return;
         }
         if let Some(pos) = self.phase_from_scene(t) {
@@ -32,11 +33,12 @@ impl Engine {
         for (i, tr) in self.tracks.iter().enumerate() {
             let Some(c) = tr.playing().filter(|_| i != t) else { continue };
             let (rn, rd) = (c.scale_num.max(1) as u64, c.scale_den.max(1) as u64);
-            let (rlen, mine) = (c.length_ticks() as u64 * rd * mn, mlen * md * rn);
+            let (rstart, rend) = tr.playing_slot.map_or((0, 0), |s| tr.window(s));
+            let (rlen, mine) = ((rend - rstart) as u64 * rd * mn, mlen * md * rn);
             if rlen == 0 || rlen % mine != 0 || best.is_some_and(|b| b.0 * rn >= rlen * b.2) {
                 continue;
             }
-            let phase = tr.pos_tick.saturating_sub(c.loop_start_ticks()) as u64 * rd * mn % mine;
+            let phase = tr.pos_tick.saturating_sub(rstart) as u64 * rd * mn % mine;
             best = Some((rlen, phase / (md * rn), rn));
         }
         best.map(|(_, p, _)| me.loop_start_ticks() + p as u32)

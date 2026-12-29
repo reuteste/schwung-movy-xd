@@ -4,7 +4,7 @@
  * original indentation inside run() so blame survives the split.
  */
 
-import {
+import { timed,
     readFileSync, installMockEngine, uninstallMockEngine, popUndo, undoDepth, peekUndo,
     resetUndoState, resetUndoGroups, installEditGuard, takeUndoViolation, resetUndoRecord, undoOnce,
     valueChange, seqEngineTick, resetSeqEngine, SHADOW_UI_SLOTS, appState,
@@ -127,8 +127,9 @@ export async function run() {
     const { dumpModuleParams, captureLfoAssignments } =
         await import('../../dist/esm/undo/module-dump.js');
     const {
-        beginModuleRestore, moduleRestoreTick, resetModuleRestore,
+        beginModuleRestore, moduleRestoreTick: restoreTick1, resetModuleRestore,
     } = await import('../../dist/esm/undo/module-apply.js');
+    const moduleRestoreTick = timed(restoreTick1);
 
     const store = {
         'synth:chain_params': JSON.stringify([{ key: 'cutoff' }, { key: 'res' }]),

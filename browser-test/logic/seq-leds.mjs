@@ -327,10 +327,11 @@ export async function run() {
 
     resetSeqHeader();
     eq('inactive initially', seqHeaderActive(), false);
-    seqHeaderAnnounce('Session', 2);
+    seqHeaderAnnounce('Session', 200, '', 1000);
+    seqHeaderTick(1100);
     eq('active after announce', seqHeaderActive(), true);
-    seqHeaderTick(); seqHeaderTick();
-    eq('expires after ttl', seqHeaderActive(), false);
+    seqHeaderTick(1200);
+    eq('expires after its time', seqHeaderActive(), false);
 }
 
 }

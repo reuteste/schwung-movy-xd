@@ -261,6 +261,7 @@ _log('\nTest: rename and delete in the list (X21)');
     cc(SHIFT); cc(CLICK);
     ok('Shift + click never loads', !('ch4:synth:module' in eng.params));
     cc(SHIFT, 0);
+    globalThis.__textEntryCancel();   // it asks for a new name
     menu.openSoundList(4);
     cc(119); cc(CLICK);
     ok('deleting the last one closes the list', !menu.soundListActive() && names() === '');

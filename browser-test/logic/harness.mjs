@@ -241,7 +241,11 @@ function seedStateFile(uuid, payload, gen) {
 
 /* ── the shared kit: the preamble's imports plus the helpers above ───────── */
 
+/* A tick function that takes the time: each call is one tick, `ms` later. */
+function timed(fn, ms = 8) { let now = 0; return () => fn(now += ms); }
+
 export {
+    timed,
     readFileSync, readdirSync, createModel, portFor, trackRef, TRACK_COUNT,
     enumUsesIndex, MOCK_SYNTHS, drumPadOn, drumPadOff, ENGINE_VERSION, NAME_POLL_TICKS, META_RETRY_LIMIT, HIERARCHY_RETRY_TICKS,
     KNOBS_PER_PAGE, OVERRIDES_MODULE_FILE,

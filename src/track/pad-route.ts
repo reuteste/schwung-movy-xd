@@ -30,7 +30,7 @@ import { noteDest, trackIsMono } from './track-type.js';
 import { chordSlotAt } from '../keyboard/state.js';
 import { chordNotes } from '../keyboard/chords.js';
 import { chordRecActive, chordRecFollow } from '../keyboard/chord-pads.js';
-import { trackMenuActive } from '../seq/track-menu.js';
+import { padsTaken } from '../seq/pads-taken.js';
 import { resetPressureSync, syncPressure } from './pad-pressure.js';
 
 const PAD_COUNT = 32;
@@ -77,9 +77,9 @@ function buildMap(): string {
      * both gestures are played, cannot. */
     const shiftSelect  = drumShiftSelect(appState.shiftHeld, drum);
     const muteGesture  = appState.muteHeld && drum !== null;
-    /* The track menu (and its SELECT TYPE preview, X3) swallows pad presses in
-     * the UI, so the engine must not answer them either. */
-    const owns = padsPlayNotes() && !shiftSelect && !muteGesture && !trackMenuActive();
+    /* A screen that swallows pad presses in the UI (the track menu with its
+     * SELECT TYPE preview, the rename keyboard): no answer from the engine. */
+    const owns = padsPlayNotes() && !shiftSelect && !muteGesture && !padsTaken();
     const chain = owns ? chainInstance(noteDest(t)) : -1;
     const parts: (string | number)[] = [chain];
     for (let i = 0; i < PAD_COUNT; i++) {

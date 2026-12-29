@@ -27,7 +27,7 @@ import {
 import { heldSetList, setHeldSet } from './held.js';
 import {
     anyStepHeld, clearHoldMirror, editStepDown, editStepUp, heldStepAbs, setLengthTo,
-    endStepAutomation,
+    endStepAutomation, stepHeld,
 } from './step-edit.js';
 import { momentaryGesture } from './momentary.js';
 import { stepRecActive, stepRecStepTap } from './step-rec.js';
@@ -71,8 +71,32 @@ function muteMapStep(button: number, on: boolean): boolean {
     return true;
 }
 
+/* Steps pressed as BARS in Loop mode, one bit each: such a press ends as one,
+ * also when Loop mode is off by then. */
+let barPresses = 0;
+
 /** Forget consumed presses whose release can no longer arrive (input reset). */
-export function resetMuteMap(): void { muteMapPresses = 0; }
+export function resetMuteMap(): void { muteMapPresses = 0; barPresses = 0; }
+
+/* A step (or bar) held for editing is let go. `enters`: the row still shows
+ * steps, so a clean tap toggles its note. */
+function endHeldStep(button: number, enters: boolean): void {
+    const wasTap = editStepUp(button);
+    if (!anyStepHeld()) {
+        if (seqState.holdNotes.length > 0) {
+            setHeldSet(watchedTrack(), seqState.holdNotes);
+            seqState.lastPitch[watchedTrack()] = seqState.holdNotes[0];
+        }
+        clearHoldMirror();
+        seqCmd('hold ' + watchedTrack() + ' -1');
+        endStepAutomation();
+    }
+    const bit = 1 << button;
+    if (barPresses & bit) {
+        barPresses &= ~bit;
+        loopStepOff(button);
+    } else if (enters && wasTap && !seqState.loopMode) toggleStep(button);
+}
 
 /* A press registers a held range (for hold-step editing) and, in the relevant
  * mode, also drives note toggle / bar select. The note toggle fires on RELEASE
@@ -90,6 +114,12 @@ export function handleStepButton(button: number, on: boolean, shiftHeld: boolean
      * the row's meaning for as long as the button is down — one rule, in Track
      * view and Session view alike. */
     if (muteMapStep(button, on)) return;
+    /* A step held since before the row became something else ends here: the
+     * branches below take every release for their own and would leave it held. */
+    if (!on && stepHeld(button) && (stepRecActive() || songSceneRowActive() || trackSelectActive())) {
+        endHeldStep(button, false);
+        return;
+    }
     /* Step recording owns the row while it is active: a press moves the head,
      * and nothing registers as a held range — so hold-step editing and step
      * recording can never both be claiming the pads. */
@@ -164,7 +194,7 @@ export function handleStepButton(button: number, on: boolean, shiftHeld: boolean
             setLengthTo(absB); // B<=anchor → consumed no-op; either way don't enter B
         } else {
             editStepDown(button);
-            if (seqState.loopMode) loopStepOn(button);
+            if (seqState.loopMode) { barPresses |= 1 << button; loopStepOn(button); }
             if (!seqState.loopMode && seqState.watchLane < 0 && heldStepAbs() >= 0) {
                 seqState.holdStep = heldStepAbs();
                 seqState.holdNotes = [];
@@ -173,18 +203,7 @@ export function handleStepButton(button: number, on: boolean, shiftHeld: boolean
             }
         }
     } else {
-        const wasTap = editStepUp(button);
-        if (!anyStepHeld()) {
-            if (seqState.holdNotes.length > 0) {
-                setHeldSet(watchedTrack(), seqState.holdNotes);
-                seqState.lastPitch[watchedTrack()] = seqState.holdNotes[0];
-            }
-            clearHoldMirror();
-            seqCmd('hold ' + watchedTrack() + ' -1');
-            endStepAutomation();
-        }
-        if (seqState.loopMode) loopStepOff(button);
-        else if (wasTap) toggleStep(button);
+        endHeldStep(button, true);
     }
 }
 

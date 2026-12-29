@@ -4,7 +4,7 @@
  * original indentation inside run() so blame survives the split.
  */
 
-import {
+import { timed,
     selectTrack,
     installMockFs, uninstallMockFs, quantCandidates, nextQuantCandidate, quantIndexForPct, candidateIndex,
     readPrefDefaultQuant, writePrefDefaultQuant, readPrefFileDir, writePrefFileDir,
@@ -190,8 +190,9 @@ export async function run() {
 {
     _log('\nundo — a state blob that lies is corrected by the param dump:');
     const { recordPresetState: recPS } = await import('../../dist/esm/undo/record.js');
-    const { moduleRestoreTick: mrt, moduleRestorePending: mrp, resetModuleRestore: rmr } =
+    const { moduleRestoreTick: mrtRaw, moduleRestorePending: mrp, resetModuleRestore: rmr } =
         await import('../../dist/esm/undo/module-apply.js');
+    const mrt = timed(mrtRaw);
     const { appState: app } = await import('../../dist/esm/app/state.js');
     (await import('../../dist/esm/seq/automation.js')).resetAutomation();
 
@@ -301,8 +302,9 @@ export async function run() {
 
 {
     _log('\nundo — a blob that works is not overwritten afterwards:');
-    const { moduleRestoreTick: mrt2, resetModuleRestore: rmr2 } =
+    const { moduleRestoreTick: mrt2Raw, resetModuleRestore: rmr2 } =
         await import('../../dist/esm/undo/module-apply.js');
+    const mrt2 = timed(mrt2Raw);
     const { appState: app2 } = await import('../../dist/esm/app/state.js');
     const { recordPresetState: recPS2 } = await import('../../dist/esm/undo/record.js');
     (await import('../../dist/esm/seq/automation.js')).resetAutomation();

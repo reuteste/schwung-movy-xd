@@ -340,6 +340,7 @@ await esbuild.build({
         resolve(root, 'src/seq/step-page-vm.ts'),
         resolve(root, 'src/seq/edit-ops.ts'),
         resolve(root, 'src/seq/duplicate.ts'),
+        resolve(root, 'src/seq/paste-lanes.ts'),
         resolve(root, 'src/seq/voice-copy.ts'),
         resolve(root, 'src/seq/session.ts'),
         /* Freeze's UI half (status fields, double tap, guard): an entry point

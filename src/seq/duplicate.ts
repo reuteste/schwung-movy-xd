@@ -9,6 +9,7 @@ import { undoableEdit } from '../undo/edit.js';
 import { trackLabel } from '../undo/label.js';
 import { seqCmd, requestLabelSync } from './engine.js';
 import { seqToast } from './render.js';
+import { pasteLanes, pastedToast } from './paste-lanes.js';
 import { voiceCopyArgs } from './voice-copy.js';
 import { aiForgetClip } from '../ai/preview.js';
 
@@ -40,8 +41,7 @@ export function onUnit(u: DupUnit): void {
         copySource(u);
         seqToast('Copied');
     } else {
-        pasteTo(u);
-        seqToast('Pasted');
+        seqToast(pasteTo(u, source));
     }
 }
 
@@ -51,18 +51,24 @@ function copySource(u: DupUnit): void {
     else seqCmd(`cpy ${u.track} ${u.bar * 16} ${u.bar * 16 + 15}${voiceCopyArgs(u.track)}`);
 }
 
-function pasteTo(dest: DupUnit): void {
+/* Returns what the toast says. */
+function pasteTo(dest: DupUnit, from: DupUnit): string {
     const label = dest.kind === 'clip' ? 'PASTE CLIP'
         : dest.kind === 'step' ? 'PASTE STEP' : 'PASTE BAR';
+    let missing: string[] = [];
     undoableEdit(label, trackLabel(dest.track), () => {
+        /* On another track the automation goes to the same knobs. */
+        let args = '';
+        if (dest.track !== from.track) ({ args, missing } = pasteLanes(dest.track, dest.kind === 'clip' ? 'clip' : 'step'));
         if (dest.kind === 'clip') {
             aiForgetClip(dest.track, dest.slot);   // a generator session parked on it ends
-            seqCmd(`clippaste ${dest.track} ${dest.slot}`);
-            requestLabelSync();
+            seqCmd(`clippaste ${dest.track} ${dest.slot}${args}`);
         }
-        else if (dest.kind === 'step') seqCmd(`pst ${dest.track} ${dest.step}`);
-        else seqCmd(`pst ${dest.track} ${dest.bar * 16}`);
+        else if (dest.kind === 'step') seqCmd(`pst ${dest.track} ${dest.step}${args}`);
+        else seqCmd(`pst ${dest.track} ${dest.bar * 16}${args}`);
+        if (dest.kind === 'clip' || args) requestLabelSync();
     });
+    return pastedToast(missing);
 }
 
 export function resetDuplicate(): void {

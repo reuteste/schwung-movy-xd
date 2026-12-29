@@ -13,6 +13,7 @@ import { anyStepHeld, editPad } from './step-edit.js';
 import { stepRecPad, stepRecPadRelease } from './step-rec.js';
 import { chordCaptureNote } from '../keyboard/chord-pads.js';
 import { recPassNote } from '../undo/rec-pass.js';
+import { TRACK_COUNT } from '../track/ref.js';
 
 /* Are the 32 pads playing notes right now, or are they something else?
  *
@@ -49,7 +50,7 @@ export function resetSeqChord(notifyEngine = false): void {
  * value). If a step is held, the pad edits that step's notes (hold-step +
  * pad gesture) instead of joining the held chord. */
 export function seqNotePadPlayed(track: number, padNote: number, midiNote: number, vel: number): void {
-    if (track >= 0 && track < 4) {
+    if (track >= 0 && track < TRACK_COUNT) {
         seqState.lastPitch[track] = midiNote;
         seqState.lastVel[track] = vel;
     }

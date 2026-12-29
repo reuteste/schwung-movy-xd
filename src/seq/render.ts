@@ -2,7 +2,8 @@
  * band drawn over the param view, plus the Loop Overview strip.
  *
  * Ownership: app/tick.ts decides redraws. seqToastActive/seqHeaderActive let
- * it keep the frame alive while content is showing; *Tick() ages them. */
+ * it keep the frame alive while content is showing; *Tick() says when one ends.
+ * Times are milliseconds: the tick rate has gone from 63 to 380 a second. */
 
 import { drawJogToast } from '../renderer/overlay.js';
 import { W, HEADER_H, TOAST_Y, TOAST_H } from '../renderer/layout.js';
@@ -12,48 +13,52 @@ import { seqState } from './state.js';
 
 export { drawLoopStrip, playheadX, stripPlayheadX, stripWindow } from './loop-strip.js';
 
-const DEFAULT_TTL = 60; // ticks (~0.3s at the ~196 Hz device rate)
+const DEFAULT_MS = 300;
+
+/* Past its end, or the clock was set back meanwhile: never stuck on screen. */
+const over = (since: number, end: number, nowMs: number): boolean => nowMs >= end || nowMs < since;
 
 /* Header announcement: a short inverted band at the top of the screen for
  * view-switch notifications (Note/Session/Loop). Placed at the top so it
  * never covers the bottom loop/bar strip. */
 let headerText = '';
 let headerRight = '';
-let headerTtl = 0;
+let headerUntil = 0;   // when it ends, 0 = none showing
+let headerSince = 0;
 
 /** `right` is drawn flush right — a held knob's value, the way a Schwung
  *  page shows a touched param (name left, value right). */
-export function seqHeaderAnnounce(msg: string, ttlTicks: number = DEFAULT_TTL, right = ''): void {
+export function seqHeaderAnnounce(msg: string, ms: number = DEFAULT_MS, right = '', nowMs = Date.now()): void {
     headerText = msg;
     headerRight = right;
-    headerTtl = ttlTicks;
+    headerSince = nowMs;
+    headerUntil = nowMs + ms;
 }
 
-export function seqHeaderActive(): boolean { return headerTtl > 0; }
+export function seqHeaderActive(): boolean { return headerUntil > 0; }
 
 /** What the header band shows ('' when none; `left|right`) — read by tests. */
-export function seqHeaderShown(): string { return headerTtl > 0 ? headerText + (headerRight ? '|' + headerRight : '') : ''; }
+export function seqHeaderShown(): string { return headerUntil > 0 ? headerText + (headerRight ? '|' + headerRight : '') : ''; }
 
-export function seqHeaderTick(): void {
-    if (headerTtl > 0) headerTtl--;
+export function seqHeaderTick(nowMs = Date.now()): void {
+    if (over(headerSince, headerUntil, nowMs)) headerUntil = 0;
 }
 
 export function drawSeqHeader(): void {
-    if (headerTtl <= 0) return;
+    if (headerUntil === 0) return;
     fill_rect(0, 0, W, HEADER_H, 1);       // inverted header band, 1 px around the text
     fontPrint(2, 1, headerText, 0);
     if (headerRight) fontPrint(W - 2 - fontWidth(headerRight), 1, headerRight, 0);
 }
 
-export function resetSeqHeader(): void { headerText = ''; headerRight = ''; headerTtl = 0; }
+export function resetSeqHeader(): void { headerText = ''; headerRight = ''; headerUntil = 0; }
 
 let text = '';
-let ttl = 0;
+let until = 0;   // when it ends, 0 = none showing
+let since = 0;
 
-/* Flat toast duration: ~1s at the device's ~196 ticks/s. Toasts were too
- * brief to read; every toast now shows for this fixed time regardless of any
- * value a caller passes. */
-const TOAST_TTL = 196;
+/* Every toast shows for this long. */
+const TOAST_MS = 1000;
 
 /* Bumped when the toast's TEXT changes. tick.ts repaints on it: a toast
  * updated while it is still showing (Freeze's "FREEZING T1 n%", re-said every
@@ -62,9 +67,10 @@ const TOAST_TTL = 196;
 let version = 0;
 
 export function seqToast(msg: string): void {
-    if (msg !== text || ttl === 0) version++;
+    if (msg !== text || until === 0) version++;
     text = msg;
-    ttl = TOAST_TTL;
+    since = Date.now();
+    until = since + TOAST_MS;
 }
 
 export function seqToastVersion(): number {
@@ -72,31 +78,29 @@ export function seqToastVersion(): number {
 }
 
 export function seqToastActive(): boolean {
-    return ttl > 0;
+    return until > 0;
 }
 
 /* The toast currently showing ('' when none) — read by tests. */
 export function seqToastText(): string {
-    return ttl > 0 ? text : '';
+    return until > 0 ? text : '';
 }
 
-/* Age the toast one tick. Returns true on the tick it expires, so the caller
- * can force one repaint of the underlying view to erase it. */
-export function seqToastTick(): boolean {
-    if (ttl > 0) {
-        ttl--;
-        return ttl === 0;
-    }
-    return false;
+/* Returns true on the tick the toast expires, so the caller can force one
+ * repaint of the underlying view to erase it. */
+export function seqToastTick(nowMs = Date.now()): boolean {
+    if (until === 0 || !over(since, until, nowMs)) return false;
+    until = 0;
+    return true;
 }
 
 export function drawSeqToast(): void {
-    if (ttl > 0) drawJogToast(text);
+    if (until > 0) drawJogToast(text);
 }
 
 export function resetSeqToast(): void {
     text = '';
-    ttl = 0;
+    until = 0;
 }
 
 /* Song band: the bottom row in Session view. Inverted, like the header

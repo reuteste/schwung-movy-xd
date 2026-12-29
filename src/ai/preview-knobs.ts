@@ -20,7 +20,7 @@ import { type PadState, type PadsStep, padsApply, padsOpen, padsReset, padsResto
 interface Opt { preset: Preset; knobs: number[]; live: (boolean | undefined)[]; per?: PadState; own?: GenCtx /* made in its own context (Step 14's New Clip) */ }
 
 /* Seen for about a second after the last touch or turn (render.ts toasts). */
-const STRIP_TTL = 196;
+const STRIP_MS = 1000;
 
 let ctx: GenCtx | null = null;
 let opts: Opt[] = [];
@@ -29,7 +29,7 @@ let pending = false;
 let held = -1;              // the touched knob, -1 none
 let resync = false;         // a per-pad option came on screen: its pads to catch up
 const accum: number[] = []; // raw knob units banked toward the next step
-let turned = -1;            // ticks since a gesture's last regeneration, -1 none: its end is an undo step
+let turned = -1;            // when a gesture last regenerated, -1 none: its end is an undo step
 let onStep: (() => void) | null = null;
 export function knobsOnStep(f: (() => void) | null): void { onStep = f; }
 const stepEnds = () => { turned = -1; onStep?.(); };
@@ -66,7 +66,7 @@ export function knobsShown(index: number): void {
     resync = true;
     accum.length = 0;
     const o = opts[index - 1];
-    if (o) { seqHeaderAnnounce(`${index}  ${o.preset.name}`, STRIP_TTL); appState.dirty = true; }
+    if (o) { seqHeaderAnnounce(`${index}  ${o.preset.name}`, STRIP_MS); appState.dirty = true; }
 }
 
 /** The preset name of the option showing; '' on ORIG or without knobs. */
@@ -86,7 +86,7 @@ const cx = (o: Opt): GenCtx => o.own ?? ctx!;
 const valueOf = (o: Opt, i: number): string => (o.preset.knobs[i].seed ? seedLabel(o, i) : o.preset.knobs[i].label(o.knobs[i], cx(o)));
 
 function strip(o: Opt, i: number): void {
-    seqHeaderAnnounce(o.preset.knobs[i].name, STRIP_TTL, valueOf(o, i));
+    seqHeaderAnnounce(o.preset.knobs[i].name, STRIP_MS, valueOf(o, i));
     appState.dirty = true;
 }
 
@@ -130,23 +130,23 @@ export function knobTouch(slot: number, on: boolean): boolean {
 /** Per tick: one regeneration for however many detents arrived, the strip
  *  kept up while a knob is held, and one knob of the option showing probed
  *  for whether it can change it (so its LED lights only if it can). */
-export function knobsTick(write: (notes: Note[]) => void): void {
+export function knobsTick(write: (notes: Note[]) => void, nowMs = Date.now()): void {
     if (!ctx) return;
     const o = opts[shown - 1];
     if (!o) return;
     /* A waiting SEED turn lands once its order is built: the strip says where. */
     if (seedTick(o)) { pending = true; strip(o, o.preset.knobs.findIndex((k) => k.seed)); }
-    if (held >= 0) seqHeaderAnnounce(o.preset.knobs[held].name, STRIP_TTL, valueOf(o, held));
+    if (held >= 0) seqHeaderAnnounce(o.preset.knobs[held].name, STRIP_MS, valueOf(o, held));
     if (o.per) { const wrote = padsTick(ctx, o, resync, write); resync = false; if (wrote === 'pad') stepEnds(); if (wrote) return; }
     if (pending) {
         pending = false;
-        if (o.per) { padsTurn(ctx, o); write(padsUnion(o)); turned = 0; appState.dirty = true; return; }
+        if (o.per) { padsTurn(ctx, o); write(padsUnion(o)); turned = nowMs; appState.dirty = true; return; }
         const notes = regenerate(cx(o), o.preset, o.knobs);
-        if (notes) { write(notes); turned = 0; appState.dirty = true; } else mlog(`gen: ${o.preset.id} refused ${o.knobs.join(',')}`);
+        if (notes) { write(notes); turned = nowMs; appState.dirty = true; } else mlog(`gen: ${o.preset.id} refused ${o.knobs.join(',')}`);
         return;
     }
     /* A gesture with no touch release ends when the strip times out. */
-    if (turned >= 0 && held < 0 && ++turned > STRIP_TTL) stepEnds();
+    if (turned >= 0 && held < 0 && nowMs - turned > STRIP_MS) stepEnds();
     const u = o.live.findIndex((l) => l === undefined);
     if (u < 0) return;
     const r = probeStep(o, cx(o), o.preset, o.knobs, u);

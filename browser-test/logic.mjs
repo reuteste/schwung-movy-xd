@@ -66,6 +66,7 @@ import { run as run_stems } from './logic/stems.mjs';
 import { run as run_load_errors } from './logic/load-errors.mjs';
 import { run as run_step_entry } from './logic/step-entry.mjs';
 import { run as run_automation } from './logic/automation.mjs';
+import { run as run_paste_lanes } from './logic/paste-lanes.mjs';
 import { run as run_keyboard } from './logic/keyboard.mjs';
 import { run as run_params_pages } from './logic/params-pages.mjs';
 import { run as run_set_state } from './logic/set-state.mjs';
@@ -209,6 +210,7 @@ const SUITES = [
     run_load_errors,
     run_step_entry,
     run_automation,
+    run_paste_lanes,
     run_keyboard,
     run_params_pages,
     run_set_state,

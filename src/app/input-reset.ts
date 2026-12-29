@@ -33,6 +33,7 @@ import { resetAssignMode } from '../lfo/assign-mode.js';
 import { jogHintTouch } from './jog-hint.js';
 import { clearPins } from '../midi/knob-page-pin.js';
 import { clearModelPins } from '../midi/knob-model-pin.js';
+import { clearKnobReleases } from '../midi/knob-release.js';
 import { appState } from './state.js';
 
 /* Drop every held-input latch. `notifyEngine` sends the matching `hold -1` so
@@ -81,6 +82,7 @@ export function resetHeldInput(notifyEngine: boolean): void {
      * would deliver a release to the page of a session that is over. */
     clearPins();
     clearModelPins();
+    clearKnobReleases();
 
     if (notifyEngine) seqCmd('hold ' + watchedTrack() + ' -1');
 }

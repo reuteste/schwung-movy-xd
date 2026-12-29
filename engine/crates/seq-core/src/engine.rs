@@ -16,6 +16,9 @@ use crate::{PPQN, STEPS_PER_BAR, TICKS_PER_BAR, TICKS_PER_STEP};
 mod ai_clip;
 pub use ai_clip::{parse_ai_notes, AiClipWrite};
 mod note_view;
+mod paste;
+#[cfg(test)]
+mod paste_tests;
 mod phase;
 mod freeze_lock;
 mod bounce;
@@ -23,6 +26,11 @@ mod audio;
 mod audio_hits;
 #[cfg(test)]
 mod mono_tests;
+#[cfg(test)]
+mod double_tests;
+mod loop_move;
+#[cfg(test)]
+mod loop_move_tests;
 #[cfg(test)]
 mod loop_window_tests;
 #[cfg(test)]
@@ -119,6 +127,9 @@ pub struct Engine {
     /// Automation locks captured alongside `clipboard`, steps stored relative
     /// to the copy start so an empty (note-less) step's automation copies too.
     lock_clipboard: Vec<Lock>,
+    /// The params the copied automation was for (engine/paste.rs).
+    lock_labels: paste::Labels,
+    clip_labels: paste::Labels,
     /// Per-trig probability/condition/invert captured alongside `clipboard`
     /// (the step page's props; velocity and length ride on the notes).
     trig_clipboard: Vec<Trig>,
@@ -308,6 +319,8 @@ impl Engine {
             watch_lane: None,
             clipboard: Vec::new(),
             lock_clipboard: Vec::new(),
+            lock_labels: Vec::new(),
+            clip_labels: Vec::new(),
             trig_clipboard: Vec::new(),
             clipboard_span: 0,
             clipboard_voice: None,
@@ -601,19 +614,9 @@ impl Engine {
     /// Copy a whole clip to the clip clipboard (Session Copy).
     pub fn copy_clip(&mut self, track: usize, slot: usize) {
         if track < NUM_TRACKS && slot < CLIPS_PER_TRACK {
-            self.clip_clipboard = Some(self.tracks[track].clips[slot].clone());
-        }
-    }
-
-    /// Paste the clip clipboard into a slot (overwrites) and select it.
-    pub fn paste_clip(&mut self, track: usize, slot: usize) {
-        if track >= NUM_TRACKS || slot >= CLIPS_PER_TRACK {
-            return;
-        }
-        if let Some(c) = self.clip_clipboard.clone() {
-            self.tracks[track].clips[slot] = c;
-            self.tracks[track].active_clip = slot;
-            self.free_unused_lanes(track);
+            let c = self.tracks[track].clips[slot].clone();
+            self.clip_labels = self.labels_of(track, &c.locks);
+            self.clip_clipboard = Some(c);
         }
     }
 
@@ -669,49 +672,14 @@ impl Engine {
             .filter(|l| voice.map_or(true, |(_, m)| lane_in(m, l.lane)))
             .map(|l| Lock { lane: l.lane, step: l.step - s0, val: l.val })
             .collect();
+        self.lock_labels = self.labels_of(track, &self.lock_clipboard);
         self.trig_clipboard = self.tracks[track].active().trigs_for_copy(s0, s1, voice.map(|(p, _)| p));
-    }
-
-    pub fn paste_steps(&mut self, track: usize, dest_step: u16) {
-        if track >= NUM_TRACKS || self.clipboard_span == 0 {
-            return;
-        }
-        let span = self.clipboard_span;
-        let voice = self.clipboard_voice;
-        // Replace, not merge: clear the destination span (notes + locks) first
-        // — only the copied voice's, for a per-voice copy.
-        {
-            let clip = self.tracks[track].active_mut();
-            clip.delete_range(dest_step, dest_step + span - 1, voice.map(|(p, _)| p));
-            let end = dest_step + span;
-            clip.locks.retain(|l| {
-                l.step < dest_step || l.step >= end || voice.map_or(false, |(_, m)| !lane_in(m, l.lane))
-            });
-            clip.paste_trigs(dest_step, span, voice.map(|(p, _)| p), &self.trig_clipboard);
-        }
-        let base_tick = dest_step as u32 * TICKS_PER_STEP;
-        let cb = self.clipboard.clone();
-        let clip = self.tracks[track].active_mut();
-        for cn in cb {
-            clip.add_note_pressed(
-                dest_step + cn.rel_step,
-                base_tick + cn.rel_tick,
-                cn.gate,
-                cn.pitch,
-                cn.vel,
-                cn.press,
-            );
-        }
-        let lb = self.lock_clipboard.clone();
-        let clip = self.tracks[track].active_mut();
-        for l in lb {
-            clip.set_lock(l.lane, dest_step + l.step, l.val);
-        }
     }
 
     pub fn clear_clipboard(&mut self) {
         self.clipboard.clear();
         self.lock_clipboard.clear();
+        self.lock_labels.clear();
         self.trig_clipboard.clear();
         self.clipboard_voice = None;
     }
@@ -726,6 +694,7 @@ impl Engine {
     fn start_transport(&mut self) {
         for t in &mut self.tracks {
             let start = t.playing().map_or(0, |c| c.loop_start_ticks());
+            t.play_window = None;
             t.pos_tick = start;
             // The playhead is back at the loop start, so every note is owed
             // another turn — stale per-pass flags would silence the first pass.
@@ -1152,6 +1121,7 @@ impl Engine {
         self.song_armed = false;
         self.song_armed_launch = None;
         for t in &mut self.tracks {
+            t.play_window = None;
             t.last_auto_step = -1;
             t.auto_step = -1;
             t.auto_cur = [-1; LANES];
@@ -1818,9 +1788,11 @@ impl Engine {
         }
         let now = self.tracks[p.track].pos_tick as i64;
         let cycle = self.tracks[p.track].cycle;
-        let (span, end, snum, sden) = {
+        let (start, end) = self.tracks[p.track].window(p.slot);
+        let (span, end) = ((end - start).max(1) as i64, end as i64);
+        let (snum, sden) = {
             let c = &self.tracks[p.track].clips[p.slot];
-            (c.length_ticks().max(1) as i64, c.loop_end_ticks() as i64, c.scale_num, c.scale_den)
+            (c.scale_num, c.scale_den)
         };
         // Laps completed since the note began, so a note held across the loop
         // point keeps its true length instead of wrapping to a negative one.
@@ -1842,12 +1814,12 @@ impl Engine {
         // end it would grow the clip by a bar and light a step in that new bar
         // while sounding at the end of this one. Only a take that grows its
         // clip keeps it there: that bar is about to exist anyway.
-        let (lstart, lend) = {
-            let c = &self.tracks[p.track].clips[p.slot];
-            (c.loop_start_steps, c.loop_start_steps + c.length_steps)
-        };
+        let (lstart, lend) = ((start / TICKS_PER_STEP) as u16, (end as u32 / TICKS_PER_STEP) as u16);
+        // The loop has been moved and its old part still plays: a note recorded
+        // there goes where it was played and leaves the new loop as it is.
+        let moved = self.tracks[p.track].play_window.is_some_and(|w| w.slot == p.slot);
         let bar = crate::STEPS_PER_BAR as u16;
-        let grows = self.recording && p.track == self.rec_track && self.rec_grows
+        let grows = !moved && self.recording && p.track == self.rec_track && self.rec_grows
             && (lend - lstart) % bar == 0 && lend + bar <= crate::clip::MAX_STEPS;
         if step >= lend && !grows {
             step = lstart;
@@ -1863,8 +1835,12 @@ impl Engine {
         if self.track_mono[p.track] {
             self.tracks[p.track].clips[p.slot].keep_one_at(step, step, None);
         }
-        self.tracks[p.track].clips[p.slot]
-            .record_note(step, tick, gate, stored, p.vel, same_pass, p.press.finish());
+        let c = &mut self.tracks[p.track].clips[p.slot];
+        let kept = (c.loop_start_steps, c.length_steps);
+        c.record_note(step, tick, gate, stored, p.vel, same_pass, p.press.finish());
+        if moved {
+            (c.loop_start_steps, c.length_steps) = kept;
+        }
     }
 
     /// The longest gate a captured note may be given.
@@ -1910,8 +1886,8 @@ impl Engine {
                 i += 1;
                 continue;
             }
-            let clip = &self.tracks[track].clips[p.slot];
-            let (span, end) = (clip.length_ticks().max(1) as i64, clip.loop_end_ticks() as i64);
+            let (start, end) = self.tracks[track].window(p.slot);
+            let (span, end) = ((end - start).max(1) as i64, end as i64);
             let laps = cycle.wrapping_sub(p.start_cycle).min(64) as i64;
             if laps * span + now - p.start_tick as i64 >= self.rec_gate_limit(p, true, span, end) {
                 let done = self.rec_tail.swap_remove(i); // swap_remove: do not advance
@@ -1919,6 +1895,20 @@ impl Engine {
             } else {
                 i += 1;
             }
+        }
+    }
+
+    /// End and keep every note still held into `slot`'s take: the part it was
+    /// played over stops sounding here (engine/loop_move.rs).
+    fn commit_rec_notes_for(&mut self, track: usize, slot: usize) {
+        let mine = |p: &RecPending| p.track == track && p.slot == slot;
+        while let Some(i) = self.rec_pending.iter().position(mine) {
+            let p = self.rec_pending.swap_remove(i);
+            self.commit_rec_note(p, true);
+        }
+        while let Some(i) = self.rec_tail.iter().position(mine) {
+            let p = self.rec_tail.swap_remove(i);
+            self.commit_rec_note(p, true);
         }
     }
 
@@ -2208,6 +2198,7 @@ impl Engine {
                 if let Some(slot) = t.queued_slot.take() {
                     t.playing_slot = Some(slot);
                     t.active_clip = slot;
+                    t.play_window = None;
                     t.pos_tick = t.clips[slot].loop_start_ticks();
                     // Stale per-pass flags from an earlier playing pass would
                     // silence the first bar of the take we just launched.
@@ -2243,6 +2234,7 @@ impl Engine {
                     p.start_cycle = cycle;
                 }
             }
+            self.land_moved_loops();
             /* The song advances only once the queue above has resolved: the
              * scene it armed a bar ago has just fallen in, and a one-bar entry
              * has to be able to arm the next one on this same boundary without
@@ -2349,9 +2341,8 @@ impl Engine {
                         self.tracks[ti].clips[slot].scale_den,
                     );
                     let quant = self.tracks[ti].clips[slot].quant.min(100) as i64;
-                    let clip_end = self.tracks[ti].clips[slot].loop_end_ticks();
-                    let clip_span = self.tracks[ti].clips[slot].length_ticks().max(1);
-                    let loop_start = self.tracks[ti].clips[slot].loop_start_ticks();
+                    let (loop_start, clip_end) = self.tracks[ti].window(slot);
+                    let clip_span = (clip_end - loop_start).max(1);
                     // Per-tick decision cache: (note.step, governing-lane) -> play?
                     // so a chord on one trig shares a single condition+probability
                     // decision (all notes play or all skip). Few notes fire per
@@ -2554,8 +2545,8 @@ impl Engine {
                 // wrap, recorded notes become audible for the next pass. While
                 // recording into this track, the clip extends bar-by-bar (up to
                 // 16) instead of wrapping — native "length extends until stop".
-                let start = self.tracks[ti].clips[slot].loop_start_ticks();
-                let end = self.tracks[ti].clips[slot].loop_end_ticks();
+                let (start, end) = self.tracks[ti].window(slot);
+                let moved = self.tracks[ti].play_window.is_some();
                 let recording_here = self.recording && ti == self.rec_track;
                 let bar = crate::STEPS_PER_BAR as u16;
                 self.tracks[ti].pos_tick += 1;
@@ -2569,7 +2560,7 @@ impl Engine {
                     // "Record until stop" grows a fresh clip bar by bar — but a
                     // sub-bar length is a deliberate LENGTH-knob choice, so only
                     // auto-grow bar-aligned clips and leave custom lengths fixed.
-                    if recording_here && self.rec_grows && may_grow
+                    if recording_here && self.rec_grows && may_grow && !moved
                         && c.length_steps % bar == 0
                         && c.loop_start_steps + c.length_steps + bar <= crate::clip::MAX_STEPS
                     {
@@ -2874,6 +2865,7 @@ impl Engine {
         self.reseed_empty_clips();
 
         for t in self.tracks.iter_mut() {
+            t.play_window = None;
             /* A restore that shortens, moves or removes the loop under the
              * playhead can leave pos_tick outside it, where the wrap test
              * never fires and the track plays silence forever. */
@@ -4284,7 +4276,7 @@ mod tests {
         e.tracks[0].active_mut().toggle_step(0, &[(60, 100)]);
         e.tracks[0].active_mut().toggle_step(4, &[(62, 100)]);
         e.copy_steps(0, 0, 0);          // copy one step
-        e.paste_steps(0, 4);            // paste-replace at step 4
+        e.paste_steps(0, 4, None);            // paste-replace at step 4
         // Step 4 now holds ONLY the source's pitch (62 replaced by 60), not both.
         let at4: Vec<u8> = e.tracks[0].active().notes.iter()
             .filter(|n| n.step == 4).map(|n| n.pitch).collect();
@@ -4302,7 +4294,7 @@ mod tests {
         e.tracks[0].active_mut().set_lock(2, 0, 20);
         e.tracks[0].active_mut().set_lock(2, 4, 99);
         e.copy_steps_voice(0, 0, 0, Some((36, 1 << 1)));   // kick, lane 1
-        e.paste_steps(0, 4);
+        e.paste_steps(0, 4, None);
         let c = e.tracks[0].active();
         let mut at4: Vec<u8> = c.notes.iter().filter(|n| n.step == 4).map(|n| n.pitch).collect();
         at4.sort();
@@ -4326,7 +4318,7 @@ mod tests {
             c.set_trig_prob(5, 5, None, 10);            // destination's own row
         }
         e.copy_steps(0, 0, 0);
-        e.paste_steps(0, 5);
+        e.paste_steps(0, 5, None);
         let c = e.tracks[0].active();
         let n: Vec<_> = c.notes.iter().filter(|n| n.step == 5).collect();
         assert_eq!(n.len(), 1);
@@ -4344,7 +4336,7 @@ mod tests {
         e.tracks[0].active_mut().toggle_step(4, &[(60, 100)]);
         e.tracks[0].active_mut().set_trig_prob(4, 4, None, 25);
         e.copy_steps(0, 0, 0);
-        e.paste_steps(0, 4);
+        e.paste_steps(0, 4, None);
         assert_eq!(e.tracks[0].active().governing_trig(4, 60), TrigProps::DEFAULT);
     }
 
@@ -4359,7 +4351,7 @@ mod tests {
             c.set_trig_cond(4, 4, None, 1, 2);          // dest whole-step row (snare's)
         }
         e.copy_steps_voice(0, 0, 0, Some((36, 0)));
-        e.paste_steps(0, 4);
+        e.paste_steps(0, 4, None);
         let c = e.tracks[0].active();
         assert_eq!(c.governing_trig(4, 36).prob, 30, "the kick's resolved prob lands");
         assert_eq!((c.governing_trig(4, 36).cond_a, c.governing_trig(4, 36).cond_b), (1, 1),
@@ -4374,7 +4366,7 @@ mod tests {
         e.tracks[0].active_mut().toggle_step(4, &[(36, 100)]);
         e.tracks[0].active_mut().set_lock(1, 4, 50);
         e.copy_steps_voice(0, 0, 0, Some((36, 1 << 1)));   // step 0: no kick, no lock
-        e.paste_steps(0, 4);
+        e.paste_steps(0, 4, None);
         let c = e.tracks[0].active();
         assert!(!c.step_has_notes(4), "an empty voice copy clears that voice");
         assert!(c.locks.iter().all(|l| !(l.lane == 1 && l.step == 4)), "...and its lock");
@@ -4385,7 +4377,7 @@ mod tests {
         let mut e = engine();
         e.tracks[0].active_mut().toggle_step(0, &[(36, 100), (38, 100)]);
         apply_batch(&mut e, "cpy 0 0 0 38 4294967295", &mut Vec::new());
-        e.paste_steps(0, 8);
+        e.paste_steps(0, 8, None);
         let at8: Vec<u8> = e.tracks[0].active().notes.iter().filter(|n| n.step == 8).map(|n| n.pitch).collect();
         assert_eq!(at8, vec![38]);
     }
@@ -4395,7 +4387,7 @@ mod tests {
         let mut e = engine();
         e.tracks[0].active_mut().toggle_step(2, &[(62, 100)]); // dest has a note
         e.copy_steps(0, 0, 0);          // step 0 is empty → empty clipboard
-        e.paste_steps(0, 2);            // replace step 2 with empty
+        e.paste_steps(0, 2, None);            // replace step 2 with empty
         assert!(!e.tracks[0].active().step_has_notes(2), "empty source clears the dest step");
     }
 

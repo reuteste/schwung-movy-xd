@@ -24,7 +24,7 @@ import { buildClipMapVM, clipMapSig } from '../seq/clip-map-vm.js';
 import { renderClipMap } from '../renderer/clip-map-view.js';
 import { CHAIN_SLOTS, isMasterMacroSlot, isMasterMixSlot, isMixSlot, MASTER_FX_SLOTS, CLIP_PARAMS_COMPONENT, MIXER_COMPONENT, SET_PARAMS_COMPONENT, STEP_PARAMS_COMPONENT } from '../chain/config.js';
 import { drumPadLedColor } from '../keyboard/leds.js';
-import { drumNoteOfPhys } from '../keyboard/drum-grid.js';
+import { drumNoteOfPad, drumNoteOfPhys } from '../keyboard/drum-grid.js';
 import { padVoiceSilent } from '../mixer/pad-mutes.js';
 import { WHITE_DIM } from '../seq/colors.js';
 import { padColor } from '../seq/pads.js';
@@ -649,7 +649,7 @@ function tickBody(): void {
     }
     if (isDrum) {
         const cfg = synthModel!.getDrumConfig();
-        seqSetLane(cfg ? cfg.padNoteStart + (synthModel!.getDrumCurrentPad() - 1) : -1);
+        seqSetLane(cfg ? drumNoteOfPad(synthModel!.getDrumCurrentPad(), cfg) : -1);
     } else if (trackIsAudio(appState.activeTrack.index) && !audioClipSettings().oneshot) {
         /* A STEPS clip's step row edits the selected slice, a LOOP clip's the
          * selected jump place, as a drum lane (R5 F, G2). ONE-SHOT: melodic. */
@@ -758,7 +758,7 @@ function tickBody(): void {
     }
 
     seqToastTick();
-    /* Wall-clock, unlike the toast's tick counter — see quant-overlay.ts. The
+    /* Wall-clock like the toast's — see quant-overlay.ts. The
      * expiry sets appState.dirty itself, so the view underneath repaints once. */
     quantOverlayTickAt(Date.now());
     stemsMenuTick();

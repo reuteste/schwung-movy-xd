@@ -4,7 +4,7 @@
  * original indentation inside run() so blame survives the split.
  */
 
-import {
+import { timed,
     readFileSync, readdirSync, sessionTick, resetSetSession, installMockFs, uninstallMockFs, installMockEngine,
     uninstallMockEngine, pushEntry, popUndo, pushRedo, canUndo, canRedo,
     undoDepth, retractEntry, peekUndo, invalidateUndo, takeOrphanedSnaps, resetUndoState,
@@ -320,6 +320,13 @@ export async function run() {
     undoWatchContext();
     eq('a set switch clears the stack', canUndo(), false);
 
+    /* A restored backup keeps the Set's id: the steps before it are gone too. */
+    const { reloadCurrentSet, currentSetUuid } = await import('../../dist/esm/seq/set-session.js');
+    pushEntry({ verb: 'A', target: '', detail: '', paramOps: [{ slot: 0, key: 'k', old: '1', new: '2' }], setUuid: currentSetUuid(), engineGen: 1 });
+    ok('(there is a step to undo)', currentSetUuid() !== '' && canUndo());
+    reloadCurrentSet();
+    eq('and so does a restored backup', canUndo(), false);
+
     env.restoreParamGlobals();
     /* GIVE THE FILESYSTEM BACK. The mock installed above answers every other
      * path with null, and it outlived this block: from here to the end of the
@@ -390,8 +397,9 @@ export async function run() {
     (await import('../../dist/esm/seq/automation.js')).resetAutomation();
     const { dumpModuleParams } = await import('../../dist/esm/undo/module-dump.js');
     const {
-        beginModuleRestore, moduleRestoreTick, moduleRestorePending, resetModuleRestore,
+        beginModuleRestore, moduleRestoreTick: restoreTick1, moduleRestorePending, resetModuleRestore,
     } = await import('../../dist/esm/undo/module-apply.js');
+    const moduleRestoreTick = timed(restoreTick1);
 
     resetPorts();
 

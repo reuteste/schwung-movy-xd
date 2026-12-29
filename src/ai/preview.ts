@@ -43,7 +43,7 @@ export function previewCount(): number { return S.cur ? S.cur.p.options.length :
 export function previewVisible(): number { return S.cur ? Math.min(8, S.cur.p.picks ?? S.cur.p.options.length) : 0; }
 export function previewLabels(): string[] { return S.cur ? S.cur.p.options.map((_, i) => String(i + 1)) : []; }
 /* Seen for about a second after the jog is let go (render.ts toasts). */
-const JOG_NAME_TTL = 196;
+const JOG_NAME_MS = 1000;
 
 /** The generator behind the option showing, for the jog-hold toast. */
 export function previewName(): string {
@@ -178,7 +178,7 @@ export function aiPreviewTick(): void {
     if (!S.cur) return;
     /* A finger on the jog names the generator in the top strip at once, kept
      * up while held the way a held knob's is; a held knob, announced after, wins. */
-    if (jogTouched() && !trackButtonHeld()) seqHeaderAnnounce('GENERATOR: ' + previewName(), JOG_NAME_TTL);
+    if (jogTouched() && !trackButtonHeld()) seqHeaderAnnounce('GENERATOR: ' + previewName(), JOG_NAME_MS);
     refreshTick();
     knobsTick(replaceCurrent);
     if (S.cur) sessionTick(S.cur);

@@ -157,8 +157,11 @@ impl Snap {
         e.clock.set_bpm_x100(self.set.bpm_x100);
         e.swing_pct = self.set.swing_pct;
         e.rec_len_bars = self.set.rec_len_bars;
-        e.clear_song();
-        e.song.clone_from(&self.set.song);
+        // Only an edit of the song itself sends it back to its start.
+        if e.song != self.set.song {
+            e.clear_song();
+            e.song.clone_from(&self.set.song);
+        }
         let per = crate::track::CLIPS_PER_TRACK;
         for (i, t) in e.tracks.iter_mut().enumerate() {
             if let Some(h) = self.tracks.get(i) {
@@ -205,6 +208,33 @@ mod tests {
         let mut out = Vec::new();
         apply_batch(&mut e, "tog 0 0 60 100;tog 1 4 62 90;tog 5 8 64 80;swing 60", &mut out);
         e
+    }
+
+    /// B17: undoing a note must leave the song where it is, not send it back
+    /// to its first scene.
+    #[test]
+    fn undoing_a_note_lets_the_song_play_on() {
+        let mut e = Engine::new(44100, 12000);
+        let mut out = Vec::new();
+        for s in 0..4 {
+            apply_batch(&mut e, &format!("clipsel 0 {s};tog 0 0 {} 100", 60 + s), &mut out);
+        }
+        apply_batch(&mut e, "song 0;songadd 1;songadd 2;songadd 3", &mut out);
+        let mut heard = Vec::new();
+        let mut undone = false;
+        while heard.len() < 6 {
+            out.clear();
+            e.advance_block(128, &mut out);
+            heard.extend(out.iter().filter_map(|o| match o {
+                crate::engine::OutEvent::NoteOn { pitch, .. } => Some(*pitch - 60),
+                _ => None,
+            }));
+            if heard.len() == 3 && !undone {
+                undone = true;
+                apply_batch(&mut e, "usnap 1;tog 0 4 40 100;ucommit 1;uswap 1 2", &mut out);
+            }
+        }
+        assert_eq!(heard, [0, 1, 2, 3, 0, 1]);
     }
 
     #[test]

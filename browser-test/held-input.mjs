@@ -34,6 +34,14 @@ const { seqToastText } = await import('../dist/esm/seq/render.js');
 const { resetUndoState } = await import('../dist/esm/undo/state.js');
 const { resetUndoGroups } = await import('../dist/esm/undo/group.js');
 const { resetRecPass } = await import('../dist/esm/undo/rec-pass.js');
+const { VIEW_MIXER, VIEW_FLAGS, VIEW_KNOBS } = await import('../dist/esm/app/state.js');
+const { schwungGridReload } = await import('../dist/esm/renderer/schwung-grid.js');
+const { liveTurnValues } = await import('../dist/esm/seq/automation.js');
+const { stepRecActive } = await import('../dist/esm/seq/step-rec.js');
+const { seqNotePadPlayed, seqNotePadReleased } = await import('../dist/esm/seq/router.js');
+const { pageOwnerForComponent } = await import('../dist/esm/app/page-owner-virtual.js');
+const { SET_PARAMS_COMPONENT, MIXER_COMPONENT } = await import('../dist/esm/chain/config.js');
+const { saveSoundFlow } = await import('../dist/esm/sound/sound-menu.js');
 
 let failures = 0;
 function eq(label, got, want) {
@@ -43,7 +51,7 @@ function eq(label, got, want) {
     failures++;
 }
 
-const SESSION = 50, SHIFT = 49, REC = 86, DELETE = 119, VOLUME = 79, T1 = 43, T2 = 42;
+const SESSION = 50, SHIFT = 49, BACK = 51, LOOP = 58, REC = 86, DELETE = 119, VOLUME = 79, T1 = 43, T2 = 42;
 const midi = (...b) => globalThis.onMidiMessageInternal(b);
 const cc = (n, on) => midi(0xB0, n, on ? 127 : 0);
 const tap = (n) => { cc(n, 1); cc(n, 0); };
@@ -226,6 +234,152 @@ log('\nsave: the Set cannot be written');
     eq('the screen says so', seqToastText(), 'SET NOT SAVED');
     engine.status.unsaved = 0; advance(6);
     eq('and when it is over', seqToastText(), 'SET SAVED');
+}
+
+log('\nheld: a bar let go after Loop mode is off');
+{
+    melodic();
+    tap(LOOP); advance(); step(2, 1); advance(); tap(LOOP); advance();
+    engine.ops.length = 0;
+    step(2, 0); advance(2);
+    eq('enters no note', ops(/^l?tog /), []);
+    tap(LOOP); advance(); engine.ops.length = 0;
+    step(5, 1); step(5, 0); advance(2);
+    eq('and is not a held bar for the next press', ops(/^loop /), []);
+    tap(LOOP); advance();
+    step(4, 1); advance(); tap(LOOP); advance(); engine.ops.length = 0;
+    step(4, 0); advance(2);
+    eq('a step let go in Loop mode enters nothing either', ops(/^l?tog /), []);
+    eq('and nothing is held', anyStepHeld(), false);
+    tap(LOOP); advance();
+}
+
+log('\nheld: a step while the row becomes something else');
+{
+    melodic();
+    step(3, 1); advance(); cc(SESSION, 1); advance(); step(3, 0); cc(SESSION, 0); advance(2);
+    eq('Session: it is let go', anyStepHeld(), false);
+    eq('and entered nothing', ops(/^l?tog /), []);
+    eq('its hold is over', ops(/^hold 0 -1/).length > 0, true);
+    if (seqState.sessionMode) tap(SESSION);
+
+    melodic();
+    step(3, 1); advance(); cc(LOOP, 1); cc(SESSION, 1); advance(); step(3, 0); cc(SESSION, 0); cc(LOOP, 0); advance(2);
+    eq('scene row: it is let go', anyStepHeld(), false);
+    if (seqState.sessionMode) tap(SESSION);
+
+    melodic();
+    step(3, 1); advance(); cc(REC, 1); pad(70, 1); advance(2); const on = stepRecActive();
+    step(3, 0); pad(70, 0); cc(REC, 0); advance(2);
+    eq('step recording: it is let go', [on, anyStepHeld()], [true, false]);
+}
+
+log('\nheld: Loop with Session pressed on top');
+{
+    melodic();
+    cc(LOOP, 1); advance(); cc(SESSION, 1); cc(SESSION, 0); cc(LOOP, 0); advance(2);
+    if (seqState.sessionMode) tap(SESSION);
+    advance();
+    eq('Loop mode is not left on', seqState.loopMode, false);
+    tap(LOOP); advance();
+    eq('a tap still turns it on', seqState.loopMode, true);
+    cc(LOOP, 1); advance(); cc(SESSION, 1); cc(SESSION, 0); cc(LOOP, 0); advance(2);
+    if (seqState.sessionMode) tap(SESSION);
+    eq('and it stays on when it was on before', seqState.loopMode, true);
+    tap(LOOP);
+}
+
+log('\nheld: a knob let go after its page is left');
+for (const [name, comp, open] of [
+    ['Set Parameters', SET_PARAMS_COMPONENT, () => { cc(SHIFT, 1); step(4, 1); step(4, 0); cc(SHIFT, 0); }],
+    ['the mixer', MIXER_COMPONENT, () => { cc(SHIFT, 1); tap(SESSION); cc(SHIFT, 0); }],
+]) {
+    melodic();
+    const header = () => JSON.stringify(pageOwnerForComponent(comp).page.chrome(false).header);
+    open(); advance(5); const idle = header();
+    midi(0x90, 0, 127); advance(3); const held = header();
+    tap(BACK); advance(3); midi(0x90, 0, 0); advance(3);
+    open(); advance(10);
+    eq(name + ': no longer shown as touched', [held !== idle, header()], [true, idle]);
+    tap(BACK); advance(2);
+}
+
+log('\nheld: an automated knob over a track change');
+{
+    reset('obxd_like');
+    schwungGridReload();   // the page an earlier block left
+    appState.currentView = VIEW_KNOBS;
+    engine.status.play = 1; engine.status.rec = 1; advance(40);
+    midi(0x90, 0, 127); advance(); midi(0xB0, 71, 5); advance();
+    eq('the turn is recorded', [seqState.recording, liveTurnValues(0).size], [true, 1]);
+    tap(T2); advance(2);
+    midi(0x90, 0, 0); advance(2);
+    eq('and ends where it was made', [appState.activeTrack.index, liveTurnValues(0).size], [1, 0]);
+}
+
+log('\npads: the last note played, on every track');
+{
+    for (const t of [0, 4, 15]) {
+        melodic();
+        seqNotePadPlayed(t, 80, 67, 33); seqNotePadReleased(80);
+        eq('track ' + (t + 1), [seqState.lastPitch[t], seqState.lastVel[t]], [67, 33]);
+    }
+}
+
+log('\nviews: Settings opened from the mixer');
+{
+    melodic();
+    cc(SHIFT, 1); tap(SESSION); cc(SHIFT, 0); advance(3);
+    eq('the mixer is open', appState.currentView, VIEW_MIXER);
+    cc(SHIFT, 1); step(1, 1); step(1, 0); cc(SHIFT, 0); advance(3);
+    eq('then Settings', appState.currentView, VIEW_FLAGS);
+    tap(BACK); advance(3);
+    eq('Back goes to the mixer again', [appState.currentView, seqState.sessionMode], [VIEW_MIXER, true]);
+    cc(SHIFT, 1); step(1, 1); step(1, 0); cc(SHIFT, 0); advance(3);
+    tap(SESSION); advance(3);
+    eq('Session from there shows the clip grid', [appState.currentView !== VIEW_MIXER, seqState.sessionMode], [true, true]);
+    tap(SESSION); advance(2);
+    eq('and once more goes back to the notes', seqState.sessionMode, false);
+
+    const settings = () => { cc(SHIFT, 1); tap(SESSION); cc(SHIFT, 0); advance(3); cc(SHIFT, 1); step(1, 1); step(1, 0); cc(SHIFT, 0); advance(3); };
+    settings(); tap(T2); advance(3);
+    eq('a track button from there shows the track', [appState.activeTrack.index, appState.currentView !== VIEW_MIXER, seqState.sessionMode], [1, true, false]);
+    tap(T1); advance(3);
+    eq('and the first one is not left on the mixer', appState.currentView !== VIEW_MIXER, true);
+    settings(); cc(SHIFT, 1); tap(SESSION); cc(SHIFT, 0); advance(3);
+    eq('Shift + Session shows the mixer', appState.currentView, VIEW_MIXER);
+    tap(BACK); advance(3);
+    eq('which Back can still leave', [appState.currentView !== VIEW_MIXER, seqState.sessionMode], [true, false]);
+}
+
+log('\nkeyboard: Shift let go while typing');
+{
+    melodic();
+    cc(SHIFT, 1); saveSoundFlow(0); advance(); cc(SHIFT, 0); advance();
+    globalThis.__textEntryConfirm('x'); advance(2);
+    eq('is not held afterwards', appState.shiftHeld, false);
+}
+
+log('\nkeyboard: the pads while typing');
+{
+    melodic(); advance(3);
+    const chain = () => engine.params.padmap.split(',')[0];
+    const before = chain();
+    saveSoundFlow(0); advance(2);
+    eq('belong to the screen', [before !== '-1', chain()], [true, '-1']);
+    globalThis.__textEntryCancel(); advance(2);
+    eq('and play again after it', chain(), before);
+}
+
+log('\ndrums: the step row of a rack with its own notes');
+{
+    reset('mrdrums');
+    const model = appState.trackModels[0][SYNTH_CHAIN_INDEX], cfg = model.getDrumConfig();
+    const was = cfg.padNotes;
+    cfg.padNotes = [36, 38, 42, 60];
+    pad(70, 1); pad(70, 0); advance(3);
+    eq('edits the note the pad plays', [model.getDrumCurrentPad(), seqState.watchLane], [3, 42]);
+    cfg.padNotes = was;
 }
 
 if (failures === 0) log('\n\x1b[32m\x1b[1mALL HELD-INPUT CHECKS PASSED\x1b[0m');

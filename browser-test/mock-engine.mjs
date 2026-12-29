@@ -303,6 +303,7 @@ function installGlobals(engine) {
             return v;
         }
         if (key === 'alabels') return engine.alabels;
+        if (key.startsWith('cblanes:')) return engine.params[key] ?? '';
         if (key === 'notes') { engine.notesGets = (engine.notesGets ?? 0) + 1; return engine.notes ?? ''; }
         if (key === 'state') return engine.stateBlob;
         /* AI MIDI's per-track clip dump (engine/ai_clip.rs): '' = no clips. */

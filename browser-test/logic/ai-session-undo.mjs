@@ -37,7 +37,13 @@ function boot(inp) {
     eng.ops.length = 0;
 }
 function done() { resetAiJob(); uninstallMockEngine(); resetSeqEngine(); }
-const ticks = (n = 4) => { for (let i = 0; i < n; i++) aiPreviewTick(); };
+/* A tick is 5 ms later than the last one, so a gesture times out as on Move. */
+const ticks = (n = 4) => {
+    const real = Date.now;
+    for (let i = 0; i < n; i++) { clock += 5; Date.now = () => real() + clock; aiPreviewTick(); }
+    Date.now = real;
+};
+let clock = 0;
 /* The clip as the last write left it: the notes of the latest aiclip. */
 let shown = '';
 const track = () => { for (const o of ops()) if (o.startsWith('aiclip 0 1 ')) shown = o.split(' ').pop(); return shown; };

@@ -198,6 +198,22 @@ pub fn is_control_verb(verb: &str) -> bool {
     )
 }
 
+/// The end of a paste on another track: `1 [<lane> <lane there>]…`. Automation
+/// on a lane it does not name stays behind (engine/paste.rs).
+fn lane_map(next: &mut impl FnMut() -> Option<i64>) -> Option<Vec<(u8, u8)>> {
+    if next()? != 1 {
+        return None;
+    }
+    let mut map = Vec::new();
+    let lane = |v: i64| (0..crate::track::LANES as i64).contains(&v).then_some(v as u8);
+    while let (Some(a), Some(b)) = (next(), next()) {
+        if let (Some(a), Some(b)) = (lane(a), lane(b)) {
+            map.push((a, b));
+        }
+    }
+    Some(map)
+}
+
 fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
     let mut it = op.split_whitespace();
     let verb = it.next().unwrap_or("");
@@ -395,7 +411,7 @@ fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
                     let lane = if (0..128).contains(&p) { Some(p as u8) } else { None };
                     let (a, b) = (s0.clamp(0, 255) as u16, s1.clamp(0, 255) as u16);
                     let clip = engine.tracks[t as usize].active_mut();
-                    let dv = d as i32;
+                    let dv = d.clamp(-10_000, 10_000) as i32;
                     match verb {
                         "evel" => clip.adjust_velocity(a, b, lane, dv),
                         "elen" => clip.adjust_length(a, b, lane, dv),
@@ -658,9 +674,11 @@ fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
                 engine.copy_clip(t as usize, s.max(0) as usize);
             }
         }
+        // clippaste <t> <slot> [1 <lane> <lane there> …] — see `lane_map`.
         "clippaste" => {
             if let (Some(t), Some(s)) = (next(), next()) {
-                engine.paste_clip(t as usize, s.max(0) as usize);
+                let map = lane_map(&mut next);
+                engine.paste_clip(t as usize, s.max(0) as usize, map.as_deref());
             }
         }
         "clipdelat" => {
@@ -668,7 +686,7 @@ fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
                 engine.delete_clip_at(t as usize, s.max(0) as usize);
             }
         }
-        // cpy <t> <s0> <s1> [<pitch> <laneMask>] ; pst <t> <destStep> ; cpyclr
+        // cpy <t> <s0> <s1> [<pitch> <laneMask>] ; pst <t> <destStep> [1 <lanes>] ; cpyclr
         // The optional pair makes it a per-voice copy (a drum track's selected
         // pad and the lanes bound to that voice's keys).
         "cpy" => {
@@ -683,7 +701,8 @@ fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
         }
         "pst" => {
             if let (Some(t), Some(d)) = (next(), next()) {
-                engine.paste_steps(t as usize, d.clamp(0, 255) as u16);
+                let map = lane_map(&mut next);
+                engine.paste_steps(t as usize, d.clamp(0, 255) as u16, map.as_deref());
             }
         }
         "cpyclr" => engine.clear_clipboard(),
@@ -706,9 +725,7 @@ fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
         "loop" => {
             if let (Some(t), Some(s), Some(l)) = (next(), next(), next()) {
                 if (t as usize) < NUM_TRACKS && s >= 0 && l > 0 {
-                    engine.tracks[t as usize]
-                        .active_mut()
-                        .set_loop(s as u16, l as u16);
+                    engine.move_loop(t as usize, s.min(u16::MAX as i64) as u16, l.min(u16::MAX as i64) as u16);
                 }
             }
         }

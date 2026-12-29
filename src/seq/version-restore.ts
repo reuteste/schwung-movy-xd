@@ -16,21 +16,23 @@ import { writeUiBlob } from './persist-store.js';
  * wants the same reload, so it waits here too — with its own bound, since it
  * copies every Set from Move rather than a handful of files, and with one more
  * answer: `kept`, the open Set was not one it replaced. */
-let pending: { uuid: string; n: number; tries: number; kind: 'restore' | 'migrate' } | null = null;
+let pending: { uuid: string; n: number; since: number; kind: 'restore' | 'migrate' } | null = null;
 
-/* ~2.5 s at the tick rate this runs at. A restore is a handful of file
- * operations; a bound this loose only ever fires when something is wrong, and
- * firing is what stops the page waiting forever. */
-const RESTORE_TRIES = 60;
+/* A restore is a handful of file operations; a bound this loose only ever fires
+ * when something is wrong, and firing is what stops the page waiting forever.
+ * In milliseconds: counted in ticks it had shrunk to 0.16 s as the tick got
+ * faster, and a slow answer left the Set without its scale, mutes and macros. */
+const RESTORE_MS = 2500;
 /* Minutes, not seconds: dozens of Sets each copied with their history. */
-const MIGRATE_TRIES = 12000;
+const MIGRATE_MS = 300_000;
 
 /** True on the tick a restore completed: the caller re-enters the load. */
-export function restoreTick(): boolean {
+export function restoreTick(nowMs = Date.now()): boolean {
     if (!pending) return false;
     const v = paramGet('vui');
     if (v === null || v === 'pending') {
-        if (++pending.tries < (pending.kind === 'migrate' ? MIGRATE_TRIES : RESTORE_TRIES)) return false;
+        if (nowMs < pending.since) pending.since = nowMs;   // the clock was set back
+        if (nowMs - pending.since < (pending.kind === 'migrate' ? MIGRATE_MS : RESTORE_MS)) return false;
         mlog(pending.kind + ': never answered — giving up');
         pending = null;
         return false;
@@ -62,8 +64,8 @@ export function restoreTick(): boolean {
 }
 
 /** Wait for a manual migration's answer for the open Set `uuid`. */
-export function awaitMigration(uuid: string): void {
-    pending = { uuid, n: 0, tries: 0, kind: 'migrate' };
+export function awaitMigration(uuid: string, nowMs = Date.now()): void {
+    pending = { uuid, n: 0, since: nowMs, kind: 'migrate' };
 }
 
 export function migrationPending(): boolean {
@@ -76,7 +78,7 @@ export function resetVersionRestore(): void {
 
 /** Ask the engine to restore version `n`. It finishes on a later tick:
  *  `restoreTick` says when, and the caller reloads then. */
-export function restoreVersion(uuid: string, n: number): void {
+export function restoreVersion(uuid: string, n: number, nowMs = Date.now()): void {
     paramSet('set', 'restore ' + n);
-    pending = { uuid, n, tries: 0, kind: 'restore' };
+    pending = { uuid, n, since: nowMs, kind: 'restore' };
 }

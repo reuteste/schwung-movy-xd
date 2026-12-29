@@ -25,13 +25,15 @@ import { moduleReadKey } from '../chain/config.js';
 import { invalidateUndo } from './state.js';
 import type { ModuleOp } from './types.js';
 
-/* ~1.5 s at the 63-205 Hz device tick. A module that has not appeared by then
- * is not coming, and holding the stack hostage would be worse than dropping it. */
-const RESTORE_TIMEOUT_TICKS = 200;
-/* ~0.4 s. Long enough for a preset's own parameter rewrite to land (including
+/* Milliseconds, never ticks: the tick rate has gone from 63 to 380 a second,
+ * and these limits had shrunk with it. */
+/* A module that has not appeared by then is not coming, and holding the stack
+ * hostage would be worse than dropping it. */
+const RESTORE_TIMEOUT_MS = 1500;
+/* Long enough for a preset's own parameter rewrite to land (including
  * airwindows', which arrives after the change), short enough that a restore
  * still feels immediate. */
-const SETTLE_TICKS = 50;
+const SETTLE_MS = 400;
 /* A fixed settle is a GUESS about someone else's timing, and a wrong guess is
  * silent: the preset's rewrite lands after our values and the restore looks
  * like it did nothing. So the write is verified — read the params back, rewrite
@@ -39,7 +41,7 @@ const SETTLE_TICKS = 50;
  * that will not hold its value (one the DSP derives, or clamps) would otherwise
  * loop forever. */
 const VERIFY_ROUNDS = 3;
-const VERIFY_TICKS = 30;   // ~0.2 s between rounds
+const VERIFY_MS = 200;   // between rounds
 
 type Phase = 'wait' | 'lead' | 'settle' | 'verify';
 
@@ -64,9 +66,8 @@ interface Pending {
      * undo refuse the next press for a third of a second. */
     blocksUndo: boolean;
     phase: Phase;
-    ticksLeft: number;
-    settleLeft: number;
-    verifyLeft: number;
+    /* When the phase (or the verify round) began; null until its first tick. */
+    since: number | null;
     roundsLeft: number;
 }
 
@@ -87,9 +88,7 @@ export function beginModuleRestore(op: ModuleOp, undoing: boolean): void {
         wantIds: undoing ? op.oldIds : op.newIds,
         blocksUndo: true,
         phase: 'wait',
-        ticksLeft: RESTORE_TIMEOUT_TICKS,
-        settleLeft: SETTLE_TICKS,
-        verifyLeft: VERIFY_TICKS,
+        since: null,
         roundsLeft: VERIFY_ROUNDS,
     };
 }
@@ -124,9 +123,7 @@ export function beginParamRestore(
          * that. Verify instead: read back, and rewrite only what the module
          * actually failed to restore. */
         phase: verifyOnly ? 'verify' : 'lead',
-        ticksLeft: RESTORE_TIMEOUT_TICKS,
-        settleLeft: SETTLE_TICKS,
-        verifyLeft: VERIFY_TICKS,
+        since: null,
         roundsLeft: VERIFY_ROUNDS,
     };
 }
@@ -195,7 +192,7 @@ function rewriteDrifted(p: Pending): number {
  * with no params to read would only make the restore feel slower. */
 function toVerify(p: Pending, op: ModuleOp): void {
     if (p.params.length <= p.leadCount) { finish(op); return; }
-    p.phase = 'verify';
+    enter(p, 'verify');
 }
 
 function finish(op: ModuleOp): void {
@@ -212,8 +209,17 @@ function finish(op: ModuleOp): void {
     pending = null;
 }
 
+function enter(p: Pending, phase: Phase): void { p.phase = phase; p.since = null; }
+
+/* Has the phase lasted `ms`? The first tick in it starts the count, and a clock
+ * set back starts it again: Undo is refused for as long as this waits. */
+function waited(p: Pending, ms: number, nowMs: number): boolean {
+    if (p.since === null || nowMs < p.since) p.since = nowMs;
+    return nowMs - p.since >= ms;
+}
+
 /** Drive the staged restore. Called once per app tick. */
-export function moduleRestoreTick(): void {
+export function moduleRestoreTick(nowMs = Date.now()): void {
     if (!pending) return;
     const { op } = pending;
 
@@ -222,7 +228,7 @@ export function moduleRestoreTick(): void {
         write(pending, 0, pending.leadCount);
         if (pending.leadCount > 0) {
             mlog('undo: restored ' + pending.leadCount + ' selector/preset params');
-            pending.phase = 'settle';
+            enter(pending, 'settle');
             return;
         }
         write(pending, 0, pending.params.length);
@@ -233,7 +239,7 @@ export function moduleRestoreTick(): void {
 
     if (pending.phase === 'wait') {
         if (!moduleIsReady(pending)) {
-            if (--pending.ticksLeft > 0) return;
+            if (!waited(pending, RESTORE_TIMEOUT_MS, nowMs)) return;
             /* Give up rather than leave a half-applied undo behind: the module
              * never came back, so the params in hand belong to nothing. */
             mlog('undo: module restore timed out (' + pending.wantIds.join('|') + ')');
@@ -249,14 +255,14 @@ export function moduleRestoreTick(): void {
             mlog('undo: restored module state (' + pending.state.length + ' bytes)');
             /* Trust the blob, then check it. A module that cannot parse its own
              * state is repaired by the verify pass; one that can pays nothing. */
-            if (pending.params.length > pending.leadCount) pending.phase = 'verify';
+            if (pending.params.length > pending.leadCount) enter(pending, 'verify');
             else finish(op);
             return;
         }
         write(pending, 0, pending.leadCount);
         if (pending.leadCount > 0) {
             mlog('undo: restored ' + pending.leadCount + ' selector/preset params');
-            pending.phase = 'settle';
+            enter(pending, 'settle');
             return;
         }
         write(pending, 0, pending.params.length);
@@ -268,7 +274,7 @@ export function moduleRestoreTick(): void {
     if (pending.phase === 'settle') {
         /* The preset is rewriting the module's params; our values go in after
          * it, so they are what survives. */
-        if (--pending.settleLeft > 0) return;
+        if (!waited(pending, SETTLE_MS, nowMs)) return;
         write(pending, pending.leadCount, pending.params.length);
         mlog('undo: replayed ' + pending.params.length + ' params ('
             + pending.leadCount + ' lead + ' + (pending.params.length - pending.leadCount)
@@ -278,8 +284,8 @@ export function moduleRestoreTick(): void {
     }
 
     /* verify: read back, and put right anything the DSP has overwritten since. */
-    if (--pending.verifyLeft > 0) return;
-    pending.verifyLeft = VERIFY_TICKS;
+    if (!waited(pending, VERIFY_MS, nowMs)) return;
+    pending.since = null;
     const fixed = rewriteDrifted(pending);
     if (fixed > 0) mlog('undo: verify rewrote ' + fixed + ' param(s) the DSP had overwritten');
     if (fixed > 0 && --pending.roundsLeft > 0) return;

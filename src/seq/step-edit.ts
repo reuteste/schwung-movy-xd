@@ -48,6 +48,11 @@ export function anyStepHeld(): boolean {
     return heldRanges.size > 0;
 }
 
+/** This button's press is registered as a held step or bar. */
+export function stepHeld(button: number): boolean {
+    return heldRanges.has(button);
+}
+
 /* Register a held step button. In Note Mode it covers one step; in Loop Mode
  * the button is a bar, so the range is that bar's 16 steps. */
 export function editStepDown(button: number): void {
