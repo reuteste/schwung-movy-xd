@@ -175,19 +175,20 @@ scenario('midi-out', async (t) => {
         { expected: 'one 90, no a0 or d0', actual: off.join(', ') || '(nothing)' });
     await ep('padpress', '1');
 
-    /* A clip of its own in the last slot; one bar at the fixture's tempo. */
+    /* A clip of its own in the last slot, a bar long: 1500 frames hold a whole
+     * pass of it. */
     const recorded = async (start: string, end: string): Promise<{ ok: boolean; heard: string }> => {
         await t.tx.engineSet('cmd', 'stop;clipdelat 0 7;clipsel 0 7;tog 0 0 24 1;play');
-        await t.tx.frames(30);
+        await t.tx.frames(150);
         if (start) await t.tx.engineSet('cmd', start);
-        await t.tx.frames(30);
+        await t.tx.frames(150);
         await pad(0x90, 100);
-        for (let v = 10; v <= 90; v += 10) { await t.tx.frames(4); await pad(0xA0, v); }
+        for (let v = 10; v <= 90; v += 10) { await t.tx.frames(8); await pad(0xA0, v); }
         await t.tx.frames(10);
         await pad(0x80, 0);
-        await t.tx.frames(10);
+        await t.tx.frames(60);
         await t.tx.engineSet('cmd', end);
-        const all = (await hears(async () => { await t.tx.frames(400); })).filter((e) => e.split(' ')[1] === note);
+        const all = (await hears(async () => { await t.tx.frames(1500); })).filter((e) => e.split(' ')[1] === note);
         const on = all.findIndex((e) => e.startsWith('90 '));
         const off = all.findIndex((e, i) => i > on && e.startsWith('80 '));
         const pass = on < 0 || off < 0 ? [] : all.slice(on + 1, off);
