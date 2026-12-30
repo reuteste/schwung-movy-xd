@@ -7,6 +7,7 @@
  *   S1 an export ends by itself, without a dropped block
  *   S2 the folder holds the Live Set, its project folder, and a WAV a track
  *   S3 every file the Live Set names is there, at its full length
+ *   S4 every pattern is a looping clip in the Session, inside its file
  */
 import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -79,4 +80,10 @@ scenario('stems', async (t) => {
     t.check('linked', 'every file the Live Set names is there, and all have one length',
         named.length === wavs.length && named.every((f) => wavs.includes(f)) && new Set(sizes).size === 1 && sizes[0] > 100000,
         { expected: wavs.join(', '), actual: `${named.join(', ')}; sizes ${[...new Set(sizes)].join(', ')}` });
+    /* Two passes of the longest clip: the first ends where the loop begins. */
+    const session = (xml.match(/<ClipSlot><Value><AudioClip /g) ?? []).length;
+    const loops = [...xml.matchAll(/<LoopStart Value="([^"]*)"\/><LoopEnd Value="([^"]*)"\/>/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    t.check('session', 'every pattern is a clip in the Session that loops its second pass',
+        session === wavs.length && !xml.includes('<Events><AudioClip ') && loops.length === session && loops.every(([a, b]) => a > 0 && b === 2 * a),
+        { expected: `${wavs.length} clips, each loop as long as what is before it`, actual: `${session} clips, loops ${loops.map((l) => l.join('-')).join(', ')}` });
 }, { optIn: 'writes an export to the box' });

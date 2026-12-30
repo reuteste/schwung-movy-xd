@@ -718,9 +718,9 @@ impl Instance {
             /* `stemsx <payload>`: export the active clips, silently, from a
              * stopped transport: two passes of the longest selected clip. */
             "stemsx" => {
-                let len = self.engine.longest_active_loop().map(|l| 2.0 * l);
+                let patterns = (0..chain_slots::MOVY_CHAINS).map(|t| self.engine.active_loop_ticks(t).unwrap_or(0.0)).collect();
                 let busy = self.engine.playing || self.freeze_silent.is_some();
-                self.stems.arm_export(val, host::sample_rate(), stem_writer::free_bytes, len, busy);
+                self.stems.arm_export(val, host::sample_rate(), stem_writer::free_bytes, patterns, busy);
             }
             "unstems" => {
                 let export = self.stems.is_export();

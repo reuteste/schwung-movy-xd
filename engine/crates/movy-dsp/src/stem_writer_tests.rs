@@ -11,7 +11,7 @@ fn tmp(name: &str) -> PathBuf {
 
 fn arm(dir: &Path, master: bool) -> Arm {
     Arm { dir: dir.to_path_buf(), master, set: "My \"Set\"".into(),
-          names: vec!["Bass/Sub".into(), "".into(), "Keys".into()], colors: vec!["#112233".into()] }
+          names: vec!["Bass/Sub".into(), "".into(), "Keys".into()], colors: vec!["#112233".into()], patterns: Vec::new() }
 }
 
 fn block(seq: u64, chans: &[(usize, i16)]) -> Box<Block> {
@@ -59,7 +59,7 @@ fn every_stem_starts_on_the_same_sample_and_empty_ones_are_skipped() {
     let x = crate::live_set::tests::unpack(&std::fs::read(dir.join("My _Set_.als")).unwrap());
     let shown: Vec<&str> = x.split("<UserName Value=\"").skip(1).map(|s| s.split('"').next().unwrap()).filter(|s| !s.is_empty()).collect();
     assert_eq!(shown, ["Bass/Sub", "Keys", "Master"], "as the tracks are called, the mix last");
-    assert!(["01 Bass_Sub.wav", "03 Keys.wav", "master.wav"].iter().all(|f| x.matches(f).count() == 1));
+    assert!(["01 Bass_Sub.wav", "03 Keys.wav", "master.wav"].iter().all(|f| x.matches(&format!("<Path Value=\"{f}\"/>")).count() == 1));
     assert!(x.contains("<IsWarped Value=\"true\"/>") && x.contains("<Manual Value=\"120\"/>"));
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -97,6 +97,50 @@ fn a_tempo_that_moves_leaves_the_clips_unwarped() {
     let x = crate::live_set::tests::unpack(&std::fs::read(dir.join("Stems.als")).unwrap());
     assert!(x.contains("<IsWarped Value=\"false\"/>") && x.contains("<UserName Value=\"Track 1\"/>"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_export_loops_every_pattern_in_the_session() {
+    let bar = seq_core::TICKS_PER_BAR as f64;
+    /* 1, 4 and 3 bars, and a clip at a third more speed; no clip on track 5. */
+    let a = Arm { patterns: vec![bar, 4.0 * bar, 3.0 * bar, 2.0 * bar * 3.0 / 4.0, 0.0], ..Arm::default() };
+    assert_eq!([0, 1, 2, 3].map(|c| a.pattern(c).unwrap()), [(16.0, 16.0), (16.0, 16.0), (12.0, 12.0), (18.0, 12.0)],
+               "whole turns, the last ones, after a turn at least");
+    assert_eq!([4, CH_RETURN0, CH_MASTER].map(|c| a.pattern(c)), [Some((16.0, 16.0)); 3], "no pattern of its own: the longest");
+    assert_eq!(Arm::default().pattern(0), None, "a recorded take");
+
+    let step = bar / 16.0;
+    let set = |blocks: u64, moves: bool| {
+        let dir = tmp("session");
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = Arm { patterns: vec![step, 0.0, 2.0 * step], ..arm(&dir, true) };
+        let mut t = Take::new(&a, 44_100);
+        for i in 0..blocks {
+            let mut b = block(i, &[(0, 5), (2, 9), (CH_MASTER, 5)]);
+            b.h.pre_roll = 0;
+            b.h.bpm_x100 += (moves && i > 9) as u32;
+            t.block(&b);
+        }
+        assert_eq!(t.finish(0).code, "done");
+        let x = crate::live_set::tests::unpack(&std::fs::read(dir.join("My _Set_.als")).unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
+        [x.matches("<ClipSlot><Value><AudioClip ").count(), x.matches("<Events><AudioClip ").count()]
+    };
+    /* Two passes of two steps at 120 BPM: 22050 frames. */
+    assert_eq!(set(173, false), [3, 0]);
+    assert_eq!(set(150, false), [0, 3], "stopped before its end: as it was recorded");
+    assert_eq!(set(173, true), [0, 3], "Live loops nothing at a tempo that moves");
+}
+
+#[test]
+fn an_export_needs_a_clip() {
+    let (dir, mut ctl) = (tmp("noclip"), StemCtl::default());
+    let val = format!("1\t{}\tX", dir.display());
+    ctl.arm_export(&val, 44_100, |_| Some(u64::MAX), vec![0.0; 16], false);
+    assert!(ctl.status(&StemTap::default(), 44_100).contains(":noclip:"));
+    ctl.arm_export(&val, 44_100, |_| Some(u64::MAX), vec![96.0], true);
+    assert!(ctl.status(&StemTap::default(), 44_100).contains(":playing:"));
+    assert!(!dir.exists());
 }
 
 #[test]
@@ -175,15 +219,18 @@ fn a_take_runs_from_the_downbeat_to_the_stop() {
 #[ignore]
 fn live_out() {
     let root = PathBuf::from(std::env::var("MOVY_LIVE_OUT").expect("MOVY_LIVE_OUT"));
-    for (name, tracks, bpm, moves) in [("Few & Süd", 3usize, 9_350u32, false), ("Moving", 2, 12_000, true), ("Many", 16, 17_400, false)] {
+    /* 32 beats: for an export, twice 16. */
+    let export: Vec<f64> = [4.0, 16.0, 12.0].map(|b| b * seq_core::PPQN as f64).to_vec();
+    for (name, tracks, bpm, moves, patterns) in [("Few & Süd", 3usize, 9_350u32, false, vec![]), ("Moving", 2, 12_000, true, vec![]),
+                                                 ("Many", 16, 17_400, false, vec![]), ("Patterns", 3, 12_000, false, export)] {
         let dir = root.join(name);
         std::fs::create_dir_all(&dir).unwrap();
         let names = (0..MOVY_CHAINS).map(|i| ["Bass & <Sub>", "", "Süd \"Ö\""].get(i).map_or(format!("Lane {i}"), |s| s.to_string())).collect();
         let colors = (0..MOVY_CHAINS).map(|i| ["65", "7", "95", "23", "9", "2", "3", "69"][i % 8].to_string()).collect();
-        let a = Arm { dir, master: true, set: name.into(), names, colors };
+        let a = Arm { dir, master: true, set: name.into(), names, colors, patterns };
         let mut t = Take::new(&a, 44_100);
         let beat = 44_100.0 * 6_000.0 / bpm as f64;
-        for s in 0..(beat * 32.0 / 128.0) as u64 {
+        for s in 0..(beat * 32.0 / 128.0) as u64 + 2 {
             let mut b = block(s, &[]);
             (b.h.pre_roll, b.h.bpm_x100) = (100, if moves && s > 1000 { bpm + 1_000 } else { bpm });
             for f in 0..128u64 {

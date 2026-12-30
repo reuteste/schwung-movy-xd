@@ -37,6 +37,28 @@ pub struct Arm {
     /// Per channel (tracks then returns): its name and colour, as the UI shows them.
     pub names: Vec<String>,
     pub colors: Vec<String>,
+    /// An export: every track's pattern, in ticks (0: none). Empty: a recorded take.
+    pub patterns: Vec<f64>,
+}
+
+impl Arm {
+    /// The longest pattern: an export plays it twice.
+    pub fn longest(&self) -> f64 {
+        self.patterns.iter().copied().fold(0.0, f64::max)
+    }
+
+    /// Channel `c`'s loop in an export, in beats: from where, how long. It is
+    /// the pattern's last whole turns in the time of the longest one, so what
+    /// rang on from the turns before is in it, and it goes round without a gap.
+    fn pattern(&self, c: usize) -> Option<(f64, f64)> {
+        let longest = self.longest();
+        let own = self.patterns.get(c).copied().filter(|p| *p > 0.0).unwrap_or(longest);
+        /* A hair of slack: a length is a fraction of a clip's speed. */
+        let turns = |ticks: f64| (ticks / own + 1e-6).floor();
+        let (n, all) = (turns(longest), turns(2.0 * longest));
+        let beats = own / seq_core::PPQN as f64;
+        (longest > 0.0).then(|| ((all - n) * beats, n * beats))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -333,11 +355,16 @@ impl<'a> Take<'a> {
     fn live_set(&self, stems: &[(usize, PathBuf)]) -> std::io::Result<()> {
         let (_, bpm, pre_roll) = self.first.unwrap_or((0.0, 12_000, 0));
         let take = live_set::Take { bpm: bpm as f64 / 100.0, rate: self.rate, frames: self.frames, pre_roll, steady: self.steady };
+        /* An export cut short does not hold every pattern: then it is a take like any other. */
+        let beats = (self.frames.saturating_sub(pre_roll as u64)) as f64 / self.rate as f64 * take.bpm / 60.0;
+        let whole = 2.0 * self.a.longest() / seq_core::PPQN as f64 <= beats + 1e-3;
         let tracks: Vec<Stem> = stems.iter().map(|(c, p)| Stem {
             file: p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
             name: self.a.names.get(*c).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| channel_name(*c)),
             color: self.a.colors.get(*c).cloned().unwrap_or_default(),
             master: *c == CH_MASTER,
+            /* Live loops only what is warped, and a moving tempo is not. */
+            pattern: self.a.pattern(*c).filter(|_| self.steady && whole),
         }).collect();
         crate::set_store::ensure_dir(&self.a.dir.join(live_set::PROJECT_DIR)).map_err(std::io::Error::other)?;
         std::fs::write(self.a.dir.join(format!("{}.als", clean(&self.a.set, "Stems"))), live_set::als(&take, &tracks))

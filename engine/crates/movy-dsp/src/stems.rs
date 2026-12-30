@@ -75,7 +75,7 @@ pub fn parse_arm(val: &str) -> Option<Arm> {
         names.push(n.to_string());
         colors.push(it.next().unwrap_or("").to_string());
     }
-    Some(Arm { dir: PathBuf::from(dir), master, set, names, colors })
+    Some(Arm { dir: PathBuf::from(dir), master, set, names, colors, patterns: Vec::new() })
 }
 
 /// The frames before the first downbeat in `[t0, t1)`, the block's ticks.
@@ -103,20 +103,23 @@ impl StemCtl {
         self.event = (self.event.0.wrapping_add(1), code, stems, drops);
     }
 
-    /// `stems`: arm a take. Audio thread; the first arm spawns the writer
-    /// thread (as `setsdir` spawns the saver).
-    /// `stemsx`: export `len` ticks of the active clips (`None`: no clip).
-    pub fn arm_export(&mut self, val: &str, rate: u32, free: crate::stem_writer::FreeFn, len: Option<f64>, playing: bool) {
+    /// `stemsx`: export the active clips, `patterns` their lengths in ticks by
+    /// track (0: no clip): two passes of the longest.
+    pub fn arm_export(&mut self, val: &str, rate: u32, free: crate::stem_writer::FreeFn, patterns: Vec<f64>, playing: bool) {
         if self.phase != Phase::Off {
             return self.note("busy", 0, 0);
         }
         if playing {
             return self.note("playing", 0, 0);
         }
-        let Some(len) = len.filter(|l| *l > 0.0) else { return self.note("noclip", 0, 0) };
-        self.arm(val, rate, free);
+        let Some(a) = parse_arm(val).map(|a| Arm { patterns, ..a }) else { return self.note("bad", 0, 0) };
+        let longest = a.longest();
+        if longest <= 0.0 {
+            return self.note("noclip", 0, 0);
+        }
+        self.arm_take(a, rate, free);
         if self.phase == Phase::Arming {
-            self.export = Some(len);
+            self.export = Some(2.0 * longest);
             self.export_started = false;
         }
     }
@@ -141,8 +144,16 @@ impl StemCtl {
         self.close(tap);
     }
 
+    /// `stems`: arm a take. Audio thread; the first arm spawns the writer
+    /// thread (as `setsdir` spawns the saver).
     pub fn arm(&mut self, val: &str, rate: u32, free: crate::stem_writer::FreeFn) {
-        let Some(a) = parse_arm(val) else { return self.note("bad", 0, 0) };
+        match parse_arm(val) {
+            Some(a) => self.arm_take(a, rate, free),
+            None => self.note("bad", 0, 0),
+        }
+    }
+
+    fn arm_take(&mut self, a: Arm, rate: u32, free: crate::stem_writer::FreeFn) {
         if self.phase != Phase::Off {
             return self.note("busy", 0, 0);
         }

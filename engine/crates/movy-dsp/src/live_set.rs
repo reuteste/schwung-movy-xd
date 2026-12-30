@@ -1,8 +1,12 @@
 //! An Ableton Live Set beside a take's stems: one audio track a WAV, with its
-//! name and colour, all from bar 1 at the take's tempo.
+//! name and colour, at the take's tempo. A recorded take lies in the Arrangement
+//! from bar 1; an export's patterns are clips in the Session's first scene, each
+//! looping its own pattern.
 //!
 //! An `.als` is one gzipped XML document. Written here is only what Live needs
-//! to open it, found out by trying it in Live 12.4: Live fills in the rest. The
+//! to open it, found out by trying it in Live 12.4: Live fills in the rest.
+//! Bitwig opens Live Sets too and fills in less: without a time signature in
+//! every clip it refuses the whole Set (`live_set_tests.rs` pins these). The
 //! gzip is made of stored blocks, so no compressor is needed: a Set of 20 stems
 //! is about 200 KB, next to hundreds of MB of audio.
 //!
@@ -27,6 +31,9 @@ pub struct Stem {
     pub color: String,
     /// The whole mix: its track is switched off, or everything would play twice.
     pub master: bool,
+    /// Its pattern, as beats after the first bar line: from where, and how long
+    /// it goes round. It plays from the bar line, then loops there.
+    pub pattern: Option<(f64, f64)>,
 }
 
 pub struct Take {
@@ -145,14 +152,24 @@ impl Doc {
         self.choice("CrossFadeState", 1);
     }
 
-    /// What plays a track's clips: `open` to `close`, around the arrangement's.
-    fn sequencer(&mut self, open: &str, close: &str, clip: impl FnOnce(&mut Self)) {
+    /// What plays a track's clips: `open` to `close`, around the one clip, in
+    /// the Session if `session`, else in the Arrangement.
+    fn sequencer(&mut self, open: &str, close: &str, session: bool, clip: impl FnOnce(&mut Self)) {
         self.put(open);
         self.switch("On", true);
         self.pointee();
-        self.put("<ClipSlotList><ClipSlot Id=\"0\"><LomId Value=\"0\"/><ClipSlot/><HasStop Value=\"true\"/><NeedRefreeze Value=\"true\"/></ClipSlot></ClipSlotList>\
+        let mut clip = Some(clip);
+        self.put("<ClipSlotList><ClipSlot Id=\"0\"><LomId Value=\"0\"/><ClipSlot>");
+        if let Some(c) = clip.take_if(|_| session) {
+            self.put("<Value>");
+            c(self);
+            self.put("</Value>");
+        }
+        self.put("</ClipSlot><HasStop Value=\"true\"/><NeedRefreeze Value=\"true\"/></ClipSlot></ClipSlotList>\
                   <MonitoringEnum Value=\"1\"/><Sample><ArrangerAutomation><Events>");
-        clip(self);
+        if let Some(c) = clip {
+            c(self);
+        }
         self.put("</Events></ArrangerAutomation></Sample>");
         for t in ["Volume", "Transposition", "TransientEnvelope", "GrainSize", "Flux", "SampleOffset", "ComplexProFormants", "ComplexProEnvelope"] {
             self.target(&format!("{t}ModulationTarget"));
@@ -167,22 +184,27 @@ impl Doc {
         /* Inside a clip time is in beats if it is warped, else in seconds. */
         let unit = if t.steady { beats } else { 1.0 };
         let (from, to) = (pre * unit, secs * unit);
+        let (at, end) = s.pattern.map_or((from, to), |(at, len)| (from + at, from + at + len));
         self.put("<AudioClip Id=\"0\" Time=\"0\"><CurrentStart Value=\"0\"/>");
-        self.val("CurrentEnd", (secs - pre) * beats);
+        self.val("CurrentEnd", if s.pattern.is_some() { end - from } else { (secs - pre) * beats });
         self.put("<Loop>");
-        self.val("LoopStart", from);
-        self.val("LoopEnd", to);
-        self.put("<StartRelative Value=\"0\"/><LoopOn Value=\"false\"/>");
+        self.val("LoopStart", at);
+        self.val("LoopEnd", end);
+        self.val("StartRelative", from - at);
+        self.val("LoopOn", s.pattern.is_some());
         self.val("OutMarker", to);
         self.val("HiddenLoopStart", from);
         self.val("HiddenLoopEnd", to);
         self.put("</Loop>");
         self.val("Name", esc(&s.name));
         self.val("Color", color);
+        self.put("<TimeSignature><TimeSignatures><RemoteableTimeSignature Id=\"0\"><Numerator Value=\"4\"/><Denominator Value=\"4\"/>\
+                  <Time Value=\"0\"/></RemoteableTimeSignature></TimeSignatures></TimeSignature>");
         self.val("IsWarped", t.steady);
-        let _ = write!(self.o, "<SampleRef><FileRef><RelativePathType Value=\"1\"/><RelativePath Value=\"{}\"/><Path Value=\"\"/><Type Value=\"1\"/>\
+        /* Live finds the WAV by RelativePath, Bitwig by Path alone, which it too takes from the Set's folder. */
+        let _ = write!(self.o, "<SampleRef><FileRef><RelativePathType Value=\"1\"/><RelativePath Value=\"{0}\"/><Path Value=\"{0}\"/><Type Value=\"1\"/>\
             <LivePackName Value=\"\"/><LivePackId Value=\"\"/><OriginalFileSize Value=\"0\"/><OriginalCrc Value=\"0\"/></FileRef><LastModDate Value=\"0\"/>\
-            <SourceContext/><SampleUsageHint Value=\"0\"/><DefaultDuration Value=\"{}\"/><DefaultSampleRate Value=\"{}\"/></SampleRef>", esc(&s.file), t.frames, t.rate);
+            <SourceContext/><SampleUsageHint Value=\"0\"/><DefaultDuration Value=\"{1}\"/><DefaultSampleRate Value=\"{2}\"/></SampleRef>", esc(&s.file), t.frames, t.rate);
         self.put("<WarpMode Value=\"0\"/><TransientResolution Value=\"6\"/><TransientLoopMode Value=\"2\"/><TransientEnvelope Value=\"100\"/>\
                   <Fade Value=\"false\"/><SampleVolume Value=\"1\"/><WarpMarkers><WarpMarker Id=\"0\" SecTime=\"0\" BeatTime=\"0\"/>");
         let _ = write!(self.o, "<WarpMarker Id=\"1\" SecTime=\"{secs}\" BeatTime=\"{}\"/></WarpMarkers><MarkersGenerated Value=\"true\"/></AudioClip>", secs * beats);
@@ -197,8 +219,8 @@ impl Doc {
         self.routes(("AudioOut/Main", "Master", ""));
         self.mixer(!s.master, 1.0);
         self.put("</Mixer>");
-        self.sequencer("<MainSequencer>", "</MainSequencer>", |d| d.clip(t, s, c));
-        self.sequencer("<FreezeSequencer>", "</FreezeSequencer>", |_| {});
+        self.sequencer("<MainSequencer>", "</MainSequencer>", s.pattern.is_some(), |d| d.clip(t, s, c));
+        self.sequencer("<FreezeSequencer>", "</FreezeSequencer>", false, |_| {});
         self.put("<DeviceChain><Devices/><SignalModulations/></DeviceChain></DeviceChain></AudioTrack>");
     }
 
@@ -217,7 +239,7 @@ impl Doc {
         self.param("GlobalGrooveAmount", 0.0, (0.0, 131.25));
         self.param("CrossFade", 0.0, (-1.0, 1.0));
         self.put("</Mixer>");
-        self.sequencer("<FreezeSequencer><AudioSequencer Id=\"0\">", "</AudioSequencer></FreezeSequencer>", |_| {});
+        self.sequencer("<FreezeSequencer><AudioSequencer Id=\"0\">", "</AudioSequencer></FreezeSequencer>", false, |_| {});
         self.put("<DeviceChain><Devices/><SignalModulations/></DeviceChain></DeviceChain></MainTrack>");
         let env = |i: u32, id: u32, ev: String| format!("<AutomationEnvelope Id=\"{i}\"><EnvelopeTarget><PointeeId Value=\"{id}\"/></EnvelopeTarget>\
             <Automation><Events>{ev}</Events></Automation></AutomationEnvelope>");
@@ -247,7 +269,9 @@ pub fn xml(t: &Take, stems: &[Stem]) -> String {
     d.main(t.bpm);
     d.prehear();
     d.put("<SendsPre/><Scenes><Scene Id=\"0\"><Name Value=\"\"/><Annotation Value=\"\"/><Color Value=\"-1\"/><Tempo Value=\"120\"/><IsTempoEnabled Value=\"false\"/>\
-           <TimeSignatureId Value=\"201\"/><IsTimeSignatureEnabled Value=\"false\"/></Scene></Scenes><SelectedDocumentViewInMainWindow Value=\"0\"/>");
+           <TimeSignatureId Value=\"201\"/><IsTimeSignatureEnabled Value=\"false\"/></Scene></Scenes>");
+    /* It opens where its clips are: 1 is the Session, 0 the Arrangement. */
+    d.val("SelectedDocumentViewInMainWindow", stems.iter().any(|s| s.pattern.is_some()) as u32);
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Ableton {VERSION}><LiveSet><NextPointeeId Value=\"{}\"/>{}</LiveSet></Ableton>\n", d.id + 1, d.o)
 }
 

@@ -43,7 +43,7 @@ fn well_formed(x: &str) {
 }
 
 fn stem(file: &str, name: &str, color: &str) -> Stem {
-    Stem { file: file.into(), name: name.into(), color: color.into(), master: false }
+    Stem { file: file.into(), name: name.into(), color: color.into(), master: false, pattern: None }
 }
 
 const TAKE: Take = Take { bpm: 120.0, rate: 44_100, frames: 176_400, pre_roll: 0, steady: true };
@@ -61,7 +61,7 @@ fn a_set_of_none_one_and_twenty_stems_is_sound() {
         well_formed(&x);
         assert_eq!((x.matches("<AudioTrack ").count(), x.matches("<AudioClip ").count()), (n, n));
         for s in &stems {
-            assert_eq!(x.matches(&s.file).count(), 1, "every WAV is named once");
+            assert_eq!(x.matches(&format!("<RelativePath Value=\"{0}\"/><Path Value=\"{0}\"/>", s.file)).count(), 1, "every WAV is named once, for Live and for Bitwig");
         }
         let mut all: Vec<u32> = ["Target Id=\"", "<Pointee Id=\""].iter().flat_map(|k| ids(&x, k)).collect();
         let next = ids(&x, "<NextPointeeId Value=\"")[0];
@@ -71,6 +71,34 @@ fn a_set_of_none_one_and_twenty_stems_is_sound() {
             assert!(x.contains(&format!("<AutomationTarget Id=\"{id}\">")), "an envelope names a parameter");
         }
     }
+}
+
+/// Bitwig 6.2 refuses the whole Set over one clip without it ("Invalid time signature 0/0").
+#[test]
+fn every_clip_has_a_time_signature() {
+    for pattern in [None, Some((16.0, 16.0))] {
+        let x = xml(&TAKE, &[Stem { pattern, ..stem("a.wav", "a", "") }, stem("b.wav", "b", "")]);
+        let clips: Vec<&str> = x.split("<AudioClip ").skip(1).map(|c| c.split("</AudioClip>").next().unwrap()).collect();
+        assert_eq!(clips.len(), 2);
+        assert!(clips.iter().all(|c| c.contains("<RemoteableTimeSignature Id=\"0\"><Numerator Value=\"4\"/><Denominator Value=\"4\"/>")));
+    }
+}
+
+#[test]
+fn a_pattern_is_a_looping_clip_in_the_session() {
+    /* 0.5 s before the bar line, a beat: it starts there and loops its second pass. */
+    let t = Take { frames: 44_100 * 17, pre_roll: 22_050, ..TAKE };
+    let x = xml(&t, &[Stem { pattern: Some((16.0, 16.0)), ..stem("a.wav", "a", "") }]);
+    well_formed(&x);
+    let (session, rest) = x.split_once("</ClipSlotList>").unwrap();
+    assert!(session.contains("<ClipSlot><Value><AudioClip ") && !rest.contains("<AudioClip "));
+    for want in ["<CurrentStart Value=\"0\"/><CurrentEnd Value=\"32\"/>", "<LoopStart Value=\"17\"/><LoopEnd Value=\"33\"/>",
+                 "<StartRelative Value=\"-16\"/><LoopOn Value=\"true\"/>"] {
+        assert!(session.contains(want), "{want}: {session}");
+    }
+    assert!(rest.contains("<SelectedDocumentViewInMainWindow Value=\"1\"/>"), "it opens in the Session");
+    let x = xml(&t, &[stem("a.wav", "a", "")]);
+    assert!(x.contains("<Events><AudioClip ") && x.contains("<LoopOn Value=\"false\"/>") && x.contains("MainWindow Value=\"0\"/>"));
 }
 
 #[test]
