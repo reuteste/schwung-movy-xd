@@ -1,6 +1,7 @@
 /* chords.ts — each track's 32 saved chords (R9; ROWS, X6, says how many show),
  * for the Chords pad layout. SOURCE KEY (X6) plays chords built from ROOT and
- * KEY instead (keyboard/key-chords.ts); the saved ones wait untouched.
+ * KEY instead (keyboard/key-chords.ts), BUILD ones made with switches
+ * (keyboard/build-chords.ts); the saved ones wait untouched.
  *
  * A chord is stored as its notes relative to the track's octave (pitch −
  * octave × 12), so the octave buttons move the chord pads with the keyboard
@@ -12,7 +13,8 @@
  * field. */
 
 import { TRACK_COUNT } from '../track/ref.js';
-import { keyboardState, baseNoteFor } from './state.js';
+import { keyboardState, baseNoteFor, buildOn, SOURCE_USER } from './state.js';
+import { buildNotes } from './build-chords.js';
 import { keyChordNotes } from './key-chords.js';
 import { markUiStateDirty } from '../seq/ui-dirty.js';
 
@@ -35,6 +37,7 @@ export function chordEpoch(): number { return epoch; }
 
 /** The chord's notes as they play now on `t` (sorted, in MIDI range). */
 export function chordNotes(t: number, slot: number): number[] {
+    if (buildOn(t)) return buildNotes(t, slot);
     if (keyChords(t)) return keyChordNotes(baseNoteFor(t), keyboardState.scale, keyboardState.voicing[t], slot);
     const c = chords[t]?.[slot];
     if (!c || c.length === 0) return [];
@@ -42,11 +45,12 @@ export function chordNotes(t: number, slot: number): number[] {
     return c.map((o) => o + base).filter((p) => p >= 0 && p <= 127);
 }
 
-/** `t`'s SOURCE is KEY: its pads play ROOT and KEY's chords, and cannot be
- *  saved, cleared or inverted. */
-export function keyChords(t: number): boolean { return keyboardState.chordSource[t] === 1; }
+/** `t`'s SOURCE is KEY or BUILD: its pads play chords made from ROOT and KEY,
+ *  which cannot be saved, cleared or inverted one by one. */
+export function keyChords(t: number): boolean { return keyboardState.chordSource[t] !== SOURCE_USER; }
 
 export function chordFilled(t: number, slot: number): boolean {
+    if (buildOn(t)) return buildNotes(t, slot).length > 0;
     if (keyChords(t)) return slot >= 0 && slot < CHORD_SLOTS;
     return (chords[t]?.[slot]?.length ?? 0) > 0;
 }

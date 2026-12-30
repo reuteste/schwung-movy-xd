@@ -9,6 +9,10 @@ export interface Held {
     sounding: number[];
     /** What the press started, and the engine (or this file) ends at release. */
     started: number[];
+    /** What is being recorded, where that is no longer what the press started
+     *  (BUILD's switches change a chord as it sounds). */
+    recorded?: number[];
+    vel?: number;
     /** The press's notes were sent from here (the engine was not answering). */
     uiOwned: boolean;
 }

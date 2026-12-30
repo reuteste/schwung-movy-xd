@@ -14,11 +14,12 @@ import { audioClipSettings } from './audio-clip-state.js';
 import { trackIsAudio } from '../track/track-type.js';
 import { trackIsDrum } from '../app/state.js';
 import { inScaleFor } from './scales.js';
-import { keyboardState, layoutOf, padMapFor, chordSlotAt } from '../keyboard/state.js';
+import { buildOn, keyboardState, layoutOf, padMapFor, chordSlotAt } from '../keyboard/state.js';
 import { isPianoLayout } from '../keyboard/layouts.js';
 import { chordFilled } from '../keyboard/chords.js';
 import { isMonoPad, monoLight } from '../keyboard/mono-pads.js';
-import { monoColor } from './mono-colors.js';
+import { buildLight, buildOnRoot, isBuildPad } from '../keyboard/build-pads.js';
+import { buildColor, monoColor } from './mono-colors.js';
 import { chordPadHeld, chordPadsSounding, chordRecActive } from '../keyboard/chord-pads.js';
 
 /** The pads have an octave for + and − to move: a melodic track's, and the keys
@@ -49,8 +50,10 @@ export function padColor(
         if (chordPadHeld(padNote)) return C_GREEN;
         /* CHORD REC: every chord pad is a place to save to. */
         if (chordRecActive()) return C_WHITE;
+        if (buildOn(track) && chordFilled(track, slot) && !buildOnRoot(track, slot)) return C_LIGHTGREY;
         return chordFilled(track, slot) ? trackColor(track) : C_DARKGREY;
     }
+    if (isBuildPad(track, idx)) { const l = buildLight(track, idx); return buildColor(l.light, l.on); }
     if (isMonoPad(track, idx)) { const l = monoLight(idx, padNote); return monoColor(l.light, l.on); }
     const pitch = padMapFor(track)[idx] ?? -1;
     if (pitch < 0) return C_BLACK;

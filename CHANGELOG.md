@@ -35,6 +35,13 @@ far. Earlier work is summarised in the timeline below for context.
 - **A screen for the line of a `MONO` track**, up while you touch one of its upper
   pads: the steps as blocks, higher for a higher note, and a little figure that
   plays them. The knobs' page returns after a second, or as soon as you touch a knob.
+- **`BUILD`: chords made with switches.** A third `SOURCE` for the chord pads. The
+  two lower rows play a chord on each note of the key, the row above switches 3rd,
+  5th, 7th, 9th, 11th, 13th, sus2 and sus4, the top row turns the chord over, opens
+  it, adds a bass note and holds four sets (Shift + a set stores one). A chord that
+  sounds follows the switches, and so does the one on a step you hold.
+- **`PADS` in the track menu**: what the pads of a track are, as one list with a
+  picture and a line of text for each choice. The pads show it dimly while you turn.
 - **`ROLL`: a note struck two, three or four times within its step.** It is saved,
   copied and doubled with the step. An older version opens such a Set without the
   rolls, and without the chance and condition of those steps.

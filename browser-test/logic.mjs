@@ -132,6 +132,7 @@ import { run as run_sounds } from './logic/sounds.mjs';
 import { run as run_macros } from './logic/macros.mjs';
 import { run as run_track_types } from './logic/track-types.mjs';
 import { run as run_chords } from './logic/chords.mjs';
+import { run as run_build_chords } from './logic/build-chords.mjs';
 import { run as run_mono_pads } from './logic/mono-pads.mjs';
 import { run as run_mono_screen } from './logic/mono-screen.mjs';
 import { run as run_chords_x6 } from './logic/chords-x6.mjs';
@@ -280,6 +281,7 @@ const SUITES = [
     run_track_types,
     run_chords,
     run_chords_x6,
+    run_build_chords,
     run_mono_pads,
     run_mono_screen,
     run_chords_per_track,

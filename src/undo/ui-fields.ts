@@ -24,7 +24,8 @@ import { trackTypeSnapshot, restoreTrackTypes } from '../track/track-type.js';
 import { audioInputSnapshot, restoreAudioInputs } from '../track/audio-input.js';
 import { pressureSnapshot, restorePressure } from '../track/pad-pressure.js';
 import { chordsSnapshot, restoreChords } from '../keyboard/chords.js';
-export type UiField = 'rootPc' | 'scale' | 'mutes' | 'defaultQuant' | 'sound' | 'macros' | 'tracktype' | 'chords' | 'audioinput' | 'pressure';
+import { padsSnapshot, restorePads } from '../keyboard/pads-mode.js';
+export type UiField = 'rootPc' | 'scale' | 'mutes' | 'defaultQuant' | 'sound' | 'macros' | 'tracktype' | 'chords' | 'audioinput' | 'pressure' | 'pads';
 
 export function readUiField(f: UiField): string {
     if (f === 'rootPc') return String(keyboardState.rootPc);
@@ -35,6 +36,7 @@ export function readUiField(f: UiField): string {
     if (f === 'chords') return JSON.stringify(chordsSnapshot());
     if (f === 'audioinput') return JSON.stringify(audioInputSnapshot());
     if (f === 'pressure') return JSON.stringify(pressureSnapshot());
+    if (f === 'pads') return JSON.stringify(padsSnapshot());
     return String(keyboardState.scale);
 }
 
@@ -62,6 +64,12 @@ export function writeUiField(f: UiField, v: string): void {
     }
     if (f === 'pressure') {
         try { restorePressure(JSON.parse(v)); } catch {}
+        markUiStateDirty();
+        return;
+    }
+    /* Every track's PADS, and BUILD's stored sets (keyboard/pads-mode.ts). */
+    if (f === 'pads') {
+        try { restorePads(JSON.parse(v)); } catch {}
         markUiStateDirty();
         return;
     }

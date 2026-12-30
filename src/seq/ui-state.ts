@@ -4,7 +4,8 @@
  * alongside the state blob. */
 
 import { TRACK_COUNT } from '../track/ref.js';
-import { keyboardState, resetChordSettings, resetOctaves, OCT_MIN, OCT_MAX } from '../keyboard/state.js';
+import { keyboardState, resetChordSettings, resetOctaves, OCT_MIN, OCT_MAX, SOURCE_BUILD } from '../keyboard/state.js';
+import { buildSnapshot, resetBuild, restoreBuild } from '../keyboard/build-chords.js';
 import { MODE_NAMES, layoutNames, LAYOUT_CHORDS } from '../keyboard/layouts.js';
 import { SCALES } from './scales.js';
 import { mutesSnapshot, restoreMutes, resetTrackMutes } from '../mixer/track-mutes.js';
@@ -40,6 +41,7 @@ export function serializeUiState(): string {
         chordRows: keyboardState.chordRows.slice(),
         chordSource: keyboardState.chordSource.slice(),
         voicing: keyboardState.voicing.slice(),
+        build:  buildSnapshot(),
         oct:    keyboardState.octave.slice(),
         mutes:  mutesSnapshot(),
         defaultQuant: seqState.defaultQuant,
@@ -76,7 +78,8 @@ export function applyUiState(blob: string): void {
         keyboardState.layout = old ? 0 : layout;
         keyboardState.chordPads = perTrack(o.chordPads ?? (old ? 1 : 0), 1);
         keyboardState.chordRows = perTrack(o.chordRows, 2);
-        keyboardState.chordSource = perTrack(o.chordSource, 1);
+        keyboardState.chordSource = perTrack(o.chordSource, SOURCE_BUILD);
+        restoreBuild(o.build);
         keyboardState.voicing = perTrack(o.voicing, 5);
         if (o.mutes) restoreMutes(o.mutes);
         restoreMacros(o.macros);
@@ -107,6 +110,7 @@ export function resetUiState(): void {
     keyboardState.mode = 0;
     keyboardState.layout = 0;
     resetChordSettings();
+    resetBuild();
     resetOctaves();
     resetTrackMutes();
     resetMacros(); resetMacroList();

@@ -48,7 +48,7 @@ const PRESETS = [
     'ai_preview_orig', 'ai_preview_opt1', 'ai_preview_opt3', 'ai_preview_var8', 'ai_preview_scrolled', 'ai_hold_progress_50', 'ai_hold_variation_50', 'ai_hold_double_50', 'ai_hold_newclip_50',
     'cpu-movy-tracks', 'cpu-unsplit-module', 'cpu-overscale',
     'cpu-empty', 'cpu-sends', 'cpu-sends-quiet', 'cpu-master', 'cpu-frozen', 'leave_modal',
-    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'audio_setup_loop', 'audio_setup_shot', 'audio_setup_hits', 'audio_shape_view', 'audio_empty',
+    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_pads', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'audio_setup_loop', 'audio_setup_shot', 'audio_setup_hits', 'audio_shape_view', 'audio_empty',
     'line_screen', 'line_tied', 'line_hop', 'line_write', 'line_empty', 'line_far', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
     'undo_empty', 'undo_unavailable', 'clip-undo-toast', 'track_volume_unity',
     'track_volume_quiet', 'track_volume_min', 'track_volume_max', 'master_volume',
@@ -109,7 +109,7 @@ const BASE = {
     'flags-top': 'test8', 'flags-scrolled': 'test8', gen_preview_knob: 'test8',
     ai_preview_orig: 'test8', ai_preview_opt1: 'test8', ai_preview_opt3: 'test8', ai_preview_var8: 'test8', ai_preview_scrolled: 'test8', ai_hold_progress_50: 'test8', ai_hold_variation_50: 'test8', ai_hold_double_50: 'test8', ai_hold_newclip_50: 'test8',
                                                                             lfo_chain: 'test8',         lfo_assign_toast: 'test8',
-    leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', track_menu_pressure: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
+    leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', track_menu_pads: 'test8', track_menu_pressure: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
     line_screen: 'test8', line_tied: 'test8', line_hop: 'test8', line_write: 'test8', line_empty: 'test8', line_far: 'test8',
     audio_setup_loop: 'test8', audio_setup_shot: 'test8', audio_setup_hits: 'test8', audio_shape_view: 'test8', audio_empty: 'test8',
     chain_row: 'test8', chain_row_empty: 'test8', chain_row_step: 'test8', chain_row_audio: 'test8', chain_row_long: 'test8', chain_row_master: 'test8', chain_row_master_end: 'test8',
@@ -196,7 +196,7 @@ const { stepPianoVM, resetStepPiano } = await import('../dist/esm/seq/step-piano
 const { editStepDown, resetStepEdit } = await import('../dist/esm/seq/step-edit.js');
 const { renderList } = await import('../dist/esm/renderer/list-view.js');
 const { renderTypePicker } = await import('../dist/esm/renderer/type-picker-view.js');
-const { buildTypePickerVM } = await import('../dist/esm/seq/type-picker-vm.js');
+const { buildPadsPickerVM, buildTypePickerVM } = await import('../dist/esm/seq/type-picker-vm.js');
 const { openTrackMenu, trackMenuJog, trackMenuClick, buildTrackMenuVM, closeTrackMenu } = await import('../dist/esm/seq/track-menu.js');
 const { buildBrowseVM, buildFileBrowseVM } = await import('../dist/esm/browser/browse-vm.js');
 const { browserState } = await import('../dist/esm/browser/state.js');
@@ -841,6 +841,12 @@ function applyView(preset) {
          * kit synth resolves to DRUM (its icon). */
         case 'track_menu_type': {
             const vm = buildTypePickerVM(2, 'mono', 'auto', true);
+            lastRender = () => renderTypePicker(vm);
+            lastRender();
+            break;
+        }
+        case 'track_menu_pads': {
+            const vm = buildPadsPickerVM(2, 'build', 'fourths');
             lastRender = () => renderTypePicker(vm);
             lastRender();
             break;

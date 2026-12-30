@@ -95,7 +95,7 @@ const LISTS = [
     { name: 'Backups', count: N, open: vers.openVersionsPage, sel: () => vers.versionsPageState.selected,
       vm: () => buildVersionsPageVM(Date.now(), vers.versionsPageState.selected), up: () => appState.currentView === VIEW_VERSIONS,
       ask: () => { turn(JOG, 2); tap(CLICK); }, sent: /^set restore / },
-    { name: 'the track menu', count: 6, open: () => { menu.openTrackMenu(1); turn(JOG, -9); }, sel: menu.trackMenuRow,
+    { name: 'the track menu', count: 7, open: () => { menu.openTrackMenu(1); turn(JOG, -9); }, sel: menu.trackMenuRow,
       vm: menu.buildTrackMenuVM, up: menu.trackMenuActive,
       ask: () => { freezeStatusField('frz', '2'); seqState.playing = true; turn(JOG, 2); tap(CLICK); }, sent: /^unfrz/ },
     { name: 'sounds', count: N, open: () => { snd.openSoundList(1); turn(JOG, -N); }, sel: snd.soundListRow, vm: snd.buildSoundListVM,

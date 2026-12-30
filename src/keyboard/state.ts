@@ -5,7 +5,7 @@
 
 import { TRACK_COUNT } from '../track/ref.js';
 import { trackIsMono } from '../track/track-type.js';
-import { buildPadMap, chordRowCount, chordSlotOfPad, LAYOUT_CHORDS, LAYOUT_LINE } from './layouts.js';
+import { buildPadMap, chordRowCount, chordSlotOfPad, COLS, LAYOUT_CHORDS, LAYOUT_LINE, ROWS } from './layouts.js';
 
 export const OCT_MIN = 0;
 export const OCT_MAX = 8;   // base 96 + the tallest layout's reach stays < 127
@@ -23,7 +23,7 @@ export const keyboardState = {
      * track's pads show. */
     chordPads:   perTrack(0),   /* LAYOUT is Chords: 0 | 1                 */
     chordRows:   perTrack(0),   /* ROWS: index into CHORD_ROWS_NAMES  (X6) */
-    chordSource: perTrack(0),   /* SOURCE: 0 USER, 1 KEY              (X6) */
+    chordSource: perTrack(0),   /* SOURCE: USER, KEY or BUILD         (X6) */
     voicing:     perTrack(0),   /* VOICING for KEY chords             (X6) */
     octave: new Array(TRACK_COUNT).fill(4) as number[],  /* per-track; 4 → C3 */
     /* most recent pad-played MIDI note — the sequencer's step-entry value */
@@ -47,6 +47,11 @@ export function resetChordSettings(): void {
     keyboardState.chordSource = perTrack(0);
     keyboardState.voicing = perTrack(0);
 }
+
+export const SOURCE_USER = 0, SOURCE_KEY = 1, SOURCE_BUILD = 2;
+/** `track`'s chords are put together with switches (keyboard/build-chords.ts):
+ *  they take all four rows, whatever ROWS says. */
+export function buildOn(track: number): boolean { return keyboardState.chordSource[track] === SOURCE_BUILD; }
 
 /** What LAYOUT says for a track: Chords is its own, the others are the Set's. */
 export function keysLayoutOf(track: number): number {
@@ -78,7 +83,7 @@ let builds = 0;
 export function padMapFor(track: number, layout = layoutOf(track)): Int16Array {
     const { mode, scale } = keyboardState;
     const base = baseNoteFor(track);
-    const rows = chordRowCount(keyboardState.chordRows[track]);
+    const rows = buildOn(track) ? ROWS : chordRowCount(keyboardState.chordRows[track]);
     let k = cache[layout] ?? null;
     if (k === null || k.base !== base || k.scale !== scale || k.mode !== mode || k.rows !== rows) {
         k = { mode, scale, base, rows, map: buildPadMap(mode, layout, scale, base, rows) };
@@ -88,8 +93,10 @@ export function padMapFor(track: number, layout = layoutOf(track)): Int16Array {
     return k.map;
 }
 
-/** The chord slot pad `i` (0-31) is on in `track`'s layout and ROWS, or -1. */
+/** The chord slot pad `i` (0-31) is on in `track`'s layout and ROWS, or -1.
+ *  BUILD's sixteen chords count from the bottom left. */
 export function chordSlotAt(track: number, i: number, layout = layoutOf(track)): number {
+    if (layout === LAYOUT_CHORDS && buildOn(track)) return i < 2 * COLS ? i : -1;
     return chordSlotOfPad(layout, i, chordRowCount(keyboardState.chordRows[track]));
 }
 

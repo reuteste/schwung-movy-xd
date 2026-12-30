@@ -5,8 +5,8 @@
  * while working on T2.
  *
  * A click opens a value, the jog picks, a click sets it and Back leaves it.
- * Knob 1 changes it at once; only TYPE waits for the click, because a type can
- * cost the synth and is seen on the pads first.
+ * Knob 1 changes it at once; TYPE and PADS wait for the click: they are seen on
+ * the pads first, and a type can cost the synth.
  *
  * Unfreeze with the transport running stops it (the synth reload blocks the
  * audio, lib.rs `unfrz`), and TYPE → AUDIO on a track with a synth or clips
@@ -27,7 +27,8 @@ import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { recordUiOp } from '../undo/record.js';
 import { audioNeedsConfirm, makeAudioTrack } from './audio-track.js';
 import { TYPE_HINTS } from './type-picker-vm.js';
-import { belowRow, belowChoices, belowCurrent, belowHint, belowSet, belowRowsVM, belowSig, rowCount } from './track-menu-below.js';
+import { PADS_MODES, type PadsMode } from '../keyboard/pads-mode.js';
+import { belowRow, belowChoices, belowCurrent, belowHint, belowSet, belowRowsVM, belowSig, padsRow, rowCount } from './track-menu-below.js';
 
 /* `pick` >= 0 while a TYPE or NOTES TO value is being chosen: an index into
  * `choices()`. */
@@ -55,6 +56,11 @@ export function trackMenuCancelPick(): void { state.pick = -1; }
  *  screen, seq/type-picker-vm.ts), else null. */
 export function trackMenuTypeCursor(): TrackType | null {
     return state.track >= 0 && state.pick >= 0 && state.row === ROW_TYPE ? TRACK_TYPES[state.pick] ?? null : null;
+}
+
+/** The same for PADS. */
+export function trackMenuPadsCursor(): PadsMode | null {
+    return state.track >= 0 && state.pick >= 0 && padsRow(state.track, state.row) ? PADS_MODES[state.pick] ?? null : null;
 }
 
 const noteToLabel = (d: number): string => (d < 0 ? 'OWN' : 'T' + (d + 1));
@@ -86,7 +92,7 @@ export function trackMenuKnob(delta: number): void {
     if (steps === 0) return;
     const at = state.pick >= 0 ? state.pick : Math.max(0, list.indexOf(current()));
     const to = Math.max(0, Math.min(list.length - 1, at + steps));
-    if (state.pick >= 0 || row === ROW_TYPE) { state.pick = to; return; }
+    if (state.pick >= 0 || row === ROW_TYPE || padsRow(state.track, row)) { state.pick = to; return; }
     if (to !== at) setValue(state.track, list[to], CLOSE.TOUCH_RELEASE);
 }
 
@@ -121,6 +127,7 @@ export function trackMenuClick(name: string): void {
  * picked value as one undoable edit and leaves the menu open. */
 function pickClick(t: number, synthLoaded: boolean): void {
     const list = choices();
+    if (list.length === 0) return;
     if (state.pick < 0) {
         state.pick = Math.max(0, list.indexOf(current()));
         return;

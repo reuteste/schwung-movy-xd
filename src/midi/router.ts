@@ -1,5 +1,6 @@
 import { chordPadSlot, chordPadPress, chordPadJog, chordRecCancel } from '../keyboard/chord-pads.js';
 import { monoAway, isMonoPad, monoPadPress } from '../keyboard/mono-pads.js';
+import { buildPadPress, isBuildPad } from '../keyboard/build-pads.js';
 import { accentHeld } from '../seq/line-lent.js';
 import { trackRef } from '../track/ref.js';
 import { pageOwnerOf, pageRefOf } from '../app/page-owner.js';
@@ -697,6 +698,7 @@ export function onMidiMessageInternal(data: number[]): void {
                 const slot = chordPadSlot(track, d1, PAD_MIN);
                 if (slot >= 0) { chordPadPress(d1, slot, track, vel, appState.shiftHeld); appState.dirty = true; return; }
                 if (isMonoPad(track, d1 - PAD_MIN)) { monoPadPress(d1, d1 - PAD_MIN, track, appState.shiftHeld); appState.dirty = true; return; }
+                if (isBuildPad(track, d1 - PAD_MIN)) { buildPadPress(d1, d1 - PAD_MIN, track, appState.shiftHeld); appState.dirty = true; return; }
                 noteOn(d1, PAD_MIN, track, vel);
             }
             /* The pitch this pad actually sounded, from the ledger — not

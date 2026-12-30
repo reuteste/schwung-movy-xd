@@ -16,11 +16,14 @@
  *                            highest an octave down), heard as you turn
  *
  * Saving, clearing and inverting are undoable ('chords' UI field). SOURCE KEY
- * (X6) plays keyboard/key-chords.ts's chords, which cannot be edited. */
+ * (X6) plays keyboard/key-chords.ts's chords, which cannot be edited; SOURCE
+ * BUILD's are shaped by the pads above them (keyboard/build-pads.ts). */
 
-import { chordSlotAt, layoutOf } from './state.js';
+import { buildOn, chordSlotAt, layoutOf } from './state.js';
 import { LAYOUT_CHORDS, PAD_COUNT } from './layouts.js';
 import { chordNotes, chordFilled, chordLabel, invertChord, setChord, keyChords } from './chords.js';
+import { buildPlayed } from './build-chords.js';
+import { buildTurn } from './build-pads.js';
 import { trackIsMono, noteDest } from '../track/track-type.js';
 import { engineOwnsPads } from '../track/pad-route.js';
 import { portFor } from '../track/registry.js';
@@ -78,7 +81,10 @@ export function chordPadPress(padNote: number, slot: number, track: number, vel:
     /* CHORD REC started under SOURCE USER cannot save into KEY chords. */
     if (keyChords(track) && rec !== null) { chordRecCancel(); return; }
     /* SOURCE KEY (X6): the chords are ROOT and KEY's; nothing to save or clear. */
-    if (keyChords(track) && (shift || deleteActive())) { seqToast('KEY CHORDS: SOURCE USER TO EDIT'); return; }
+    if (keyChords(track) && (shift || deleteActive())) {
+        seqToast((buildOn(track) ? 'BUILD' : 'KEY CHORDS') + ': SOURCE USER TO EDIT');
+        return;
+    }
     if (deleteActive()) {
         if (chordFilled(track, slot)) {
             commit(track, 'CLEAR CHORD', String(n), 'chord:' + track + ':' + slot, CLOSE.IMMEDIATE,
@@ -105,6 +111,7 @@ export function chordPadPress(padNote: number, slot: number, track: number, vel:
         return;
     }
     const notes = playable(track, slot);
+    if (buildOn(track)) buildPlayed(track, slot);
     if (anyStepHeld()) {
         for (const p of notes) editPad(p, vel);
         return;
@@ -120,7 +127,7 @@ export function chordPadPress(padNote: number, slot: number, track: number, vel:
         recPassNote();
         for (const p of notes) seqCmd(`non ${track} ${p} ${vel}`);
     }
-    held.set(padNote, { track, slot, capture: null, sounding: notes.slice(), started: notes.slice(), uiOwned });
+    held.set(padNote, { track, slot, capture: null, sounding: notes.slice(), started: notes.slice(), uiOwned, vel });
 }
 
 /** A note from the lower rows or the external keyboard. True while a chord pad
@@ -159,12 +166,39 @@ export function chordPadRelease(padNote: number): boolean {
     const mine = (p: number): boolean => !noteStillHeld(track, p);
     if (engineReady()) {
         recPassNote();
-        for (const p of h.started) if (mine(p)) seqCmd(`nof ${track} ${p}`);
+        for (const p of h.recorded ?? h.started) if (mine(p)) seqCmd(`nof ${track} ${p}`);
     }
     /* The engine ends what it started (its ledger); this file ends the rest. */
     send(track, false, h.sounding.filter((p) => mine(p) && (h.uiOwned || h.started.indexOf(p) < 0)));
     endEdit('chordinv:' + track + ':' + slot);
     return true;
+}
+
+/* The held chord is another one now: end what is gone, start what is new. */
+function resound(pad: number, h: Held, vel: number): { gone: number[]; come: number[] } {
+    const next = playable(h.track, h.slot);
+    held.delete(pad);                   // asks about the OTHER pads
+    const gone = h.sounding.filter((p) => next.indexOf(p) < 0 && !noteStillHeld(h.track, p));
+    held.set(pad, h);
+    const come = next.filter((p) => h.sounding.indexOf(p) < 0);
+    send(h.track, false, gone);
+    send(h.track, true, come, vel);
+    h.sounding = next;
+    return { gone, come };
+}
+
+/** BUILD's switches moved: the chords being held on `track` follow, and are
+ *  recorded as they sound. */
+export function chordPadsChanged(track: number): void {
+    for (const [pad, h] of [...held]) {
+        if (h.track !== track || h.capture) continue;
+        const { gone, come } = resound(pad, h, h.vel ?? 100);
+        h.recorded = h.sounding.slice();
+        if (!engineReady() || gone.length + come.length === 0) continue;
+        recPassNote();
+        for (const p of gone) seqCmd(`nof ${track} ${p}`);
+        for (const p of come) seqCmd(`non ${track} ${p} ${h.vel ?? 100}`);
+    }
 }
 
 /** The jog while a playing chord pad is held: invert it. True = consumed. */
@@ -174,6 +208,7 @@ export function chordPadJog(delta: number): boolean {
     if (!h) return false;
     const { track, slot } = h;
     const dir = delta > 0 ? 1 : -1;
+    if (buildOn(track)) { buildTurn(track, dir); return true; }
     let moved = false;
     for (let i = 0; i < Math.abs(delta); i++) {
         if (!commit(track, 'INVERT CHORD', String(slot + 1), 'chordinv:' + track + ':' + slot, CLOSE.IDLE,
@@ -181,13 +216,7 @@ export function chordPadJog(delta: number): boolean {
         moved = true;
     }
     if (!moved) return true;
-    const next = playable(track, slot);
-    held.delete(pad);                   // asks about the OTHER pads
-    const gone = h.sounding.filter((p) => next.indexOf(p) < 0 && !noteStillHeld(track, p));
-    held.set(pad, h);
-    send(track, false, gone);
-    send(track, true, next.filter((p) => h!.sounding.indexOf(p) < 0), 100);
-    h.sounding = next;
+    resound(pad, h, 100);
     seqToast('CHORD ' + (slot + 1) + ': ' + chordLabel(chordNotes(track, slot)));
     return true;
 }

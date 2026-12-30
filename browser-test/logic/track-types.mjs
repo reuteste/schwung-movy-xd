@@ -180,7 +180,7 @@ _log('\nTest: the track menu picks, sets and undoes');
         const { HELP_LINES, HELP_W } = await import('../../dist/esm/renderer/list-view.js');
         const fits = pp.PRESSURE_MODES.map((_, v) => wrapWords(below.belowHint(0, below.ROW_PRESSURE, v), HELP_W).length <= HELP_LINES);
         eq('every PRESSURE hint fits its band', fits.join(), 'true,true,true');
-        eq('PRESSURE is the last row', `${press().name} ${press().value} ${menu.trackMenuRow()}`, 'PRESSURE POLY 5');
+        eq('PRESSURE is the last row', `${press().name} ${press().value} ${menu.trackMenuRow()}`, 'PRESSURE POLY 6');
         menu.trackMenuClick(''); menu.trackMenuJog(1);
         eq('the jog picks', press().value, '< CHANNEL >');
         const chanHint = menu.buildTrackMenuVM().help;

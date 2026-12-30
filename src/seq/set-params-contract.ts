@@ -18,7 +18,7 @@
 
 import { seqState } from './state.js';
 import { appState } from '../app/state.js';
-import { keyboardState, keysLayoutOf } from '../keyboard/state.js';
+import { buildOn, keyboardState, keysLayoutOf } from '../keyboard/state.js';
 import { SCALE_NAMES } from './scales.js';
 import { MODE_NAMES, layoutNames, CHORD_ROWS_NAMES } from '../keyboard/layouts.js';
 import { VOICING_NAMES } from '../keyboard/key-chords.js';
@@ -33,7 +33,11 @@ import { createVirtualSource, type VirtualCellSpec } from '../renderer/schwung-v
 import type { PageParamSource } from '../renderer/schwung-page-source.js';
 import { SET_PARAMS_COMPONENT } from '../chain/config.js';
 
-const CHORD_SOURCE_NAMES = ['USER', 'KEY'];
+const CHORD_SOURCE_NAMES = ['USER', 'KEY', 'BUILD'];
+/* BUILD has rows of its own and makes its chords with switches: ROWS and
+ * VOICING have nothing to say there. */
+const NONE = ['-'];
+const unlessBuild = (names: string[]) => (): string[] => (buildOn(activeTrack()) ? NONE : names);
 const activeTrack = (): number => appState.activeTrack.index;
 const asIndex = (v: string): number => Math.round(Number(v)) || 0;
 
@@ -114,10 +118,10 @@ const cells: VirtualCellSpec[] = [
     /* Page 2 (X6): the selected track's chord pads. The planner pages past
      * eight knobs. */
     {
-        key: 'chordrows', name: 'Chord Rows', shortName: 'ROWS', type: 'enum', options: CHORD_ROWS_NAMES,
+        key: 'chordrows', name: 'Chord Rows', shortName: 'ROWS', type: 'enum', options: unlessBuild(CHORD_ROWS_NAMES),
         peek: false,
-        get: () => String(keyboardState.chordRows[activeTrack()]),
-        set: (v) => applyChordSetting('chordRows', asIndex(v), CHORD_ROWS_NAMES.length),
+        get: () => String(buildOn(activeTrack()) ? 0 : keyboardState.chordRows[activeTrack()]),
+        set: (v) => { if (!buildOn(activeTrack())) applyChordSetting('chordRows', asIndex(v), CHORD_ROWS_NAMES.length); },
     },
     {
         key: 'chordsrc', name: 'Chord Source', shortName: 'SOURCE', type: 'enum', options: CHORD_SOURCE_NAMES,
@@ -125,9 +129,9 @@ const cells: VirtualCellSpec[] = [
         set: (v) => applyChordSetting('chordSource', asIndex(v), CHORD_SOURCE_NAMES.length),
     },
     {
-        key: 'voicing', name: 'Chord Voicing', shortName: 'VOICING', type: 'enum', options: VOICING_NAMES,
-        get: () => String(keyboardState.voicing[activeTrack()]),
-        set: (v) => applyChordSetting('voicing', asIndex(v), VOICING_NAMES.length),
+        key: 'voicing', name: 'Chord Voicing', shortName: 'VOICING', type: 'enum', options: unlessBuild(VOICING_NAMES),
+        get: () => String(buildOn(activeTrack()) ? 0 : keyboardState.voicing[activeTrack()]),
+        set: (v) => { if (!buildOn(activeTrack())) applyChordSetting('voicing', asIndex(v), VOICING_NAMES.length); },
     },
 ];
 

@@ -76,7 +76,7 @@ export async function run() {
     menu.openTrackMenu(2);
     eq('open for T3', menu.trackMenuTrack(), 2);
     let vm = menu.buildTrackMenuVM();
-    eq('TYPE and NOTES TO, then FREEZE and the sound rows', vm.rows.map(r => r.name).join('|'), 'TYPE|NOTES TO|FREEZE|SAVE SOUND|LOAD SOUND|PRESSURE');
+    eq('TYPE and NOTES TO, then FREEZE and the sound rows', vm.rows.map(r => r.name).join('|'), 'TYPE|NOTES TO|FREEZE|SAVE SOUND|LOAD SOUND|PADS|PRESSURE');
     eq('it opens on FREEZE', menu.trackMenuRow(), menu.ROW_FREEZE);
     eq('the hint says what it does', vm.help, 'Records every clip. Saves CPU.');
     menu.trackMenuClick('Surge');

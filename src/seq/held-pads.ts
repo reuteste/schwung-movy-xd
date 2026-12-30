@@ -16,6 +16,8 @@ export const heldPads = new Map<number, HeldPad>();
  *  recording: two chords that share a note, or one pitch on two pads. */
 export function noteStillHeld(track: number, pitch: number): boolean {
     for (const h of heldPads.values()) if (h.track === track && h.pitch === pitch) return true;
-    for (const c of chordPads.values()) if (c.track === track && c.started.indexOf(pitch) >= 0) return true;
+    for (const c of chordPads.values()) {
+        if (c.track === track && (c.started.indexOf(pitch) >= 0 || c.sounding.indexOf(pitch) >= 0)) return true;
+    }
     return false;
 }

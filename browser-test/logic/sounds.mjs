@@ -107,10 +107,10 @@ _log('\nTest: both MIDI FX are part of a sound, and leave an audio track');
 _log('\nTest: the track menu');
 {
     tm.openTrackMenu(4);
-    eq('six rows', tm.buildTrackMenuVM().rows.map((r) => r.name).join(','), 'TYPE,NOTES TO,FREEZE,SAVE SOUND,LOAD SOUND,PRESSURE');
-    for (let i = 0; i < 5; i++) tm.trackMenuJog(1);
-    eq('the jog stops on the last row', tm.trackMenuRow(), tm.ROW_LOAD + 1);
-    tm.trackMenuJog(-1);
+    eq('seven rows', tm.buildTrackMenuVM().rows.map((r) => r.name).join(','), 'TYPE,NOTES TO,FREEZE,SAVE SOUND,LOAD SOUND,PADS,PRESSURE');
+    for (let i = 0; i < 6; i++) tm.trackMenuJog(1);
+    eq('the jog stops on the last row', tm.trackMenuRow(), tm.ROW_LOAD + 2);
+    tm.trackMenuJog(-1); tm.trackMenuJog(-1);
     tm.trackMenuClick('');
     ok('LOAD SOUND closes the menu', !tm.trackMenuActive());
     ok('and opens the list', menu.soundListActive());
