@@ -30,6 +30,8 @@ far. Earlier work is summarised in the timeline below for context.
 
 - **Bitwig opens the Live Set of the stems.** It refused it with "Invalid time
   signature", and would not have found the files.
+- **The playhead of a `HITS` clip is on the slice you hear.** It stood on an even grid,
+  beside the marks of the hits.
 
 ## [0.42.1] — 2026-12-30
 

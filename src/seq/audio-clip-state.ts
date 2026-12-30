@@ -132,6 +132,12 @@ export function audioHitStartsFromHex(hex: string): void {
 export function resetAudioHitStarts(): void { if (hitStarts.length) hitStarts = []; }
 export function audioHitStarts(): readonly number[] { return hitStarts; }
 
+/** Where slice `n` of a STEPS or HITS clip starts, in steps of the take: at
+ *  its hit, or on the even grid (STEPS, and HITS until the hits are in). */
+export function audioSliceStart(n: number): number {
+    return (clip.hits ? hitStarts[n] : undefined) ?? clip.slStart + (n * clip.slLen) / 16;
+}
+
 export function resetAudioClipState(): void {
     hitStarts = [];
     clip = DEFAULTS;

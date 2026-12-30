@@ -11,7 +11,7 @@
  * All of it in steps of the take; frozen-view-vm.ts turns them into columns. */
 
 import { appState } from '../app/state.js';
-import { audioClipSettings, audioHitStarts, audioRegionLen, audioRegionStart } from './audio-clip-state.js';
+import { audioClipSettings, audioHitStarts, audioRegionLen, audioRegionStart, audioSliceStart } from './audio-clip-state.js';
 import { audioRegionHeldSlice } from './audio-pads.js';
 import { audioJumpHeldPlace } from './audio-jump-pads.js';
 import { audioHeldSlice, audioSelectedSlice } from './audio-steps-pads.js';
@@ -25,10 +25,8 @@ export type AudioSpan = { start: number; len: number; label: string };
 export function audioSliceBounds(): number[] {
     const a = audioClipSettings();
     if (!a.steps || a.slLen <= 0) return [];
-    const end = a.slStart + a.slLen;
-    const hits = a.hits ? audioHitStarts() : [];
-    if (hits.length) return [...hits, end];
-    return Array.from({ length: SLICES + 1 }, (_, n) => a.slStart + (n * a.slLen) / SLICES);
+    const n = (a.hits && audioHitStarts().length) || SLICES;
+    return [...Array.from({ length: n }, (_, i) => audioSliceStart(i)), a.slStart + a.slLen];
 }
 
 function sliceSpan(n: number, label: string): AudioSpan | null {

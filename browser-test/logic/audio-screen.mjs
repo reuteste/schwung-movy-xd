@@ -20,6 +20,7 @@ const ce = await import('../../dist/esm/seq/audio-cells.js');
 /* The knob under your hand, as the row under the wave shows it. */
 const readout = (now) => { const c = ce.audioCells(false, now).find((x) => x.lit); return c ? c.name + ' ' + c.value : null; };
 const fv = await import('../../dist/esm/seq/frozen-view-vm.js');
+const av = await import('../../dist/esm/seq/audio-view.js');
 const se = await import('../../dist/esm/seq/engine.js');
 const st = await import('../../dist/esm/seq/state.js');
 const cfg = await import('../../dist/esm/chain/config.js');
@@ -70,6 +71,12 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         se.parseStatusForTest('play=0 acl=0,0,0,3,0,0,60,20,0,64,-1,3,5 ahs=000000a00200');
         vm = fv.buildFrozenViewVM(4, SYNTH, 6);
         eq('three slices, at the hits', JSON.stringify(vm.marks), '[0,20,64]');
+        const playhead = (sounding, hits) => {
+            se.parseStatusForTest(`play=0 acl=0,0,0,3,0,0,60,20,0,64,${sounding},3,5${hits}`);
+            return av.audioPlayX(4, 128);
+        };
+        eq('the playhead stands on the mark of the slice sounding', [0, 1, 2, -1].map((n) => playhead(n, ' ahs=000000a00200')).join(), '0,20,64,-1');
+        eq('on the grid until the hits are in', playhead(2, ''), 16);
         se.parseStatusForTest('play=0 acl=0,0,0,3,0,0,60,20,0,64,-1,16,5');
         eq('until they are in: the grid', fv.buildFrozenViewVM(4, SYNTH, 6).marks.length, 16);
 

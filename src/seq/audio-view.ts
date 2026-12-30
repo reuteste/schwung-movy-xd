@@ -8,7 +8,7 @@
 
 import { seqState } from './state.js';
 import { audioWave } from './audio-track.js';
-import { audioClipSettings, audioRegionLen, audioRegionStart } from './audio-clip-state.js';
+import { audioClipSettings, audioRegionLen, audioRegionStart, audioSliceStart } from './audio-clip-state.js';
 
 const TICKS_PER_STEP = 24; // mirror of seq-core
 
@@ -52,9 +52,9 @@ export function setAudioRepeat(r: { start: number; len: number; tick: number } |
  *  the slice sounding). */
 export function audioTakePos(track: number): number {
     const st = seqState.session[track];
-    /* STEPS: the slice sounding, from its start, the transport running or not. */
+    /* STEPS and HITS: the slice sounding, at its start, the transport running or not. */
     const c = audioClipSettings();
-    if (c.steps) return c.sounding < 0 || c.slLen <= 0 ? -1 : c.slStart + (c.sounding * c.slLen) / 16;
+    if (c.steps) return c.sounding < 0 || c.slLen <= 0 ? -1 : audioSliceStart(c.sounding);
     if (!st || st.playing < 0 || st.playing !== st.selected) return -1;
     const steps = takeSteps(track, st.selected);
     const len = seqState.lenSteps * TICKS_PER_STEP;
