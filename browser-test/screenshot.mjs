@@ -48,7 +48,8 @@ const PRESETS = [
     'ai_preview_orig', 'ai_preview_opt1', 'ai_preview_opt3', 'ai_preview_var8', 'ai_preview_scrolled', 'ai_hold_progress_50', 'ai_hold_variation_50', 'ai_hold_double_50', 'ai_hold_newclip_50',
     'cpu-movy-tracks', 'cpu-unsplit-module', 'cpu-overscale',
     'cpu-empty', 'cpu-sends', 'cpu-sends-quiet', 'cpu-master', 'cpu-frozen', 'leave_modal',
-    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'audio_setup_loop', 'audio_setup_shot', 'audio_setup_hits', 'audio_shape_view', 'audio_empty', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
+    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'audio_setup_loop', 'audio_setup_shot', 'audio_setup_hits', 'audio_shape_view', 'audio_empty',
+    'line_screen', 'line_tied', 'line_hop', 'line_write', 'line_empty', 'line_far', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
     'undo_empty', 'undo_unavailable', 'clip-undo-toast', 'track_volume_unity',
     'track_volume_quiet', 'track_volume_min', 'track_volume_max', 'master_volume',
     'font_5x3_all', 'font_small_all', 'font_big_all_1', 'font_big_all_2', 'page_body', 'page_body_panel',
@@ -109,6 +110,7 @@ const BASE = {
     ai_preview_orig: 'test8', ai_preview_opt1: 'test8', ai_preview_opt3: 'test8', ai_preview_var8: 'test8', ai_preview_scrolled: 'test8', ai_hold_progress_50: 'test8', ai_hold_variation_50: 'test8', ai_hold_double_50: 'test8', ai_hold_newclip_50: 'test8',
                                                                             lfo_chain: 'test8',         lfo_assign_toast: 'test8',
     leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', track_menu_pressure: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
+    line_screen: 'test8', line_tied: 'test8', line_hop: 'test8', line_write: 'test8', line_empty: 'test8', line_far: 'test8',
     audio_setup_loop: 'test8', audio_setup_shot: 'test8', audio_setup_hits: 'test8', audio_shape_view: 'test8', audio_empty: 'test8',
     chain_row: 'test8', chain_row_empty: 'test8', chain_row_step: 'test8', chain_row_audio: 'test8', chain_row_long: 'test8', chain_row_master: 'test8', chain_row_master_end: 'test8',
     count_in_4: 'test8', count_in_1: 'test8', count_in_wait: 'test8', slot_icons: 'test8',
@@ -188,7 +190,7 @@ const { drawLeaveModal }   = await import('../dist/esm/renderer/leave-modal-view
 const { drawCaptureOverlay } = await import('../dist/esm/renderer/capture-overlay.js');
 const { drawQuantOverlay } = await import('../dist/esm/renderer/quant-overlay.js');
 const { drawPreviewStrip, drawHoldProgress } = await import('../dist/esm/ai/index.js');
-const { seqToast, drawSeqToast } = await import('../dist/esm/seq/render.js');
+const { seqToast, drawSeqToast, resetSeqToast } = await import('../dist/esm/seq/render.js');
 const { drawStepPiano } = await import('../dist/esm/renderer/step-piano.js');
 const { stepPianoVM, resetStepPiano } = await import('../dist/esm/seq/step-piano.js');
 const { editStepDown, resetStepEdit } = await import('../dist/esm/seq/step-edit.js');
@@ -266,7 +268,16 @@ const { setStepPageSelected, resetStepPage } = await import('../dist/esm/seq/ste
 const { seqState, resetSeqState }      = await import('../dist/esm/seq/state.js');
 const { appState }                     = await import('../dist/esm/app/state.js');
 const { keyboardState }                = await import('../dist/esm/keyboard/state.js');
-const { resetStepRec, stepRecDownAt } = await import('../dist/esm/seq/step-rec.js');
+const { resetStepRec, stepRecDownAt, stepRecPad, stepRecPadRelease } = await import('../dist/esm/seq/step-rec.js');
+const { resetTrackTypes, setTrackType } = await import('../dist/esm/track/track-type.js');
+const { seedLineForTest }  = await import('../dist/esm/seq/line.js');
+const { lend, resetLent }  = await import('../dist/esm/seq/line-lent.js');
+const { chooseStep, resetChosenStep } = await import('../dist/esm/seq/chosen-step.js');
+const { buildLineVM }      = await import('../dist/esm/seq/line-vm.js');
+const { resetLineScreen }  = await import('../dist/esm/seq/line-screen.js');
+const { renderLineView }   = await import('../dist/esm/renderer/line-view.js');
+const { resetMonoPads }    = await import('../dist/esm/keyboard/mono-pads.js');
+const { MODE_IN_KEY }      = await import('../dist/esm/keyboard/layouts.js');
 const { stepRecTick }      = await import('../dist/esm/seq/step-rec-view.js');
 const { drawSeqHeader, resetSeqHeader, seqHeaderAnnounce, drawLoopStrip, drawSongBand, resetSongBand } =
     await import('../dist/esm/seq/render.js');
@@ -1038,6 +1049,29 @@ function applyView(preset) {
             const vm = stepPianoVM();
             resetStepEdit();
             lastRender = () => { renderKnobsView(model.getViewModel()); drawStepPiano(vm); };
+            lastRender();
+            break;
+        }
+        /* A MONO track's line (seq/line-vm.ts), from the real model. */
+        case 'line_screen': case 'line_tied': case 'line_hop':
+        case 'line_write': case 'line_empty': case 'line_far': {
+            const LINE = '0.48.127.24.0.1,2.48.100.6.0.1,4.60.100.24.1.1,5.63.100.48.0.1,8.55.100.24.0.3,10.55.127.24.0.2,12.51.100.24.2.1,13.46.100.24.0.4,15.58.100.6.0.1';
+            const at = { line_screen: 0, line_tied: 5, line_hop: 0, line_write: 4, line_empty: 3, line_far: 14 }[preset];
+            resetSeqState(); resetSeqHeader(); resetSeqToast(); resetStepEdit(); resetStepRec(); resetMonoPads(); resetLineScreen(); resetChosenStep();
+            resetTrackTypes(); setTrackType(0, 'mono');
+            keyboardState.scale = 1; keyboardState.rootPc = 0;
+            keyboardState.mode = preset === 'line_far' ? 0 : MODE_IN_KEY;
+            seqState.lenSteps = preset === 'line_far' ? 12 : 16;
+            seedLineForTest(preset === 'line_empty' ? '' : preset === 'line_write' ? '0.48.100.24.0.1,1.51.100.24.0.1,2.55.127.24.0.1' : LINE);
+            if (preset === 'line_write') { stepRecDownAt(2); stepRecPad(68, 55, 127); stepRecPadRelease(68); }
+            else chooseStep(at);
+            if (preset === 'line_hop') { seqState.playing = true; seqState.curStep = 7; seqState.posTick = 7 * 24 + 6; lend(0, 1000); }
+            if (preset === 'line_screen') { seqToast('STEP 1 ACCENT ON'); }
+            if (preset === 'line_far') { seqState.recording = seqState.playing = true; seqState.curStep = 11; seqState.posTick = 11 * 24 + 20; }
+            const vm = buildLineVM(1000);
+            resetTrackTypes(); resetLent(); resetStepRec();
+            const strip = { lenSteps: seqState.lenSteps };
+            lastRender = () => { seqState.lenSteps = strip.lenSteps; renderLineView(vm); if (preset === 'line_screen') drawSeqToast(); else drawLoopStrip(); };
             lastRender();
             break;
         }

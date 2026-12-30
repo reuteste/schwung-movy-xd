@@ -14,6 +14,7 @@
 
 import { resetChordPads } from '../keyboard/chord-pads.js';
 import { resetMonoPads } from '../keyboard/mono-pads.js';
+import { resetLineScreen } from '../seq/line-screen.js';
 import { resetLent } from '../seq/line-lent.js';
 import { resetHold } from '../ai/hold.js';
 import { seqState } from '../seq/state.js';
@@ -56,6 +57,7 @@ export function resetHeldInput(notifyEngine: boolean): void {
     resetSeqChord(notifyEngine);   // pads held for chord step entry
     resetChordPads();     // chord pads held (R9)
     resetMonoPads();      // a MONO track's upper pads, and what they were held for
+    resetLineScreen();
     resetLent();
     resetStepRec();       // Rec held for step recording
     resetTrackSelect();   // Session held + step-row track selection

@@ -1,5 +1,5 @@
 import { chordPadSlot, chordPadPress, chordPadJog, chordRecCancel } from '../keyboard/chord-pads.js';
-import { isMonoPad, monoPadPress } from '../keyboard/mono-pads.js';
+import { monoAway, isMonoPad, monoPadPress } from '../keyboard/mono-pads.js';
 import { accentHeld } from '../seq/line-lent.js';
 import { trackRef } from '../track/ref.js';
 import { pageOwnerOf, pageRefOf } from '../app/page-owner.js';
@@ -415,6 +415,7 @@ export function onMidiMessageInternal(data: number[]): void {
         const owedModel = d2 > 0 ? undefined : unpinModel(d1);
         owed?.knobTouch(d1, false);
         owedModel?.handleKnobRelease(d1);
+        if (d2 > 0) monoAway();   // the MONO screen lies over the page this knob is on
         /* A macro knob held on the MACRO page learns the next external CC.
          * Not consumed: the page still takes the touch below. */
         if (d1 < MACRO_COUNT) {
@@ -731,6 +732,7 @@ export function onMidiMessageInternal(data: number[]): void {
         const delta = decodeDelta(d2);
         holdTurnCancel();   // a knob turn cancels a pending / active hold-to-modulate
         knobTaken();
+        monoAway();
         // Main/Clip Params first, for the same reason as the touch branch above:
         // the page on screen owns its knobs, whatever a step hold thinks.
         if (mixerPageActive()) { mixerKnobTurn(k, delta); return; }

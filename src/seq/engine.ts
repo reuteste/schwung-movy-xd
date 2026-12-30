@@ -27,6 +27,8 @@ import { audioInputSyncTick, resetAudioInputSync } from '../track/audio-input.js
 import { appState } from '../app/state.js';
 import { resetWatchPush, syncWatch } from './watch.js';
 import { parseStatus, resetEngineStatus } from './engine-status.js';
+import { resetChosenStep } from './chosen-step.js';
+import { resetLine } from './line.js';
 import { resetLocalWrites, stampLocalWrites } from './local-writes.js';
 import { resetNoteView } from './note-view.js';
 import { resetStepPiano } from './step-piano.js';
@@ -191,4 +193,6 @@ export function resetSeqEngine(): void {
     resetEngineStatus();
     resetNoteView();
     resetStepPiano();
+    resetLine();
+    resetChosenStep();
 }

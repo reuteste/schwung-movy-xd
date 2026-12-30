@@ -115,6 +115,8 @@ import { buildStepPageVM } from '../seq/step-page-vm.js';
 import { activeHasNote, maxBarOffset, seqState } from '../seq/state.js';
 import { engineReady } from '../seq/engine.js';
 import { noteViewActive, noteViewTick } from '../seq/note-view.js';
+import { lineScreenActive } from '../seq/line-vm.js';
+import { drawLineScreen, lineScreenTick } from '../seq/line-screen.js';
 import { stepPianoVM, stepPianoKey } from '../seq/step-piano.js';
 import { drawStepPiano } from '../renderer/step-piano.js';
 import { perfProbeEnter, perfProbeTick, perfPhase, perfPhaseEnd } from './perf-probe.js';
@@ -148,6 +150,7 @@ let lastHeaderShowing = false;
 let lastSessionMode = false;
 let lastTypePreview = false;
 let viewCovered = false;     // a box overlay (volume, quantize, undo, leave) is over the view
+let lastLineScreen = false;
 let noteViewInFrame = false; // this frame already painted the note view beneath its overlays
 let jogToastShown = false;   // a bottom jog/browse toast is on screen (strip yields to it)
 /* The views' own CLICK JOG hint; the generator preview names its option
@@ -838,6 +841,10 @@ function tickBody(): void {
     const splashText = sessionReady() ? '' : loadingStage(sessionPhase(), settleProgress(), migrationProgress());
     if (splashText !== lastSplashText) { lastSplashText = splashText; if (splashText) appState.dirty = true; }
 
+    /* A MONO track's line, while one of its upper pads is touched. */
+    const lineScreen = lineScreenActive();
+    if (lineScreen !== lastLineScreen) { lastLineScreen = lineScreen; appState.dirty = true; }
+
     /* Whether this tick repainted the view. The song band sits on top of it,
      * so a repaint erases the band and it has to be drawn again. */
     let viewRepainted = false;
@@ -989,6 +996,8 @@ function tickBody(): void {
             const previewKnobs = knobLevels();
             if (previewKnobs) updateKnobLEDsFrom(previewKnobs);
             else updateSingleKnobLED(-1, 0);
+        } else if (lineScreen) {
+            drawLineScreen();
         } else if (appState.currentView === VIEW_KEYS) {
             renderKeysView(activeModel?.getModuleName() ?? '—', baseNoteFor(appState.activeTrack.index), midiNoteName);
         } else if (appState.currentView === VIEW_KNOBS) {
@@ -1242,6 +1251,8 @@ function tickBody(): void {
      * it moved (loopStripTick). Hidden on the
      * master chain (Session mode) — it tracks the watched track's clip, which
      * is irrelevant while editing master FX. */
+    if (lineScreen && !viewRepainted && !viewCovered && !captureOverlayActive() && lineScreenTick()) appState.dirty = true;
+
     const isBrowseView = appState.currentView === VIEW_BROWSE || appState.currentView === VIEW_FILE_BROWSE;
     // The CPU meter owns the whole screen down to row 62, and the strip's
     // per-tick clear would take its label row.

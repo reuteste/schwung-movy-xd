@@ -52,6 +52,7 @@ export function monoPadAt(i: number): MonoPad | null { return (i < 3 * COLS ? RO
 const held = new Map<number, { pad: MonoPad | null; track: number }>();
 let shownUntil = -1;
 let diceUntil = -1;
+let away = false;
 
 /* ── which steps ─────────────────────────────────────────────────────────── */
 
@@ -192,6 +193,7 @@ export function monoPadPress(padNote: number, i: number, track: number, shiftHel
     const pad = monoPadAt(i);
     held.set(padNote, { pad, track });
     if (pad === null || deleteActive() || freezeGuard(track)) return;
+    away = false;
     shownUntil = nowMs + LINE_SHOWN_MS;
     const steps = anyStepHeld();
     if (steps) markHeldGestured();
@@ -226,6 +228,7 @@ export function monoPadRelease(padNote: number, nowMs = Date.now()): boolean {
 /** One of the upper pads is down, or was a moment ago: the lights and the
  *  screen show which step they are about. */
 export function monoShown(nowMs = Date.now()): boolean {
+    if (away) return false;
     for (const h of held.values()) if (h.pad !== null) return true;
     return nowMs < shownUntil;
 }
@@ -243,7 +246,21 @@ export function monoTick(track: number): boolean {
     return changed;
 }
 
-export function resetMonoPads(): void { held.clear(); shownUntil = -1; diceUntil = -1; }
+/** A knob was touched: its page comes back until the next press. */
+export function monoAway(): void { shownUntil = -1; away = true; }
+
+/** Whether ACCENT, TIE, SHORT or ROLL (0-3) is on, for the step they are about
+ *  or for what is played now. */
+export function monoHow(how: number): boolean {
+    const s = monoTarget()[0] ?? -1, n = s >= 0 ? lineAt(s) : null;
+    return isLent(how) || (how === TIE ? s >= 0 && lineReady() && lineHeld(s) !== null
+        : n !== null && (how === ACCENT ? isAccent(n) : how === SHORT ? isShort(n) : n.roll > 1));
+}
+
+/** Counts while DICE is throwing, else 0. */
+export function monoWild(nowMs = Date.now()): number { return nowMs < diceUntil ? 1 + Math.floor(nowMs / 60) % 1000 : 0; }
+
+export function resetMonoPads(): void { held.clear(); shownUntil = -1; diceUntil = -1; away = false; }
 
 /* ── lights ──────────────────────────────────────────────────────────────── */
 
@@ -257,11 +274,8 @@ export function monoLight(i: number, padNote: number, nowMs = Date.now()): { lig
     const how = HOW.indexOf(pad);
     const s = monoTarget()[0] ?? -1, n = s >= 0 ? lineAt(s) : null;
     if (how >= 0) {
-        const tied = s >= 0 && lineReady() ? lineHeld(s) : null;
-        if (how === TIE && tied && tied.leg === LEG_SLIDE) return { light: 'slide', on: true };
-        const on = isLent(how) || (how === TIE ? tied !== null
-            : n !== null && (how === ACCENT ? isAccent(n) : how === SHORT ? isShort(n) : n.roll > 1));
-        return { light: pad as MonoLight, on };
+        if (how === TIE && s >= 0 && lineReady() && lineHeld(s)?.leg === LEG_SLIDE) return { light: 'slide', on: true };
+        return { light: pad as MonoLight, on: monoHow(how) };
     }
     if (held.has(padNote)) return { light: 'pressed', on: true };
     if (pad === 'back' || pad === 'on') return { light: 'go', on: true };

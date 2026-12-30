@@ -32,6 +32,9 @@ far. Earlier work is summarised in the timeline below for context.
   of the key, same rhythm). They work on the steps you hold, or on the one you
   touched last, which `<` and `>` move. Held while you play, the four in the third
   row count for the notes you play.
+- **A screen for the line of a `MONO` track**, up while you touch one of its upper
+  pads: the steps as blocks, higher for a higher note, and a little figure that
+  plays them. The knobs' page returns after a second, or as soon as you touch a knob.
 - **`ROLL`: a note struck two, three or four times within its step.** It is saved,
   copied and doubled with the step. An older version opens such a Set without the
   rolls, and without the chance and condition of those steps.
