@@ -12,7 +12,7 @@ export const C_DARKGREY = 124; // "dim gray" — empty clip / bar outside loop
 export const C_LIGHTGREY = 118; // schwung LightGrey ("dim white"): note-length tail — brighter than C_DARKGREY, distinct from colored track-dim
 export const C_GREEN = 11;     // NeonGreen — playhead
 export const C_REC_RED = 127;  // Red — recording indicator (index 1 renders pink)
-export const C_GREEN_DARK = 85; // Neon Green dim — playhead on an empty step, a muted clip that plays
+export const C_GREEN_DARK = 32; // Deep Green — playhead on an empty step, a muted clip that plays (chosen on the device: 85 was too dark)
 
 /* One colour a job on the step row, the same on every track: a bright/dim pair
  * of the track's own colour cannot carry a meaning, because on 7 of the 16

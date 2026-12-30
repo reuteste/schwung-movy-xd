@@ -14,6 +14,8 @@ far. Earlier work is summarised in the timeline below for context.
 
 ## [Unreleased]
 
+## [0.41.0] — 2026-12-30
+
 ### Added
 
 - **A second MIDI FX place on every track.** The chain is now `MIDI FX 1`,

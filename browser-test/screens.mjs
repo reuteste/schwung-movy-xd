@@ -133,6 +133,12 @@ log('\nscreens: the chain as a row of places');
 
     touch(JOG_TOUCH, true); advance(60);
     eq('resting on it brings it too', [row(), appState.trackChainIndex[0]], [true, SYNTH_CHAIN_INDEX + 1]);
+    for (const [how, up] of [['a note-on at 0', () => touch(JOG_TOUCH, false)], ['a note-off', () => midi(0x80, JOG_TOUCH, 0)]]) {
+        touch(JOG_TOUCH, true); advance(60); up(); advance(10);
+        const soon = row(); advance(40);
+        eq('and letting go takes it away: ' + how, [soon, row()], [true, false]);
+    }
+    touch(JOG_TOUCH, true); advance(60);
     touch(0, true); advance(1);
     eq('a knob takes it away at once', row(), false);
     advance(60);
@@ -160,7 +166,13 @@ log('\nscreens: the chain as a row of places');
     eq('an empty place says how to fill it', buildChainRowVM().hints, [['CLICK', 'ADD MODULE']]);
     tap(CLICK); advance(1);
     eq('and the click does', appState.currentView, VIEW_BROWSE);
-    tap(BACK); advance(1);
+    tap(BACK); advance(60);
+    touch(JOG_TOUCH, true); turn(JOG, 1); turn(JOG, -1); tap(CLICK); touch(JOG_TOUCH, false); tap(BACK); advance(60);
+    eq('a finger lifted in the browser: no row left behind', [appState.currentView, row()], [VIEW_CHAIN, false]);
+    touch(JOG_TOUCH, true); turn(JOG, 1); turn(JOG, -1); tap(CLICK); touch(JOG_TOUCH, false); tap(CLICK);
+    appState.currentView = VIEW_CHAIN; advance(60);
+    eq('nor when a module is picked there', row(), false);
+    turn(JOG, 0);
     appState.trackChainIndex[0] = SYNTH_CHAIN_INDEX;
     turn(JOG, 1); turn(JOG, -1); tap(CLICK); advance(1);
     eq('the click opens the place as before', [appState.currentView, row()], [VIEW_KNOBS, false]);

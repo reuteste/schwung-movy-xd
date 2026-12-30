@@ -23,7 +23,7 @@ export const baseline = (name) => { const p = PNG.sync.read(read(`browser-test/s
  * colour is shown at full value; the dim partners movy pairs with them are shown dim. */
 const HEX = {}, constants = new URL('src/shared/constants.mjs', process.env.SCHWUNG ? `file://${process.env.SCHWUNG}/` : new URL('../schwung/', root));
 for (const m of readFileSync(constants, 'utf8').matchAll(/(\d+)(?: :)? +#([0-9A-F]{6})/g)) HEX[m[1]] ??= m[2];
-const DIM = new Set([6, 71, 77, 81, 85, 103, 109]);
+const DIM = new Set([6, 32, 71, 77, 81, 103, 109]);
 export function led(i) {
     if (!i) return '#262626';
     if (i === 124) return '#4a4a4a';

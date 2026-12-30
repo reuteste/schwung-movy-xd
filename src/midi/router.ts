@@ -570,10 +570,18 @@ export function onMidiMessageInternal(data: number[]): void {
      * beat later (jogHintTick), so grabbing the jog to scroll shows nothing.
      * The repaint is needed only when the release takes a visible hint away.
      * In the generator preview the touch itself names the generator showing. */
-    if ((status & 0xF0) === 0x90 && d1 === JOG_TOUCH) {
+    if (((status & 0xF0) === 0x90 || (status & 0xF0) === 0x80) && d1 === JOG_TOUCH) {
+        /* A finger lifted is a note-on at 0 or a note-off; both have to count,
+         * or the chain's row stays. */
+        const down = (status & 0xF0) === 0x90 && d2 > 0;
         if (appState.currentView === VIEW_CHAIN || appState.currentView === VIEW_KNOBS || aiPreviewActive()) {
-            if (chainRowHere()) jogRowTouch(d2 > 0);
-            else if (jogHintTouch(d2 > 0)) appState.dirty = true;
+            if (chainRowHere()) jogRowTouch(down);
+            else if (jogHintTouch(down)) appState.dirty = true;
+        } else {
+            /* Elsewhere it says nothing, but where the finger is still counts:
+             * a row must not wait behind a list for a finger long gone. */
+            jogHintTouch(down);
+            jogHintDrop();
         }
         return;
     }

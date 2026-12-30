@@ -29,7 +29,7 @@ import { until } from '../wait.js';
 import { TICK_RATE_MIN, at, lastOf } from '../log-fields.js';
 import { SSH_OPTS } from '../ssh.js';
 import { Display } from '../display.js';
-import { noteOn, noteOff, NOTE_JOG_TOUCH } from '../midi.js';
+import { noteOn, NOTE_JOG_TOUCH } from '../midi.js';
 
 const run = promisify(execFile);
 
@@ -188,7 +188,7 @@ scenario('smoke', async (t) => {
     await t.tx.uiMidi(noteOn(NOTE_JOG_TOUCH, 127));
     await t.tx.frames(600);
     const hintHeld = await band();
-    await t.tx.uiMidi(noteOff(NOTE_JOG_TOUCH));
+    await t.tx.uiMidi(noteOn(NOTE_JOG_TOUCH, 0));   // as a real finger, see Device.knobHold
     await t.tx.frames(600);
     const hintGone = await band();
     t.note('chainRowFill', { idle: hintIdle, held: hintHeld, gone: hintGone });
