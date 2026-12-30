@@ -33,8 +33,8 @@ import { trackLabel } from '../undo/label.js';
 
 /** A press this short, with nothing played meanwhile, is a tap. */
 const TAP_MS = 600;
-/** How long the pads keep showing which step they are about. */
-export const LINE_SHOWN_MS = 1000;
+/** How long the pads and the screen keep showing which step they are about. */
+export const LINE_SHOWN_MS = 2000;
 
 export type MonoPad = 'accent' | 'tie' | 'short' | 'roll' | 'back' | 'on'
     | 'down12' | 'down1' | 'up1' | 'up12' | 'turn' | 'dice';
@@ -239,15 +239,25 @@ export function monoPointsAt(): number {
     return !monoShown() || anyStepHeld() || stepRecActive() ? -1 : monoTarget()[0] ?? -1;
 }
 
-/** Per tick with the pads up: the line, and the pads held while recording. */
-export function monoTick(track: number): boolean {
+/** The line stays up for as long again, if it is up. */
+export function monoStays(nowMs = Date.now()): void {
+    if (monoShown(nowMs)) shownUntil = nowMs + LINE_SHOWN_MS;
+}
+
+/** Per tick with the pads up: the line, which stays while a step is held, and
+ *  the pads held while recording. */
+export function monoTick(track: number, nowMs = Date.now()): boolean {
+    if (anyStepHeld()) monoStays(nowMs);
     const changed = lineTick();
     lentTick(track);
     return changed;
 }
 
-/** A knob was touched: its page comes back until the next press. */
+/** A knob or the wheel was turned: its page comes back until the next press. */
 export function monoAway(): void { shownUntil = -1; away = true; }
+/** A finger on a knob is enough, but not while a step is held: then the line
+ *  stays until the knob turns. */
+export function monoKnobTouched(): void { if (!anyStepHeld()) monoAway(); }
 
 /** Whether ACCENT, TIE, SHORT or ROLL (0-3) is on, for the step they are about
  *  or for what is played now. */

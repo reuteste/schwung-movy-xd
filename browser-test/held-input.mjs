@@ -41,6 +41,9 @@ const { stepRecActive } = await import('../dist/esm/seq/step-rec.js');
 const { seqNotePadPlayed, seqNotePadReleased } = await import('../dist/esm/seq/router.js');
 const { pageOwnerForComponent } = await import('../dist/esm/app/page-owner-virtual.js');
 const { SET_PARAMS_COMPONENT, MIXER_COMPONENT } = await import('../dist/esm/chain/config.js');
+const { setTrackType } = await import('../dist/esm/track/track-type.js');
+const { seedLineForTest } = await import('../dist/esm/seq/line.js');
+const { lineScreenActive } = await import('../dist/esm/seq/line-vm.js');
 const { saveSoundFlow } = await import('../dist/esm/sound/sound-menu.js');
 
 let failures = 0;
@@ -385,6 +388,41 @@ log('\ndrums: the step row of a rack with its own notes');
     pad(70, 1); pad(70, 0); advance(3);
     eq('edits the note the pad plays', [model.getDrumCurrentPad(), seqState.watchLane], [3, 42]);
     cfg.padNotes = was;
+}
+
+log('\nMONO: the screen of the line, with a step held');
+{
+    melodic();
+    setTrackType(0, 'mono'); advance(3);
+    const realNow = Date.now; let now = realNow(); Date.now = () => now;
+    const later = (ms) => { for (let at = 0; at < ms; at += 10) { now += 10; advance(); } };
+    const upper = 68 + 16 + 7;   // the step after
+    const touchKnob = (k, on) => midi(0x90, k, on ? 127 : 0);
+    const open = () => { seqState.lenSteps = 16; seedLineForTest('0.60.100.24.0.1'); pad(upper, 1); pad(upper, 0); advance(); };
+    try {
+        open();
+        eq('a pad brings it', lineScreenActive(), true);
+        later(1900); eq('for two seconds', lineScreenActive(), true);
+        later(200); eq('and no longer', lineScreenActive(), false);
+        open(); step(4, 1); later(5000);
+        eq('a held step keeps it', [anyStepHeld(), lineScreenActive()], [true, true]);
+        touchKnob(0, 1); later(100);
+        eq('with a finger on a knob, too', lineScreenActive(), true);
+        midi(0xB0, 71, 1); advance();
+        eq('until the knob turns', lineScreenActive(), false);
+        touchKnob(0, 0); later(100); step(4, 0); later(100);
+        eq('and it stays away', lineScreenActive(), false);
+        open(); step(4, 1); later(3000); midi(0xB0, 14, 1); advance();
+        eq('the wheel takes it away as well', lineScreenActive(), false);
+        step(4, 0); advance();
+        open(); touchKnob(0, 1); advance();
+        eq('with no step held a finger on a knob is enough', lineScreenActive(), false);
+        touchKnob(0, 0);
+        cc(REC, 1); pad(70, 1); pad(70, 0); advance(2);
+        open(); later(1500); step(3, 1); step(3, 0); later(1500);
+        eq('step recording: a step tapped keeps it', [stepRecActive(), lineScreenActive()], [true, true]);
+        cc(REC, 0); advance(2);
+    } finally { Date.now = realNow; setTrackType(0, 'auto'); }
 }
 
 if (failures === 0) log('\n\x1b[32m\x1b[1mALL HELD-INPUT CHECKS PASSED\x1b[0m');

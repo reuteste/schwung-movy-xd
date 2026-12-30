@@ -6,6 +6,7 @@
 
 import { resetHold, holdRelease } from '../ai/hold.js';
 import { aiHoldPress, aiVariationTap, holdOwns, holdStep } from '../ai/gestures.js';
+import { monoStays } from '../keyboard/mono-pads.js';
 import { mlog } from '../log.js';
 import { appState } from '../app/state.js';
 import { beginEdit, endEdit, CLOSE } from '../undo/group.js';
@@ -124,7 +125,7 @@ export function handleStepButton(button: number, on: boolean, shiftHeld: boolean
      * and nothing registers as a held range — so hold-step editing and step
      * recording can never both be claiming the pads. */
     if (stepRecActive()) {
-        if (on) stepRecStepTap(button);
+        if (on) { stepRecStepTap(button); monoStays(); }
         return;
     }
     /* The step row is the 16-track selector, not steps — in Session view, and

@@ -1,7 +1,8 @@
 /* line-vm.ts — the screen of a MONO track's line (Bitlock's): the sixteen steps
  * of the step row as blocks, higher for a higher note, and a little figure that
  * plays them. It is up while one of the upper pads is touched and a moment
- * after (keyboard/mono-pads.ts); a knob brings its page back at once.
+ * after, and then for as long as a step is held (keyboard/mono-pads.ts); a knob
+ * or the wheel brings its page back at once.
  *
  * All places are worked out here; renderer/line-view.ts only draws. */
 

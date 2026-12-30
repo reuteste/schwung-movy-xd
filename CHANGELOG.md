@@ -12,6 +12,24 @@ far. Earlier work is summarised in the timeline below for context.
 > sequencer engine's `ENGINE_VERSION` are tracked separately. Versions below
 > refer to the app unless noted.
 
+## [Unreleased]
+
+### Changed
+
+- **A scene in a song lasts as long as its clips really play.** It counted their steps
+  and not their speed, so a clip of one bar at `1/2X` was cut off half way. Now `SCALE`
+  counts: that scene has two bars, and one of four bars at `2X` has two as well. A song
+  with such clips plays differently than before, and than in Movy.
+- **The screen of a `MONO` line stays while you hold a step.** It goes when you turn a
+  knob or the jog wheel. Otherwise it stays for two seconds, where it was one, and so
+  does the light of the step it is about.
+
+### Fixed
+
+- Making a scene longer in its last bar, with a longer or a slower clip, put the song out
+  of step: the next scene played, but the song still counted the one before.
+- The jog wheel moved through the chain unseen behind the screen of a `MONO` line.
+
 ## [0.43.1] — 2026-12-30
 
 ### Fixed

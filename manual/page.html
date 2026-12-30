@@ -228,7 +228,7 @@ Pads | On a `MONO` track, `<` / `>` | The step before or after. You hear its not
 Pads | On a `MONO` track, `TURN` | Moves the whole loop one step later, with **Shift** one step earlier.
 Pads | On a `MONO` track, `DICE` | New notes of the key for the whole loop. The rhythm stays. **Undo** brings the old line back.
 }}
-<p>While you touch one of the upper pads, the screen shows the line: a higher block is a higher note, and a little figure plays them. The knobs return after a second, or as soon as you touch one.</p>
+<p>While you touch one of the upper pads, the screen shows the line: a higher block is a higher note, and a little figure plays them. The knobs return after two seconds, or as soon as you touch one. While you hold a step, the line stays until you turn a knob or the **jog wheel**.</p>
 </div><div class="stackd">{{pads mono | White keys in the lowest row, black keys above them. The step you touched last has an accent and a roll, so `ACCENT` and `ROLL` are bright.}}{{screen line_screen | The line of a MONO track: blocks for the notes, with a little figure on the first}}</div></div>
 <h3 id="keyboard">MIDI keyboard</h3>
 <p>Connect a keyboard to Move's USB-A port. It plays the selected track on any MIDI channel, and you can record with it. On a drum track, C1 plays pad 1, C#1 pad 2 and so on. The pitch wheel is recorded, but not on a drum track, and so is poly aftertouch. The mod wheel, pedals, channel aftertouch and the other controls of the keyboard only play. They reach the MIDI effects and the synth of the track, but a control that moves a <a href="#macros">macro</a> does only that. MIDI clock is ignored.</p>
@@ -440,7 +440,7 @@ Shift | **Shift** with **Mute** | Solo instead of mute, in all three cases. Only
 Loop | In Session, hold **Loop**, press **step 1**, **3**, **5** to **15** | Launches scene 1 to 8. Tracks without a clip in this scene stop.
 Loop | Go on holding **Loop**, press more of these **steps** | Adds these scenes behind the first one. Press a scene twice, and it plays twice.
 }}
-<p>Each scene plays as long as its longest clip. An empty scene at the end stops the song, otherwise it starts again. To leave the song, launch a clip yourself. It is saved with the Set.</p>
+<p>Each scene plays as long as its longest clip, and a clip at half speed counts double. An empty scene at the end stops the song, otherwise it starts again. To leave the song, launch a clip yourself. It is saved with the Set.</p>
 </div><div class="stackd">{{screen scenes | The song 1, 2, 2, 3 at the bottom of the screen}}<p class="small">The number in the box plays now.</p></div></div>
 </div></section>
 
@@ -573,6 +573,7 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <table class="stack"><thead><tr><th>In Movy</th><th>In Movy XD</th></tr></thead><tbody>
 <tr><td>The mixer is open only while you hold **Note/Session**.</td><td>It <a href="#mixer">stays open</a>. The pads launch clips, the steps mute and solo, and the knobs also set pan and sends. **Shift** + **step 4** and **Shift** + **Note/Session** open it from anywhere.</td></tr>
 <tr><td>A note behind the end of the loop still plays, moved into the loop.</td><td>Notes outside the <a href="#loop">loop</a> are silent. They stay in the clip.</td></tr>
+<tr><td>In a song, a slow clip is cut off, as only its steps count.</td><td>A <a href="#scenes">scene</a> lasts until its longest clip has played, at the speed of that clip.</td></tr>
 <tr><td>Double copies only the notes.</td><td>It copies the <a href="#steps">locks and step settings</a> too.</td></tr>
 <tr><td>A clip copied to another track moves whichever knobs have the same number there.</td><td>Its automation <a href="#session">stays on the same knobs</a>.</td></tr>
 <tr><td>A note played just before the end of the loop can make the clip a bar longer.</td><td>It goes on the first step of the loop.</td></tr>

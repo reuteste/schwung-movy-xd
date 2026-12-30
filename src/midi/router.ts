@@ -1,5 +1,5 @@
 import { chordPadSlot, chordPadPress, chordPadJog, chordRecCancel } from '../keyboard/chord-pads.js';
-import { monoAway, isMonoPad, monoPadPress } from '../keyboard/mono-pads.js';
+import { monoAway, isMonoPad, monoKnobTouched, monoPadPress } from '../keyboard/mono-pads.js';
 import { buildPadPress, isBuildPad } from '../keyboard/build-pads.js';
 import { accentHeld } from '../seq/line-lent.js';
 import { trackRef } from '../track/ref.js';
@@ -445,7 +445,7 @@ export function onMidiMessageInternal(data: number[]): void {
         const owedModel = d2 > 0 ? undefined : unpinModel(d1);
         owed?.knobTouch(d1, false);
         owedModel?.handleKnobRelease(d1);
-        if (d2 > 0) monoAway();   // the MONO screen lies over the page this knob is on
+        if (d2 > 0) monoKnobTouched();   // the MONO screen lies over the page this knob is on
         /* A macro knob held on the MACRO page learns the next external CC.
          * Not consumed: the page still takes the touch below. */
         if (d1 < MACRO_COUNT) {
@@ -1233,6 +1233,7 @@ export function onMidiMessageInternal(data: number[]): void {
             const onChain = chainRowHere();
             jogHintDrop();   // a turn answers the hint's question
             countInAway();   // and what it moves has to be seen
+            monoAway();
             /* The editor's list is what the jog moves while it is up — ahead of
              * everything, because a modal that let the page change underneath
              * it would commit against a parameter you can no longer see. */

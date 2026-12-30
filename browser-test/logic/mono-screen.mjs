@@ -17,6 +17,7 @@ const { lineScreenActive, buildLineVM } = await import('../../dist/esm/seq/line-
 const { walk } = await import('../../dist/esm/seq/line-walk.js');
 const { drawLineScreen, lineScreenTick, resetLineScreen } = await import('../../dist/esm/seq/line-screen.js');
 const cs = await import('../../dist/esm/seq/chosen-step.js');
+const se = await import('../../dist/esm/seq/step-edit.js');
 const tt = await import('../../dist/esm/track/track-type.js');
 const { seqState, resetSeqState } = await import('../../dist/esm/seq/state.js');
 const { VIEW_CHAIN, VIEW_KNOBS, VIEW_SETS } = await import('../../dist/esm/app/state.js');
@@ -38,13 +39,13 @@ try {
     tt.resetTrackTypes();
     tt.setTrackType(t, 'mono');
 
-    _log('\nTest: up while an upper pad is touched, and a second after');
+    _log('\nTest: up while an upper pad is touched, and two seconds after');
     {
         setUp('0.60.100.24.0.1');
         ok('not by itself', !lineScreenActive(1000));
         touch(1000);
-        ok('a touch brings it', lineScreenActive(1000) && lineScreenActive(1999));
-        ok('for a second', !lineScreenActive(2000));
+        ok('a touch brings it', lineScreenActive(1000) && lineScreenActive(2999));
+        ok('for two seconds', !lineScreenActive(3000));
         mp.monoPadPress(PAD_MIN + 16, 16, t, false, 3000);
         ok('as long as the pad is held', lineScreenActive(9000));
         mp.monoAway();
@@ -66,6 +67,29 @@ try {
         tt.setTrackType(t, 'instr');
         ok('nor on another type of track', !lineScreenActive(9100));
         tt.setTrackType(t, 'mono');
+    }
+
+    _log('\nTest: a held step keeps it up');
+    {
+        setUp('0.60.100.24.0.1');
+        se.resetStepEdit();
+        const ticks = (from, to) => { for (let at = from; at <= to; at += 10) mp.monoTick(t, at); };
+        se.editStepDown(4); ticks(1000, 1100);
+        ok('a step alone does not bring it', !lineScreenActive(1100));
+        se.editStepUp(4);
+        touch(2000); se.editStepDown(4); ticks(2010, 9000);
+        ok('up as long as the step is held', lineScreenActive(9000));
+        mp.monoKnobTouched();
+        ok('a finger on a knob does not take it away', lineScreenActive(9000));
+        se.editStepUp(4); ticks(9010, 10999);
+        ok('two seconds more after it', lineScreenActive(10999) && !lineScreenActive(11000));
+        touch(12000); se.editStepDown(4); ticks(12010, 13000);
+        mp.monoAway(); ticks(13010, 14000);
+        ok('a turn takes it away, and the held step does not bring it back', !lineScreenActive(14000));
+        se.editStepUp(4);
+        touch(15000); mp.monoKnobTouched();
+        ok('with no step held a finger is enough', !lineScreenActive(15000));
+        se.resetStepEdit();
     }
 
     _log('\nTest: the blocks');
