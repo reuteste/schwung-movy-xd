@@ -3,6 +3,8 @@
  * them (seq/stems.ts does the rest). */
 
 import { synthModelOf } from '../app/state.js';
+import { moduleReadKey } from '../chain/config.js';
+import { componentPort } from '../track/registry.js';
 import { trackType } from '../track/track-type.js';
 import { currentSetName } from './set-session.js';
 import { frozenName, isFrozen } from './freeze.js';
@@ -14,13 +16,23 @@ import type { StemChannel } from './stems-arm.js';
 const TRACKS = 16;
 const RETURNS = 3;
 
+/* A track whose page has not been on screen since the Set opened has a model
+ * that never asked for its name, and says a dash: ask the engine. A file was
+ * called "12 —.wav" (2026-12-30). */
+function synthName(t: number): string {
+    const shown = synthModelOf(t)?.getModuleName() ?? '';
+    if (shown !== '' && shown !== '—') return shown;
+    const [name, id] = componentPort(t, 'synth').getMany(['synth:name', moduleReadKey('synth')]);
+    return name || id || '';
+}
+
 /** Each track's name as movy shows it: its synth, AUDIO, or what it froze as.
  *  The colour is Move's palette index (export.json `color`). */
 export function stemChannels(): StemChannel[] {
     const out: StemChannel[] = [];
     for (let t = 0; t < TRACKS; t++) {
-        const synth = isFrozen(t) ? frozenName(t) : synthModelOf(t)?.getModuleName() ?? '';
-        out.push({ name: trackType(t) === 'audio' ? 'Audio' : synth, color: String(trackColor(t)) });
+        const name = trackType(t) === 'audio' ? 'Audio' : isFrozen(t) ? frozenName(t) : synthName(t);
+        out.push({ name, color: String(trackColor(t)) });
     }
     for (let r = 0; r < RETURNS; r++) out.push({ name: '', color: '' });
     return out;

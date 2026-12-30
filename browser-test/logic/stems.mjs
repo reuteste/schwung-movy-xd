@@ -108,6 +108,26 @@ export async function run() {
     st.stemsStatusField('stme', '22:playing:0:0');
     eq('a stale export asked while playing', seqToastText(), 'STEMS: STOP FIRST');
 
+    _log('\nstems: a track never shown since the Set opened still has its name');
+    {
+        const { stemChannels } = await import('../../dist/esm/seq/stems-gesture.js');
+        const { SYNTH_CHAIN_INDEX } = await import('../../dist/esm/chain/config.js');
+        const models = appState.trackModels, bulk = globalThis.shadow_get_params, one = globalThis.host_module_get_param;
+        const as = (n) => { const m = []; m[SYNTH_CHAIN_INDEX] = { getModuleName: () => n }; return m; };
+        appState.trackModels = Array.from({ length: 16 }, (_, t) => as(t === 0 ? 'ESSAIM' : '\u2014'));
+        const says = { 'ch11:synth:name': '9W9', 'ch12:synth_module': 'warploop' }, asked = [];
+        const get = (k) => { asked.push(k); return says[k] ?? null; };
+        globalThis.host_module_get_param = get;
+        globalThis.shadow_get_params = () => null;   // no bulk answer: read one by one
+        const names = stemChannels().map((c) => c.name);
+        appState.trackModels = models; globalThis.shadow_get_params = bulk; globalThis.host_module_get_param = one;
+        eq('the one on screen before keeps its own', names[0], 'ESSAIM');
+        ok('and is not asked for again', !asked.some((k) => k.startsWith('ch0:')));
+        eq('the engine names one never shown', names[11], '9W9');
+        eq('a module without a name says its id', names[12], 'warploop');
+        eq('an empty track has none, never a dash', names[13], '');
+    }
+
     _log('\nstems: Shift + Step 13 and a click, playing, arms a take and stops it');
     st.resetStemsForTest();
     seqState.playing = true;
