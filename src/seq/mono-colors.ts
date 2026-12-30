@@ -2,7 +2,7 @@
  * (keyboard/mono-pads.ts, keyboard/build-pads.ts). TIE has the colour a tied step has on the step row,
  * and shows a slide in the slide's; the others keep off those two.
  *
- * Chosen from the palette by eye on paper, not yet on the device. */
+ * On and off are clear at a glance on the device (the user, 2026-12-30). */
 
 import { C_BLACK, C_DARKGREY, C_LIGHTGREY, C_SLIDE, C_TIE, C_WHITE } from './colors.js';
 import { monoPadAt, type MonoLight } from '../keyboard/mono-pads.js';
