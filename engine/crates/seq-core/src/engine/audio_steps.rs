@@ -12,7 +12,8 @@
 //! (`ROOT`, 48) like tape, and a pad plays one at once.
 //!
 //! One voice per track: a new slice cuts the last. A hit plays from its
-//! slice's start until its gate or the slice's end, whichever comes first.
+//! slice's start until its gate, the slice's end or SIZE (ms), whichever
+//! comes first.
 //! Hits keep their own clock (`now`, ticks at the tempo), which runs while the
 //! transport is stopped too, so a pad sounds either way. `audio_position`
 //! reports a hit with where in its block it started (`jumped`) and ended
@@ -96,9 +97,14 @@ impl Engine {
         }
     }
 
+    /// The hit clock's speed.
+    fn ticks_per_second(&self) -> f64 {
+        self.clock.bpm_x100() as f64 * PPQN as f64 / (100.0 * 60.0)
+    }
+
     /// Each block, once the clock has moved (`fired` ticks), before its ticks.
     pub(super) fn audio_steps_block(&mut self, frames: u32, fired: u64) {
-        let tpf = self.clock.bpm_x100() as f64 * PPQN as f64 / (100.0 * 60.0 * self.clock.sample_rate().max(1) as f64);
+        let tpf = self.ticks_per_second() / self.clock.sample_rate().max(1) as f64;
         let s = &mut self.audio.steps;
         s.prev = s.now;
         s.now += frames as f64 * tpf;
@@ -220,7 +226,8 @@ impl Engine {
         } else {
             (a.speed() * ((h.note as f64 - ROOT as f64) / 12.0).exp2(), rl * tps, r0 * tps)
         };
-        let end = h.at + h.gate.unwrap_or(f64::MAX).min(size / speed);
+        let cut = a.size_ms().map_or(f64::MAX, |ms| ms as f64 / 1000.0 * self.ticks_per_second());
+        let end = h.at + h.gate.unwrap_or(f64::MAX).min(size / speed).min(cut);
         if end <= s.prev {
             return None;
         }
@@ -234,6 +241,7 @@ impl Engine {
             warp: 0,
             grain: a.grain,
             flux: a.flux,
+            filter: a.filter,
             jumped: (h.at >= s.prev).then_some(s.now - h.at),
             ends: (end <= s.now).then_some(s.now - end),
         })

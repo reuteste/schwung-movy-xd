@@ -14,6 +14,27 @@ far. Earlier work is summarised in the timeline below for context.
 
 ## [Unreleased]
 
+### Added
+
+- **Very short slices and a filter on audio tracks**
+  ([#3](https://github.com/reuteste/schwung-movy-xd/issues/3)). A third page,
+  `SHAPE`, one jog step after `SETUP`: `SIZE` ends a hit after a time, from `FULL`
+  down to 1 ms, and a filter (`LP`, `BP`, `HP`) with `RESO` opens or closes with
+  the loudness of the sound (`ENV`, `DEC`). Hold a step to lock `SIZE` or `CUT` on
+  it. An older version opens such a Set without these two.
+
+### Changed
+
+- **A fault inside is said and written down.** `SOUND ENGINE FAULT` or `A MODULE
+  HANGS` on the screen, and its place in `movy-glitch.log`. That log also keeps
+  errors of the screen part.
+
+### Fixed
+
+- **A fault while saving no longer takes the sound or the saving with it.** Only
+  that one job is lost, the open Set is saved again, and the sound never waits
+  for the disk.
+
 ## [0.41.0] — 2026-12-30
 
 ### Added

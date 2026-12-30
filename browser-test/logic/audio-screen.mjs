@@ -97,9 +97,9 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         eq('named', vm.name, 'EIGHTH 2');
         pads.audioPadEvent(LANE(1), false);
 
-        _log('\nTest: from the next slot the jog lands on SETUP');
+        _log('\nTest: from the next slot the jog lands on the last page');
         cp.audioClipLand(true);
-        eq('SETUP', cp.audioPageName(), 'SETUP');
+        eq('SHAPE', cp.audioPageName(), 'SHAPE');
         cp.audioClipLand(false);
         eq('from the left: PLAY', cp.audioPageName(), 'PLAY');
 
@@ -123,15 +123,17 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
 
         _log('\nTest: a cell is wide enough for what it says');
         const cellW = (n) => Math.floor(128 / n) - 2;
-        for (const [status, setup] of [['0,0,0,0,0,0,60,20,0,0,-1', false], ['0,0,0,0,0,0,60,20,0,0,-1', true], ['-47,-2400,1,0,0,2,200,20,0,0,-1', false],
-                                       ['-47,1255,1,1,0,2,200,20,0,0,-1', true], ['24,-1255,0,2,0,1,60,20,0,64,-1,16', false], ['0,0,0,3,0,0,60,20,0,64,-1,3,5', true]]) {
-            cp.resetAudioClipPage(); cp.audioClipLand(setup);
+        for (const [status, page] of [['0,0,0,0,0,0,60,20,0,0,-1', 0], ['0,0,0,0,0,0,60,20,0,0,-1', 1], ['-47,-2400,1,0,0,2,200,20,0,0,-1', 0],
+                                       ['-47,1255,1,1,0,2,200,20,0,0,-1', 1], ['24,-1255,0,2,0,1,60,20,0,64,-1,16', 0], ['0,0,0,3,0,0,60,20,0,64,-1,3,5', 1],
+                                       ['0,0,0,2,0,0,60,20,0,64,-1,16,5,0,0,80,20,0,40', 2], ['0,0,0,2,0,0,60,20,0,64,-1,16,5,1,1,113,100,-100,88', 2]]) {
+            cp.resetAudioClipPage();
+            for (let i = 0; i < page; i++) cp.audioClipJog(1);
             cp.audioClipStatus(status, 0);
             const cells = ce.audioCells(false);
             const wide = cells.filter((c) => Math.max(fontWidth(c.name), fontWidth(c.value)) > cellW(cells.length));
-            eq((setup ? 'SETUP ' : 'PLAY ') + cells.map((c) => c.value).join(' '), wide.map((c) => c.value).join(), '');
+            eq(cp.audioPageName() + ' ' + cells.map((c) => c.value).join(' '), wide.map((c) => c.value).join(), '');
         }
-        eq('an empty clip: nothing to turn', ce.audioCells(true).map((c) => c.value).join(''), '----');
+        eq('an empty clip: nothing to turn', ce.audioCells(true).map((c) => c.value).join(''), '------');
 
         _log('\nTest: Delete + a knob with nothing on it does nothing');
         eo.deleteButton(true);
@@ -143,7 +145,7 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
 
         _log('\nTest: a release after the page changed ends its own knob');
         cp.resetAudioClipPage();
-        cp.audioClipLand(true);   // SETUP
+        cp.audioClipJog(1);   // SETUP
         cp.audioClipTouch(0, true, 60_000);   // MODE
         ok('MODE is read out', (readout(60_000) ?? '').startsWith('MODE'));
         rt.seqHandleMidi([0x90, 16 + 4, 127], false);   // a held step: PLAY
@@ -175,7 +177,7 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         _log('\nTest: a HITS clip\'s slice count follows a SENS turn at once');
         cp.audioClipStatus('0,0,0,3,0,0,60,20,0,64,-1,16,5', T0 + 6000);
         cp.resetAudioClipPage();
-        cp.audioClipLand(true);
+        cp.audioClipJog(1);
         cp.audioClipTouch(3, true, 150_000);
         cp.audioClipTurn(3, 1, false, 150_000);   // SENS 6
         cp.audioClipStatus('0,0,0,3,0,0,60,20,0,64,-1,9,6', 150_100);

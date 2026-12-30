@@ -22,8 +22,10 @@ use crate::freeze::{Frozen, LoopAt, LoopMap, LIVE_COLS, XFADE};
 use crate::audio_input::{InputSet, LatencyProbe, IN_LATENCY};
 use crate::resample::{source, Taps};
 use crate::hits::Cuts;
+use crate::clip_filter::ClipFilter;
 use crate::warp::Voice;
 use crate::freeze_mem::{Ask, FreezeMem, Gone};
+use seq_core::clip::AudioFilter;
 use seq_core::engine::AudioPlay;
 use std::sync::Arc;
 
@@ -101,6 +103,10 @@ struct Trk {
     ends: Option<f64>,
     /// The level before this block's jump, which plays up to it.
     was_level: f32,
+    /// The clip's filter, what it is set to, and to what before this jump.
+    filter: ClipFilter,
+    fset: AudioFilter,
+    was_fset: AudioFilter,
     monitor: bool,
     gain: f32,
     /// INPUT, IN GAIN and MONITOR (audio_input.rs).
@@ -109,7 +115,7 @@ struct Trk {
 
 impl Default for Trk {
     fn default() -> Self {
-        Trk { buf: Buf::None, rec: None, cur: None, fading: None, at: None, jumped: None, ends: None, was_level: 1.0, monitor: false, gain: 1.0, level: 1.0, inp: InputSet::default() }
+        Trk { buf: Buf::None, rec: None, cur: None, fading: None, at: None, jumped: None, ends: None, was_level: 1.0, filter: ClipFilter::default(), fset: AudioFilter::default(), was_fset: AudioFilter::default(), monitor: false, gain: 1.0, level: 1.0, inp: InputSet::default() }
     }
 }
 
@@ -248,6 +254,7 @@ impl AudioBank {
         k.cur = None;
         k.fading = None;
         k.at = None;
+        k.filter = ClipFilter::default();
         k.monitor = false;
         if k.rec.take().is_some() || !matches!(k.buf, Buf::None) {
             self.drop_buf(t);
@@ -454,6 +461,7 @@ impl AudioBank {
             p.set_grain(a.grain, a.flux);
         }
         k.level = a.gain;
+        k.fset = a.filter;
         let len = take.frozen.map().len_ticks() as f64;
         k.at = Some(if lp.win_start + lp.win_len <= len + 0.5 {
             LoopAt { pos: lp.pos, win_start: lp.win_start, win_len: lp.win_len }
@@ -484,11 +492,31 @@ impl AudioBank {
             }
             None => out.fill(0),
         }
+        let split = k.jumped.map_or(0, |j| (out.len() / 2).saturating_sub(j.round() as usize));
+        let n = out.len().min(self.tail.len());
+        if k.filter.active(&k.fset) {
+            /* What fades out under it goes through it too: 6 ms of the open
+             * sound beside a closed filter is a click. */
+            if let Some(old) = k.fading.as_mut() {
+                old.render(&mut self.tail[..n], None, bpm);
+                for (o, s) in out.iter_mut().zip(&self.tail[..n]) {
+                    *o = o.saturating_add(*s);
+                }
+                live = true;
+                if !old.fading() {
+                    k.fading = None;
+                }
+            }
+            /* The settings change on the frame the new hit starts. */
+            let (before, after) = out.split_at_mut(split * 2);
+            live |= k.filter.run(before, &k.was_fset, rate);
+            live |= k.filter.run(after, &k.fset, rate);
+        }
+        k.was_fset = k.fset;
         /* A new level (a STEPS hit's velocity) starts with the jump; what
          * plays up to it keeps the old one. */
         let (g0, g1) = (if k.jumped.is_some() { k.was_level } else { k.level }, k.level);
         if g0 != 1.0 || g1 != 1.0 {
-            let split = k.jumped.map_or(0, |j| (out.len() / 2).saturating_sub(j.round() as usize));
             for (f, o) in out.chunks_exact_mut(2).enumerate() {
                 let g = if f < split { g0 } else { g1 };
                 o[0] = (o[0] as f32 * g).clamp(-32_768.0, 32_767.0) as i16;
@@ -496,7 +524,6 @@ impl AudioBank {
             }
         }
         k.was_level = k.level;
-        let n = out.len().min(self.tail.len());
         if let Some(old) = k.fading.as_mut() {
             old.render(&mut self.tail[..n], None, bpm);
             for (o, s) in out.iter_mut().zip(&self.tail[..n]) {

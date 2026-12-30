@@ -36,6 +36,7 @@ pub struct AudioPlay {
     /// TEXTURE's grain (ms) and flux (%).
     pub grain: u8,
     pub flux: u8,
+    pub filter: crate::clip::AudioFilter,
     /// Master ticks since a pad press landed in this block (audio_quant.rs),
     /// so the bank switches on that frame; None when none did.
     pub jumped: Option<f64>,
@@ -260,7 +261,7 @@ impl Engine {
         self.audio.repeats[t] = Some(Repeat { start: start as f64 * tps, len: len as f64 * tps, at });
     }
 
-    /// ` acl=<gain>,<cents>,<reverse>,<mode>,<offset>,<warp>,<grain>,<flux>,<sl_start>,<sl_len>,<sounding>,<slices>,<sens>`
+    /// ` acl=<gain>,<cents>,<reverse>,<mode>,<offset>,<warp>,<grain>,<flux>,<sl_start>,<sl_len>,<sounding>,<slices>,<sens>,<size>,<type>,<cutoff>,<reso>,<env>,<decay>`
     /// for the watched track's clip when it is an audio track, else nothing
     /// (the clip page; `sounding`: the STEPS slice playing, or -1; `slices`:
     /// how many a STEPS clip has, 16 but on a HITS clip), then on a HITS clip
@@ -274,6 +275,9 @@ impl Engine {
         let w = self.watch_track;
         let mut s = format!(" acl={},{},{},{},{},{},{},{},{},{},{},{},{}", a.gain, a.cents, a.reverse as u8, a.mode(), a.offset, a.warp, a.grain, a.flux,
                 a.sl_start, a.sl_len, self.audio_step_sounding(w), self.audio_slice_count(w, self.tracks[w].active_clip), a.sens);
+        for v in a.late_fields() {
+            s.push_str(&format!(",{v}"));
+        }
         /* X15: a HITS clip's slice starts for the screen's marks. */
         if let Some(h) = self.audio_hit_starts(w) {
             s.push_str(" ahs=");
@@ -366,7 +370,7 @@ impl Engine {
         let run = if a.warp > 0 { 1.0 } else { speed };
         let (num, den) = (c.scale_num.max(1) as f64, c.scale_den.max(1) as f64);
         let k = den / num;
-        let play = |at: LoopPos| AudioPlay { take: c.audio_take, at, speed, reverse: a.reverse, gain: a.factor(), warp: a.warp, grain: a.grain, flux: a.flux, jumped: self.audio_jumped(t), ends: None };
+        let play = |at: LoopPos| AudioPlay { take: c.audio_take, at, speed, reverse: a.reverse, gain: a.factor(), warp: a.warp, grain: a.grain, flux: a.flux, filter: a.filter, jumped: self.audio_jumped(t), ends: None };
         if let Some(r) = self.audio.repeats[t] {
             let rel = ((self.audio_elapsed(t, self.audio.shots[t].anchor) - r.at) * run).rem_euclid(r.len);
             return Some(play(LoopPos { slot, pos: (r.start + rel) * k, win_start: r.start * k, win_len: r.len * k }));
@@ -394,7 +398,7 @@ impl Engine {
             let run2 = if b.warp > 0 { 1.0 } else { b.speed() };
             let pos = start + (rs * run + (rel - rs).rem_euclid(len) * run2).rem_euclid(len);
             let p = play(LoopPos { slot, pos: pos * k, win_start: start * k, win_len: len * k });
-            return Some(AudioPlay { speed: b.speed(), reverse: b.reverse, gain: b.factor(), ..p });
+            return Some(AudioPlay { speed: b.speed(), reverse: b.reverse, gain: b.factor(), filter: b.filter, ..p });
         }
         let pos = start + (rel * run).rem_euclid(len);
         Some(play(LoopPos { slot, pos: pos * k, win_start: start * k, win_len: len * k }))

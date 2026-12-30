@@ -3,17 +3,19 @@
  * order of the knobs. A knob that does nothing in this mode shows a dash; while
  * a step is held, its locks show, marked. */
 
-import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart } from './audio-clip-state.js';
-import { audioLockKnob, audioLockRecValue, audioLockValue } from './audio-locks.js';
+import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, SIZES_MS } from './audio-clip-state.js';
+import { audioLockKnob, audioLockRecValue, audioLockValue, CUTOFF, SIZE } from './audio-locks.js';
 import { audioFluxShown, audioKnobLit, audioPageKnobs, SENS, TEXTURE } from './audio-clip-page.js';
 
 export interface AudioCell { name: string; value: string; lit: boolean; lock: boolean }
 
-/* A cell is 25 pixels wide on PLAY, 32 on SETUP. The mode is written out in the
+/* A cell is 25 pixels wide on PLAY, 32 on SETUP, 21 on SHAPE (whose values
+ * the header writes out while a knob is touched, `audioReading`). The mode is written out in the
  * header beside them. */
-const NAMES = ['GAIN', 'PITCH', 'REV', 'MODE', 'START', 'LEN', 'WARP', 'GRAIN', 'SENS'];
+const NAMES = ['GAIN', 'PITCH', 'REV', 'MODE', 'START', 'LEN', 'WARP', 'GRAIN', 'SENS', 'SIZE', 'TYPE', 'CUT', 'RESO', 'ENV', 'DEC'];
 const MODE_WORDS = ['LOOP', 'SHOT', 'STEPS', 'HITS'];
 const WARP_WORDS = ['OFF', 'BEATS', 'TEXT'];
+const TYPE_WORDS = ['OFF', 'LP', 'BP', 'HP'];
 const NONE = '-';
 const HITS = 3;
 const GAIN_MIN = -48;
@@ -32,6 +34,18 @@ function semis(cents: number): string {
     return cents > 1000 ? (cents / 100).toFixed(2) : signed(cents, (cents / 100).toFixed(cents < -1000 ? 1 : 2));
 }
 
+/** CUTOFF in Hz (movy-dsp clip_filter.rs `cutoff_hz`). */
+function hz(cutoff: number): string {
+    const f = 20 * Math.pow(1000, cutoff / 127);
+    return f < 1000 ? String(Math.round(f)) : (f / 1000).toFixed(f < 9950 ? 1 : 0) + 'K';
+}
+
+/** DECAY as a time (`decay_seconds`). */
+function decayTime(d: number): string {
+    const ms = 5 * Math.pow(400, d / 100);
+    return ms < 999.5 ? String(Math.round(ms)) : (ms / 1000).toFixed(1) + 'S';
+}
+
 function valueOf(k: number, lock: number | null): string {
     const clip = audioClipSettings();
     switch (k) {
@@ -43,6 +57,12 @@ function valueOf(k: number, lock: number | null): string {
         case 5: return bbs(audioRegionLen(), 0);
         case 6: return WARP_WORDS[clip.warp] ?? 'OFF';
         case 7: return clip.warp !== TEXTURE ? NONE : audioFluxShown() ? clip.flux + '%' : clip.grain + ' MS';
+        case SIZE: { const ms = SIZES_MS[lock ?? clip.size] ?? 0; return ms === 0 ? 'FULL' : String(ms); }
+        case 10: return TYPE_WORDS[clip.fType] ?? 'OFF';
+        case CUTOFF: return hz(lock ?? clip.cutoff);
+        case 12: return clip.reso + '%';
+        case 13: return signed(clip.env, String(clip.env));
+        case 14: return decayTime(clip.decay);
         default: return String(clip.sens);
     }
 }
@@ -53,8 +73,23 @@ export function audioCells(empty: boolean, nowMs = Date.now()): AudioCell[] {
         const lit = !empty && audioKnobLit(k, nowMs);
         const lock = audioLockKnob(k) ? audioLockRecValue(k) ?? audioLockValue(k) : null;
         /* SENS can be set ahead of HITS: its value shows under the finger. */
-        const off = empty || (k === SENS && audioClipMode() !== HITS && !lit);
+        const off = empty || (k === SENS && audioClipMode() !== HITS && !lit) || (k === SIZE && audioClipMode() === 0)
+            || (k > 10 && audioClipSettings().fType === 0 && !lit);
         return { name: k === 7 && lit && audioFluxShown() ? 'FLUX' : NAMES[k], value: off ? NONE : valueOf(k, lock),
                  lit, lock: !empty && lock !== null };
     });
+}
+
+/** The touched knob of SHAPE with its unit, for the header; null for none. */
+export function audioReading(nowMs = Date.now()): string | null {
+    const c = audioCells(false, nowMs).find((x) => x.lit);
+    if (!c || c.value === NONE) return null;
+    const plain = /^\d+$/.test(c.value);
+    switch (c.name) {
+        case 'SIZE': return plain ? c.value + ' MS' : c.value;
+        case 'DEC': return plain ? c.value + ' MS' : c.value.replace('S', ' S');
+        case 'CUT': return c.value.replace('K', ' K') + (plain ? ' HZ' : 'HZ');
+        case 'ENV': return c.value + '%';
+        default: return null;
+    }
 }

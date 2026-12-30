@@ -17,7 +17,7 @@ fn block(b: &mut AudioBank, input: i16, arm: Option<u32>, rec: Option<(usize, u3
 
 /// A clip with no settings: the take as recorded.
 fn plain(take: u32, at: LoopPos) -> AudioPlay {
-    AudioPlay { take, at, speed: 1.0, reverse: false, gain: 1.0, warp: 0, grain: 60, flux: 20, jumped: None, ends: None }
+    AudioPlay { take, at, speed: 1.0, reverse: false, gain: 1.0, warp: 0, grain: 60, flux: 20, filter: Default::default(), jumped: None, ends: None }
 }
 
 fn fpt() -> f64 {
@@ -421,7 +421,7 @@ fn warp_cost(warp: u8, name: &str) {
     for k in 0..blocks {
         let pos = ((k + 1) * N) as f64 * tpf;
         b.frame(&[], N, true, bpm, RATE, 0xFF, 0, |_| None, |_| None,
-                |t| Some(AudioPlay { take: t as u32 + 1, at: LoopPos { pos, ..win }, speed: 1.0, reverse: false, gain: 1.0, warp, grain: 60, flux: 20, jumped: None, ends: None }),
+                |t| Some(AudioPlay { take: t as u32 + 1, at: LoopPos { pos, ..win }, speed: 1.0, reverse: false, gain: 1.0, warp, grain: 60, flux: 20, filter: Default::default(), jumped: None, ends: None }),
                 |_, _| 4 * TICKS_PER_BAR);
         for t in 0..8 {
             b.render(t, &mut out);
@@ -498,4 +498,53 @@ fn a_hit_starts_and_ends_on_its_frames() {
     assert!(out[e * 2..].iter().all(|v| *v == 0), "silent after its end");
     run(&mut b, None, &mut out);
     assert!(out.iter().all(|v| *v == 0), "nothing left to fade");
+}
+
+/// Track 0 on a loud take, one block a call: `set` is what the sequencer asks.
+fn hit_bank() -> (AudioBank, f64) {
+    let mut b = AudioBank::new(4);
+    let map = LoopMap::new(TICKS_PER_BAR, BPM, RATE).unwrap();
+    let buf: Vec<i16> = (0..map.frames()).flat_map(|_| [20_000i16; 2]).collect();
+    assert!(b.install(Take::new(2, Frozen::from_samples(map, buf).unwrap(), &[])));
+    (b, (TICKS_PER_BAR / 2) as f64)
+}
+
+fn hit_block(b: &mut AudioBank, a: Option<AudioPlay>) -> (Vec<i16>, bool) {
+    let mut out = vec![0i16; N * 2];
+    b.frame(&[], N, true, BPM, RATE, 1, 0, |_| None, |_| None, |t| a.filter(|_| t == 0), |_, _| TICKS_PER_BAR);
+    let live = b.render(0, &mut out).unwrap();
+    (out, live)
+}
+
+/// SIZE 1 ms (issue 3): 44 frames, most of them at full level.
+#[test]
+fn a_hit_of_one_millisecond_keeps_its_middle() {
+    let (mut b, s) = hit_bank();
+    hit_block(&mut b, None);
+    let (f, e) = (40usize, 84usize);
+    let mut a = plain(2, LoopPos { slot: 0, pos: s + (N - f) as f64 / fpt(), win_start: s, win_len: 96.0 });
+    a.jumped = Some((N - f) as f64 / fpt());
+    a.ends = Some((N - e) as f64 / fpt());
+    let (out, _) = hit_block(&mut b, Some(a));
+    assert!(out[..f * 2].iter().chain(&out[e * 2..]).all(|v| *v == 0), "silent before and after");
+    assert!((f..e).filter(|i| out[i * 2] >= 19_900).count() >= 16, "{:?}", &out[f * 2..e * 2]);
+    let step = (f..e).map(|i| (out[i * 2] as i32 - out[(i - 1) * 2] as i32).abs()).max().unwrap();
+    assert!(step <= 2_000, "no click: a step of {step}");
+}
+
+/// The filter rings on after the hit and then lets the track go quiet.
+#[test]
+fn a_filtered_hit_rings_out_and_off_costs_nothing() {
+    let (mut b, s) = hit_bank();
+    let mut a = plain(2, LoopPos { slot: 0, pos: s + 88.0 / fpt(), win_start: s, win_len: 96.0 });
+    a.jumped = Some(88.0 / fpt());
+    a.ends = Some(44.0 / fpt());
+    a.filter = seq_core::clip::AudioFilter { ty: 2, cutoff: 70, reso: 90, env: 0, decay: 40 };
+    let (out, live) = hit_block(&mut b, Some(a));
+    assert!(live && out[..80].iter().all(|v| *v == 0));
+    let (next, live) = hit_block(&mut b, None);
+    assert!(live && next.iter().any(|v| v.abs() > 100), "rings on");
+    let n = (0..2_000).position(|_| !hit_block(&mut b, None).1).expect("ends");
+    assert!(n > 2, "after {n} blocks");
+    assert!(hit_block(&mut b, None).0.iter().all(|v| *v == 0));
 }

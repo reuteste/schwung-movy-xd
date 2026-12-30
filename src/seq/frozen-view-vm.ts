@@ -22,7 +22,7 @@ import { trackIsAudio } from '../track/track-type.js';
 import { audioInputLevel, audioWavesSeq } from './audio-track.js';
 import { audioClipSettings, audioPageName } from './audio-clip-page.js';
 import { audioClipMode, MODES } from './audio-clip-state.js';
-import { audioCells, type AudioCell } from './audio-cells.js';
+import { audioCells, audioReading, type AudioCell } from './audio-cells.js';
 import { audioHighlight, audioScreenSig, audioSliceBounds } from './audio-screen.js';
 import { audioLayout, audioPlayX, audioTakeLength } from './audio-view.js';
 
@@ -74,11 +74,14 @@ function selectedSlot(track: number): { slot: number; exists: boolean } {
 /** Where the wave ends. */
 export function waveBottom(vm: FrozenViewVM): number { return vm.cells ? WAVE_BOT_CELLS : WAVE_BOT; }
 
-/** The right of an audio track's header: what is pressed (X9), its input level
+/** The right of an audio track's header: what is pressed (X9), a SHAPE knob's
+ *  value while it is touched, its input level
  *  while armed, else the clip's mode. */
 function audioFact(track: number): string {
     const pressed = audioHighlight(track, audioTakeLength(track))?.label;
     if (pressed) return pressed;
+    const reading = audioTakeLength(track) > 0 ? audioReading() : null;
+    if (reading) return reading;
     const l = audioInputLevel();
     return l < 0 ? MODES[audioClipMode()] : 'IN ' + Math.min(100, Math.round(l / 10)) + '%';
 }

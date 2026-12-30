@@ -49,19 +49,24 @@ pub struct Lock {
     pub val: u8,
 }
 
-/// An audio clip's per-step GAIN, PITCH and REVERSE (R5 H): locks on lanes
+/// An audio clip's per-step GAIN, PITCH and REVERSE (R5 H), SIZE and the
+/// filter's CUTOFF: locks on lanes
 /// past the synth lanes, so copy, paste, Delete, undo and saving treat them
 /// as any lock. Values: GAIN and PITCH (semitones) offset by `AUDIO_LOCK_ZERO`,
-/// REVERSE 0 or 1. Read by the engine itself (engine/audio_locks.rs), never
+/// REVERSE 0 or 1, SIZE and CUTOFF as the clip has them. Read by the engine itself (engine/audio_locks.rs), never
 /// sent to a module.
 pub const AUDIO_LANE_GAIN: u8 = 100;
 pub const AUDIO_LANE_PITCH: u8 = 101;
 pub const AUDIO_LANE_REVERSE: u8 = 102;
+/// Past BEND_LANE: Sets saved before these have it at 103.
+pub const AUDIO_LANE_SIZE: u8 = 104;
+pub const AUDIO_LANE_CUTOFF: u8 = 105;
 pub const AUDIO_LOCK_ZERO: i32 = 64;
 
 /// One of the audio clip lanes.
 pub fn is_audio_lane(lane: usize) -> bool {
     (AUDIO_LANE_GAIN as usize..=AUDIO_LANE_REVERSE as usize).contains(&lane)
+        || lane == AUDIO_LANE_SIZE as usize || lane == AUDIO_LANE_CUTOFF as usize
 }
 
 /// A melodic clip's pitch bend (X8): one lock per step, the bend's top seven
@@ -192,11 +197,39 @@ pub struct AudioClip {
     /// HITS sensitivity (X17), 1..=9: which of the take's hit lists a HITS
     /// clip slices at (movy-dsp hits.rs). 5 is BEATS's.
     pub sens: u8,
+    /// How long a hit sounds at most (STEPS, HITS, ONE-SHOT): an index into
+    /// SIZES_MS, 0 = FULL (to the slice's end).
+    pub size: u8,
+    pub filter: AudioFilter,
+}
+
+/// SIZE's times in ms, from long to short; index 0 (FULL) has none.
+pub const SIZES_MS: [u16; 26] = [0, 500, 400, 300, 250, 200, 150, 120, 100, 80, 60, 50, 40, 30, 25, 20, 15, 12, 10, 8, 6, 5, 4, 3, 2, 1];
+
+/// An audio clip's filter (movy-dsp clip_filter.rs).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AudioFilter {
+    /// 0 OFF, 1 LP, 2 BP, 3 HP.
+    pub ty: u8,
+    /// 0..=127, 20 Hz to 20 kHz.
+    pub cutoff: u8,
+    /// 0..=100 %.
+    pub reso: u8,
+    /// How far the loudness opens it, -100..=100 %.
+    pub env: i8,
+    /// How slowly it follows a sound getting quieter, 0..=100.
+    pub decay: u8,
+}
+
+impl Default for AudioFilter {
+    fn default() -> Self {
+        AudioFilter { ty: 0, cutoff: 80, reso: 20, env: 0, decay: 40 }
+    }
 }
 
 impl Default for AudioClip {
     fn default() -> Self {
-        AudioClip { gain: 0, cents: 0, reverse: false, oneshot: false, steps: false, hits: false, sl_start: 0, sl_len: 0, offset: 0, warp: 0, grain: 60, flux: 20, sens: 5 }
+        AudioClip { gain: 0, cents: 0, reverse: false, oneshot: false, steps: false, hits: false, sl_start: 0, sl_len: 0, offset: 0, warp: 0, grain: 60, flux: 20, sens: 5, size: 0, filter: AudioFilter::default() }
     }
 }
 
@@ -210,12 +243,16 @@ impl AudioClip {
     pub const GRAIN_MIN: i32 = 10;
     pub const GRAIN_MAX: i32 = 200;
 
+    /// How many settings `set` knows.
+    pub const FIELDS: usize = 17;
+
     /// The longest slice region, in steps.
     pub const SL_MAX: i32 = 4096;
 
     /// Field `f` (0 gain, 1 cents, 2 reverse, 3 MODE: 0 LOOP, 1 ONE-SHOT,
     /// 2 STEPS, 3 HITS, 4 offset, 5 warp, 6 grain, 7 flux, 8 / 9 the slice region's
-    /// start / length, 10 SENS) set to `v`, clamped.
+    /// start / length, 10 SENS, 11 SIZE, 12.. the filter: type, cutoff, reso,
+    /// env, decay) set to `v`, clamped.
     pub fn set(&mut self, f: i32, v: i32) {
         match f {
             0 => self.gain = v.clamp(Self::GAIN_MIN, Self::GAIN_MAX) as i8,
@@ -233,6 +270,12 @@ impl AudioClip {
             8 => self.sl_start = v.clamp(0, Self::SL_MAX - 1) as u16,
             9 => self.sl_len = v.clamp(0, Self::SL_MAX) as u16,
             10 => self.sens = v.clamp(1, 9) as u8,
+            11 => self.size = v.clamp(0, SIZES_MS.len() as i32 - 1) as u8,
+            12 => self.filter.ty = v.clamp(0, 3) as u8,
+            13 => self.filter.cutoff = v.clamp(0, 127) as u8,
+            14 => self.filter.reso = v.clamp(0, 100) as u8,
+            15 => self.filter.env = v.clamp(-100, 100) as i8,
+            16 => self.filter.decay = v.clamp(0, 100) as u8,
             _ => {}
         }
     }
@@ -240,6 +283,17 @@ impl AudioClip {
     /// MODE: 0 LOOP, 1 ONE-SHOT, 2 STEPS, 3 HITS.
     pub fn mode(&self) -> u8 {
         if self.steps { 2 + self.hits as u8 } else { self.oneshot as u8 }
+    }
+
+    /// The settings from 11 on, as `set` numbers them.
+    pub fn late_fields(&self) -> [i32; Self::FIELDS - 11] {
+        let f = self.filter;
+        [self.size as i32, f.ty as i32, f.cutoff as i32, f.reso as i32, f.env as i32, f.decay as i32]
+    }
+
+    /// SIZE in ms, None for FULL.
+    pub fn size_ms(&self) -> Option<u16> {
+        SIZES_MS.get(self.size as usize).copied().filter(|&ms| ms > 0)
     }
 
     /// The take's speed for the pitch: 2^(cents/1200).

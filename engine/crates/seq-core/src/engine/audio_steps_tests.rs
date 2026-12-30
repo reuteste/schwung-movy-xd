@@ -162,3 +162,66 @@ fn rec_records_the_repeats_as_steps() {
     let n = e.tracks[1].clips[0].notes.iter().filter(|n| n.pitch == 36 + 7 && n.vel == 110).count();
     assert!(n >= 6, "a note a 1/16: {n}");
 }
+
+/// How long a pad's hit on slice 3 sounds, in frames at 44.1 kHz.
+fn hit_frames(setup: &str) -> f64 {
+    let mut e = steps_clip();
+    let mut out = Vec::new();
+    apply_batch(&mut e, setup, &mut out);
+    for _ in 0..4 {
+        e.advance_block(128, &mut out);   // a new tempo is taken over
+    }
+    apply_batch(&mut e, "ahit 1 3 127", &mut out);
+    let fpt = 44_100.0 * 60.0 * 100.0 / (e.clock.bpm_x100() as f64 * crate::PPQN as f64);
+    let (mut from, mut frames) = (None, 0.0);
+    for _ in 0..2_000 {
+        e.advance_block(128, &mut out);
+        frames += 128.0;
+        let Some(a) = e.audio_position(1) else { continue };
+        if let Some(j) = a.jumped {
+            from = Some(frames - j * fpt);
+        }
+        if let Some(x) = a.ends {
+            return frames - x * fpt - from.expect("began");
+        }
+    }
+    panic!("never ends");
+}
+
+#[test]
+fn size_ends_a_hit_after_its_time_at_any_tempo_pitch_and_direction() {
+    use crate::clip::SIZES_MS;
+    for bpm in [6_000, 18_000] {
+        for ms in [1u16, 2, 10] {
+            let i = SIZES_MS.iter().position(|&x| x == ms).unwrap();
+            for more in ["", ";aclip 1 1 1200", ";aclip 1 2 1"] {
+                let n = hit_frames(&format!("bpm {bpm};aclip 1 11 {i}{more}"));
+                let want = ms as f64 * 44.1;
+                assert!((n - want).abs() < 0.5, "{ms} ms at {bpm}{more}: {n} frames");
+            }
+        }
+    }
+    let full = hit_frames("bpm 12000");
+    assert!((full - 5512.5).abs() < 1.0, "FULL: the slice, a 1/16: {full}");
+    assert!((hit_frames("bpm 12000;aclip 1 11 1") - full).abs() < 1.0, "500 ms ends with the slice as before");
+}
+
+#[test]
+fn size_and_cutoff_lock_on_a_step_and_are_saved() {
+    let mut e = steps_clip();
+    let mut out = Vec::new();
+    apply_batch(&mut e, "aclip 1 12 1;aclip 1 13 90;aclip 1 14 55;aclip 1 15 -40;aclip 1 16 7;ltog 1 4 38 100;aset 1 104 4 25 1;aset 1 105 4 20 1;play", &mut out);
+    assert!(until(&mut e, 400, |e| e.audio_position(1).is_some()));
+    let a = e.audio_position(1).unwrap();
+    assert_eq!((a.filter.ty, a.filter.cutoff, a.filter.reso, a.filter.env, a.filter.decay), (1, 20, 55, -40, 7), "the step's CUTOFF, the clip's rest");
+    assert!(a.ends.is_some() || { e.advance_block(128, &mut out); e.audio_position(1).is_none_or(|a| a.ends.is_some()) }, "1 ms");
+    let s = crate::persist::serialize(&e);
+    let mut back = Engine::new(44100, 12000);
+    crate::persist::load(&mut back, &s);
+    assert_eq!(back.tracks[1].clips[0].audio, e.tracks[1].clips[0].audio, "{s}");
+    assert_eq!(back.tracks[1].clips[0].locks, e.tracks[1].clips[0].locks);
+    assert!(e.status().contains(",5,0,1,90,55,-40,7"), "{}", e.status());
+    // Untouched, the line is what an earlier version wrote.
+    let plain = crate::persist::serialize(&steps_clip());
+    assert!(plain.lines().any(|l| l == "at 1 0 5 0 0 0 2 0 0 60 20 0 16"), "{plain}");
+}

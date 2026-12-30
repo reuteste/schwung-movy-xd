@@ -457,12 +457,15 @@ pub struct Player {
     /// This block's STEPS hit ends on this frame: it fades out up to it,
     /// and nothing plays after (R5 F).
     end: Option<usize>,
+    /// Frames since the sound last began or jumped: a very short hit gets
+    /// a shorter fade-out.
+    age: usize,
 }
 
 impl Player {
     pub fn new(frozen: Frozen) -> Self {
         Player { frozen, cur: Cursor::default(), fade: None, rate: 1.0, continuing: false,
-                 speed: 1.0, reverse: false, mirror: None, jump: None, end: None }
+                 speed: 1.0, reverse: false, mirror: None, jump: None, end: None, age: 0 }
     }
 
     /// An audio clip's player: reads backwards when `reverse`.
@@ -548,7 +551,10 @@ impl Player {
         self.mirror = self.reverse.then(|| 2.0 * win.start + win.len - 1.0);
         let was = self.cur.pos;
         let mut k0 = 0;
+        let mut began = 0;
         if self.cur.sync(&map, &win, at.pos, span) {
+            self.age = 0;
+            began = jump.unwrap_or(0).min(frames);
             /* A start fades in from silence; a jump (a relaunch, a resync)
              * crosses from where it was. */
             self.fade = match (was, self.continuing) {
@@ -589,14 +595,18 @@ impl Player {
         self.apply_fade(out, k0);
         self.cur.advance(&win, span);
         if let Some(e) = end {
+            self.age += e.min(frames).saturating_sub(began);
             self.end_at(out, e.min(frames));
+        } else {
+            self.age = self.age.saturating_add(frames - began);
         }
     }
 
-    /// A STEPS hit ends on frame `e`: fade out up to it, silence after, and
-    /// forget the position, so the next hit starts from silence.
+    /// A STEPS hit ends on frame `e`: fade out up to it (over a quarter of it
+    /// at most: 1 ms is 44 frames), silence after, and forget the position,
+    /// so the next hit starts from silence.
     fn end_at(&mut self, out: &mut [i16], e: usize) {
-        let s = e.saturating_sub(XF_JUMP);
+        let s = e.saturating_sub(XF_JUMP.min(self.age / 4).max(1));
         for k in s..e {
             let g = (e - k) as f32 / (e - s) as f32;
             out[k * 2] = (out[k * 2] as f32 * g) as i16;

@@ -12,7 +12,7 @@ import { audioHitStartsFromHex, resetAudioHitStarts } from './audio-clip-state.j
 import { mlog } from '../log.js';
 import { AUTO_LANES } from './constants.js';
 
-const AUDIO_LANE_MIN = 100, AUDIO_LANE_MAX = 102;   // seq-core clip.rs AUDIO_LANE_*
+const AUDIO_LANES = [100, 101, 102, 104, 105];      // seq-core clip.rs AUDIO_LANE_*
 const BEND_LANE = 103;                              // seq-core clip.rs BEND_LANE
 import { activeFromStr, adoptLoopWindow, muteFromStr, occFromHex, legsFromStr, padMutesFromStr, seqState, sessionFromStr, songFromStr } from './state.js';
 import { rationalToIdx } from './clip-scale.js';
@@ -242,7 +242,7 @@ export function parseStatus(s: string, served = Infinity): void {
             if (val) for (const pair of val.split('.')) {
                 const [l, v] = pair.split(':').map(Number);
                 if (l >= 0 && l < AUTO_LANES) seqState.heldLocks.set(l, v);
-                else if (l >= AUDIO_LANE_MIN && l <= AUDIO_LANE_MAX) seqState.heldAudioLocks.set(l, v);
+                else if (AUDIO_LANES.includes(l)) seqState.heldAudioLocks.set(l, v);
                 else if (l === BEND_LANE) seqState.holdBend = v;   // X8
             }
         }

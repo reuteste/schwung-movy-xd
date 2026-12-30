@@ -102,11 +102,19 @@ fn write_clip(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Resul
             write!(s, "at {} {} {}", ti, ci, c.audio_take)?;
             if a != crate::clip::AudioClip::default() {
                 write!(s, " {} {} {} {} {} {} {} {}", a.gain, a.cents, a.reverse as u8, a.mode(), a.offset, a.warp, a.grain, a.flux)?;
-                if a.sl_len > 0 || a.sens != 5 {
+                let late = a.late_fields();
+                let has_late = late != crate::clip::AudioClip::default().late_fields();
+                if a.sl_len > 0 || a.sens != 5 || has_late {
                     write!(s, " {} {}", a.sl_start, a.sl_len)?;
                 }
-                if a.sens != 5 {
+                if a.sens != 5 || has_late {
                     write!(s, " {}", a.sens)?;
+                }
+                // SIZE and the filter: a version before them reads up to SENS.
+                if has_late {
+                    for v in late {
+                        write!(s, " {v}")?;
+                    }
                 }
             }
             s.push('\n');
@@ -277,14 +285,14 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
             Some("cl") => load_clip(engine, &mut it),
             Some("at") => {
                 // at <track> <slot> <take> [gain cents reverse mode offset warp grain flux
-                // [sl_start sl_len [sens]]] — an audio clip's recording and how it plays.
+                // [sl_start sl_len [sens [size type cutoff reso env decay]]]] — an audio clip's recording and how it plays.
                 let n: Vec<i64> = it.filter_map(|x| x.parse().ok()).collect();
                 if let [track, slot, take, ref rest @ ..] = n[..] {
                     let (t, s) = (track as usize, slot as usize);
                     if t < engine.tracks.len() && s < crate::track::CLIPS_PER_TRACK && take > 0 && take <= u32::MAX as i64 {
                         let c = &mut engine.tracks[t].clips[s];
                         c.audio_take = take as u32;
-                        for (f, v) in rest.iter().take(11).enumerate() {
+                        for (f, v) in rest.iter().take(crate::clip::AudioClip::FIELDS).enumerate() {
                             c.audio.set(f as i32, (*v).clamp(-10_000, 10_000) as i32);
                         }
                         engine.audio.saw_take(take as u32);

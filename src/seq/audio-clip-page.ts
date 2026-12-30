@@ -1,17 +1,21 @@
 /* audio-clip-page.ts — the knobs on an AUDIO track's waveform view (R5).
  *
- * Two pages (X9), the jog turning from PLAY to SETUP before it moves on to
- * the next slot. PLAY is what a step can lock or you play with: 1 GAIN,
- * 2 PITCH (tape), 3 REVERSE, 4 START and 5 LENGTH of the region it plays.
+ * Three pages (X9), the jog turning from PLAY to SETUP to SHAPE before it
+ * moves on to the next slot. PLAY is what a step can lock or you play with:
+ * 1 GAIN, 2 PITCH (tape), 3 REVERSE, 4 START and 5 LENGTH of the region it
+ * plays.
  * SETUP is set once a clip: 1 MODE (LOOP / ONE-SHOT / STEPS / HITS), 2 WARP
  * (OFF = tape; BEATS and TEXTURE keep the pitch at any tempo), 3 GRAIN
  * (TEXTURE only; Shift: FLUX), 4 SENS (HITS: how quiet a hit may be, X17).
- * While a step is held, PLAY shows. Below, knobs go by their LOGICAL index
+ * SHAPE: 1 SIZE (how long a hit sounds at most, FULL down to 1 ms; not in
+ * LOOP), then the filter: 2 TYPE (OFF / LP / BP / HP), 3 CUTOFF, 4 RESO,
+ * 5 ENV (how far the loudness opens it, or closes it), 6 DECAY.
+ * While a step is held, PLAY shows, or SHAPE if that was up. Below, knobs go by their LOGICAL index
  * (KNOB_NAMES); `logical` maps a physical knob on the page to it. START / LENGTH are the region
  * (audio-clip-state.ts): the clip's loop window, or a STEPS clip's slices.
  * Shift + turn: PITCH in cents, START / LENGTH in whole bars.
  *
- * With steps held, GAIN, PITCH and REVERSE lock those steps instead
+ * With steps held, GAIN, PITCH, REVERSE, SIZE and CUTOFF lock those steps instead
  * (audio-locks.ts, R5 H).
  *
  * Each turn is one undo step per touch (`aclip` / `loop`, both engine edits).
@@ -23,8 +27,8 @@ import { trackIsAudio } from '../track/track-type.js';
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { audioWave } from './audio-track.js';
 import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, audioSetField, audioSetRegion, audioWriteField,
-         MODES, resetAudioClipState } from './audio-clip-state.js';
-import { audioLockClear, audioLockKnob, audioLockRecRelease, audioLockTurn } from './audio-locks.js';
+         MODES, resetAudioClipState, SIZES_MS, type AudioClipSettings } from './audio-clip-state.js';
+import { audioLockClear, audioLockKnob, audioLockRecRelease, audioLockTurn, CUTOFF, SIZE } from './audio-locks.js';
 import { deleteActive, markDeleteActed } from './edit-ops.js';
 import { seqState } from './state.js';
 import { anyStepHeld } from './step-edit.js';
@@ -33,9 +37,13 @@ export { audioClipSettings, audioClipStatus, audioRegionLen, audioRegionStart, a
 export type { AudioClipSettings } from './audio-clip-state.js';
 
 /* Written out, for the undo toast; the cells have shorter ones (audio-cells.ts). */
-const KNOB_NAMES = ['GAIN', 'PITCH', 'REVERSE', 'MODE', 'START', 'LENGTH', 'WARP', 'GRAIN', 'SENS'];
-const PAGES = [[0, 1, 2, 4, 5], [3, 6, 7, 8]];   // PLAY, SETUP: logical knobs
-const PAGE_NAMES = ['PLAY', 'SETUP'];
+const KNOB_NAMES = ['GAIN', 'PITCH', 'REVERSE', 'MODE', 'START', 'LENGTH', 'WARP', 'GRAIN', 'SENS',
+                    'SIZE', 'FILTER', 'CUTOFF', 'RESO', 'ENV', 'DECAY'];
+/* PLAY, SETUP, SHAPE: logical knobs. SIZE and CUTOFF: audio-locks.ts. */
+const PAGES = [[0, 1, 2, 4, 5], [3, 6, 7, 8], [SIZE, 10, CUTOFF, 12, 13, 14]];
+const PAGE_NAMES = ['PLAY', 'SETUP', 'SHAPE'];
+const SHAPE = 2;
+export const FILTER_TYPES = 4;   // OFF, LP, BP, HP
 export const SENS = 8;
 const SENS_MIN = 1, SENS_MAX = 9;
 const WARPS = 3;   // OFF, BEATS, TEXTURE
@@ -63,23 +71,25 @@ export function audioClipPageActive(): boolean {
     return trackIsAudio(t) && CHAIN_SLOTS[appState.trackChainIndex[t]]?.componentKey === 'synth';
 }
 
-/** The page on screen: PLAY while a step is held. */
-export function audioClipPage(): number { return anyStepHeld() ? 0 : page; }
+/** The page on screen: one with locks while a step is held. */
+export function audioClipPage(): number { return anyStepHeld() && page !== SHAPE ? 0 : page; }
 export function audioPageName(): string { return PAGE_NAMES[audioClipPage()]; }
 
 /** Physical knob `k` on the page shown, as a logical knob; -1 for none. */
 function logical(k: number): number { return PAGES[audioClipPage()][k] ?? -1; }
 
-/** The jog on the page: PLAY → SETUP, SETUP → PLAY. False when it moves on
+/** The jog on the page: PLAY, SETUP, SHAPE. False when it moves on
  *  to the next slot instead (or the page is not on screen). */
 export function audioClipJog(dir: number): boolean {
     if (!audioClipPageActive() || anyStepHeld()) return false;
-    if ((dir > 0 && page === 0) || (dir < 0 && page === 1)) { page = dir > 0 ? 1 : 0; return true; }
-    return false;
+    const to = page + Math.sign(dir);
+    if (to < 0 || to >= PAGES.length || to === page) return false;
+    page = to;
+    return true;
 }
 
 /** Arriving on the page from the next slot lands on its last page. */
-export function audioClipLand(fromRight: boolean): void { page = fromRight ? 1 : 0; }
+export function audioClipLand(fromRight: boolean): void { page = fromRight ? PAGES.length - 1 : 0; }
 
 /** The page's knobs from left to right, as logical ones. */
 export function audioPageKnobs(): number[] { return PAGES[audioClipPage()]; }
@@ -114,12 +124,18 @@ export function audioClipTouch(knob: number, on: boolean, nowMs = Date.now()): b
     touchedAs.set(knob, k);
     /* Delete + a knob is the knob's gesture, never the clip's delete. */
     if (deleteActive()) {
-        if (k >= 0 && k < 3) audioLockClear(appState.activeTrack.index, k);
+        if (k >= 0) audioLockClear(appState.activeTrack.index, k);
         markDeleteActed();
         return true;
     }
     if (k >= 0 && (k !== 7 || audioClipSettings().warp === TEXTURE)) touched.add(k);
     return true;
+}
+
+function writeClamped(t: number, f: number, key: 'size' | 'fType' | 'cutoff' | 'reso' | 'env' | 'decay', d: number,
+                      lo: number, hi: number, clip: AudioClipSettings, nowMs: number): void {
+    const v = Math.max(lo, Math.min(hi, clip[key] + d));
+    if (v !== clip[key]) audioWriteField(t, f, v, { ...clip, [key]: v }, nowMs);
 }
 
 /** A knob turn on the page; false when the page is not on screen. */
@@ -131,6 +147,7 @@ export function audioClipTurn(knob: number, delta: number, shift: boolean, nowMs
     if (k < 0 || takeSteps <= 0 || delta === 0) return true;
     const clip = audioClipSettings();
     if (k === 7 && clip.warp !== TEXTURE) return true;
+    if (k === SIZE && audioClipMode() === 0) return true;
     if (audioLockKnob(k)) {
         audioLockTurn(t, k, delta, clip);
         shown = { knob: k, until: nowMs + SHOW_MS };
@@ -152,6 +169,19 @@ export function audioClipTurn(knob: number, delta: number, shift: boolean, nowMs
         const f = shift ? Math.max(0, Math.min(100, clip.flux + delta))
                         : Math.max(GRAIN_MIN, Math.min(GRAIN_MAX, clip.grain + delta * (clip.grain < 50 ? 1 : 5)));
         if (f !== (shift ? clip.flux : clip.grain)) audioWriteField(t, shift ? 7 : 6, f, shift ? { ...clip, flux: f } : { ...clip, grain: f }, nowMs);
+    } else if (k === SIZE) {
+        /* Left is shorter: the list runs from long to short. */
+        writeClamped(t, 11, 'size', -Math.sign(delta), 0, SIZES_MS.length - 1, clip, nowMs);
+    } else if (k === 10) {
+        writeClamped(t, 12, 'fType', Math.sign(delta), 0, FILTER_TYPES - 1, clip, nowMs);
+    } else if (k === CUTOFF) {
+        writeClamped(t, 13, 'cutoff', delta, 0, 127, clip, nowMs);
+    } else if (k === 12) {
+        writeClamped(t, 14, 'reso', delta, 0, 100, clip, nowMs);
+    } else if (k === 13) {
+        writeClamped(t, 15, 'env', delta, -100, 100, clip, nowMs);
+    } else if (k === 14) {
+        writeClamped(t, 16, 'decay', delta, 0, 100, clip, nowMs);
     } else if (k === SENS) {
         const v = Math.max(SENS_MIN, Math.min(SENS_MAX, clip.sens + Math.sign(delta)));
         if (v !== clip.sens) audioWriteField(t, 10, v, { ...clip, sens: v }, nowMs);

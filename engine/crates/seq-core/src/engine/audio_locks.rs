@@ -1,4 +1,4 @@
-//! Per-step GAIN, PITCH and REVERSE on an audio clip (R5 H).
+//! Per-step GAIN, PITCH, REVERSE, SIZE and CUTOFF on an audio clip (R5 H).
 //!
 //! The locks are clip locks on lanes past the synth lanes (clip.rs
 //! `AUDIO_LANE_*`), set by holding a step and turning the clip page's knobs.
@@ -9,7 +9,7 @@
 //! step's frame (`jumped`).
 
 use super::Engine;
-use crate::clip::{AudioClip, Lock, AUDIO_LANE_GAIN, AUDIO_LANE_PITCH, AUDIO_LANE_REVERSE, AUDIO_LOCK_ZERO};
+use crate::clip::{AudioClip, AudioFilter, Lock, AUDIO_LANE_CUTOFF, AUDIO_LANE_GAIN, AUDIO_LANE_PITCH, AUDIO_LANE_REVERSE, AUDIO_LANE_SIZE, AUDIO_LOCK_ZERO, SIZES_MS};
 use crate::track::NUM_TRACKS;
 use crate::TICKS_PER_STEP;
 
@@ -19,6 +19,8 @@ pub struct AudioLocks {
     gain: Option<i8>,
     cents: Option<i16>,
     reverse: Option<bool>,
+    size: Option<u8>,
+    cutoff: Option<u8>,
 }
 
 impl AudioLocks {
@@ -31,6 +33,8 @@ impl AudioLocks {
                 AUDIO_LANE_GAIN => a.gain = Some(v.clamp(AudioClip::GAIN_MIN, AudioClip::GAIN_MAX) as i8),
                 AUDIO_LANE_PITCH => a.cents = Some((v * 100).clamp(-AudioClip::CENTS_MAX, AudioClip::CENTS_MAX) as i16),
                 AUDIO_LANE_REVERSE => a.reverse = Some(l.val != 0),
+                AUDIO_LANE_SIZE => a.size = Some(l.val.min(SIZES_MS.len() as u8 - 1)),
+                AUDIO_LANE_CUTOFF => a.cutoff = Some(l.val.min(127)),
                 _ => {}
             }
         }
@@ -47,6 +51,8 @@ impl AudioLocks {
             gain: self.gain.unwrap_or(a.gain),
             cents: self.cents.unwrap_or(a.cents),
             reverse: self.reverse.unwrap_or(a.reverse),
+            size: self.size.unwrap_or(a.size),
+            filter: AudioFilter { cutoff: self.cutoff.unwrap_or(a.filter.cutoff), ..a.filter },
             ..a
         }
     }

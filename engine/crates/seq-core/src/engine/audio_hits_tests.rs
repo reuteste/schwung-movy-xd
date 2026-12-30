@@ -75,7 +75,7 @@ fn sens_is_per_clip_and_saved() {
     assert_eq!(e.audio_hits_take(1), Some((5, 8)), "X17: the clip's SENS picks the hit list");
     apply_batch(&mut e, "aclip 1 10 99", &mut out);
     assert_eq!(e.tracks[1].active().audio.sens, 9, "clamped");
-    assert!(e.status().split(' ').any(|x| x.starts_with("acl=") && x.ends_with(",9")), "in acl");
+    assert!(e.status().split(' ').any(|x| x.strip_prefix("acl=").is_some_and(|v| v.split(',').nth(12) == Some("9"))), "in acl");
     let s = crate::persist::serialize(&e);
     let mut back = Engine::new(44100, 12000);
     crate::persist::load(&mut back, &s);

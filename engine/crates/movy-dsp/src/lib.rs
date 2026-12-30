@@ -8,6 +8,7 @@ mod audio_files;
 mod audio_import;
 mod block_prof;
 mod click;
+mod clip_filter;
 mod pad_latency;
 mod faults;
 mod ffi;

@@ -3,7 +3,8 @@
  * clip plays.
  *
  * The engine reports them as `acl=<gain>,<cents>,<rev>,<mode>,<off>,<warp>,
- * <grain>,<flux>,<sl start>,<sl len>,<sounding>,<slices>,<sens>`; a value written here wins over
+ * <grain>,<flux>,<sl start>,<sl len>,<sounding>,<slices>,<sens>,<size>,
+ * <filter type>,<cutoff>,<reso>,<env>,<decay>`; a value written here wins over
  * a report for a moment, so the display does not jump back while the engine
  * catches up. MODE is LOOP, ONE-SHOT, STEPS (R5 F) or HITS (R5 I): a STEPS
  * clip cut at its recording's hits, into `slices` slices (16 at most).
@@ -19,15 +20,19 @@ import { seqState } from './state.js';
 export type AudioClipSettings = { gain: number; cents: number; reverse: boolean; oneshot: boolean; steps: boolean;
                                   offset: number; warp: number; grain: number; flux: number;
                                   slStart: number; slLen: number; sounding: number;
-                                  hits: boolean; slices: number; sens: number };
+                                  hits: boolean; slices: number; sens: number;
+                                  size: number; fType: number; cutoff: number; reso: number; env: number; decay: number };
 
 export const MODES = ['LOOP', 'ONE-SHOT', 'STEPS', 'HITS'];
 export const STEPS_MODE = 2;
 export const HITS_MODE = 3;
 const SLICES = 16;
+/** SIZE in ms, from long to short; 0 = FULL, to the end of the slice (seq-core clip.rs SIZES_MS). */
+export const SIZES_MS = [0, 500, 400, 300, 250, 200, 150, 120, 100, 80, 60, 50, 40, 30, 25, 20, 15, 12, 10, 8, 6, 5, 4, 3, 2, 1];
 const DEFAULTS: AudioClipSettings = { gain: 0, cents: 0, reverse: false, oneshot: false, steps: false, offset: 0, warp: 0,
                                       grain: 60, flux: 20, slStart: 0, slLen: 0, sounding: -1,
-                                      hits: false, slices: SLICES, sens: 5 };
+                                      hits: false, slices: SLICES, sens: 5,
+                                      size: 0, fType: 0, cutoff: 80, reso: 20, env: 0, decay: 40 };
 const STEPS_PER_BAR = 16;
 const HOLD_MS = 500;
 
@@ -36,7 +41,8 @@ let wroteAt = -1e9;
 
 /** `acl=`: the watched audio clip's settings. */
 export function audioClipStatus(val: string, nowMs = Date.now()): void {
-    const [g, c, r, o, f, w, gr, fx, ss, sl, snd, n, se] = val.split(',').map(Number);
+    const [g, c, r, o, f, w, gr, fx, ss, sl, snd, n, se, sz, ft, cu, re, en, de] = val.split(',').map(Number);
+    const or = (v: number, d: number): number => (Number.isFinite(v) ? v : d);
     const sounding = Number.isFinite(snd) ? snd : -1;
     const slices = Number.isFinite(n) ? n : SLICES;
     /* While a write settles, only what the engine alone works out is taken:
@@ -46,7 +52,9 @@ export function audioClipStatus(val: string, nowMs = Date.now()): void {
     clip = { gain: g || 0, cents: c || 0, reverse: r === 1, oneshot: o === 1, steps: o >= STEPS_MODE, offset: f || 0, warp: w || 0,
              grain: gr || DEFAULTS.grain, flux: Number.isFinite(fx) ? fx : DEFAULTS.flux,
              slStart: ss || 0, slLen: sl || 0, sounding, hits: o === HITS_MODE, slices,
-             sens: se >= 1 && se <= 9 ? se : DEFAULTS.sens };
+             sens: se >= 1 && se <= 9 ? se : DEFAULTS.sens,
+             size: or(sz, DEFAULTS.size), fType: or(ft, DEFAULTS.fType), cutoff: or(cu, DEFAULTS.cutoff),
+             reso: or(re, DEFAULTS.reso), env: or(en, DEFAULTS.env), decay: or(de, DEFAULTS.decay) };
 }
 
 export function audioClipSettings(): AudioClipSettings { return clip; }
