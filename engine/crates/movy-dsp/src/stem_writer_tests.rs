@@ -11,7 +11,11 @@ fn tmp(name: &str) -> PathBuf {
 
 fn arm(dir: &Path, master: bool) -> Arm {
     Arm { dir: dir.to_path_buf(), master, set: "My \"Set\"".into(),
-          names: vec!["Bass/Sub".into(), "".into(), "Keys".into()], colors: vec!["#112233".into()], patterns: Vec::new() }
+          names: vec!["Bass/Sub".into(), "".into(), "Keys".into()], colors: vec!["#112233".into()], scenes: Vec::new() }
+}
+
+fn scene(number: u32, patterns: &[f64]) -> Scene {
+    Scene { number, patterns: patterns.to_vec() }
 }
 
 fn block(seq: u64, chans: &[(usize, i16)]) -> Box<Block> {
@@ -103,17 +107,16 @@ fn a_tempo_that_moves_leaves_the_clips_unwarped() {
 fn an_export_loops_every_pattern_in_the_session() {
     let bar = seq_core::TICKS_PER_BAR as f64;
     /* 1, 4 and 3 bars, and a clip at a third more speed; no clip on track 5. */
-    let a = Arm { patterns: vec![bar, 4.0 * bar, 3.0 * bar, 2.0 * bar * 3.0 / 4.0, 0.0], ..Arm::default() };
+    let a = scene(1, &[bar, 4.0 * bar, 3.0 * bar, 2.0 * bar * 3.0 / 4.0, 0.0]);
     assert_eq!([0, 1, 2, 3].map(|c| a.pattern(c).unwrap()), [(16.0, 16.0), (16.0, 16.0), (12.0, 12.0), (18.0, 12.0)],
                "whole turns, the last ones, after a turn at least");
     assert_eq!([4, CH_RETURN0, CH_MASTER].map(|c| a.pattern(c)), [Some((16.0, 16.0)); 3], "no pattern of its own: the longest");
-    assert_eq!(Arm::default().pattern(0), None, "a recorded take");
 
     let step = bar / 16.0;
     let set = |blocks: u64, moves: bool| {
         let dir = tmp("session");
         std::fs::create_dir_all(&dir).unwrap();
-        let a = Arm { patterns: vec![step, 0.0, 2.0 * step], ..arm(&dir, true) };
+        let a = Arm { scenes: vec![scene(1, &[step, 0.0, 2.0 * step])], ..arm(&dir, true) };
         let mut t = Take::new(&a, 44_100);
         for i in 0..blocks {
             let mut b = block(i, &[(0, 5), (2, 9), (CH_MASTER, 5)]);
@@ -124,21 +127,55 @@ fn an_export_loops_every_pattern_in_the_session() {
         assert_eq!(t.finish(0).code, "done");
         let x = crate::live_set::tests::unpack(&std::fs::read(dir.join("My _Set_.als")).unwrap());
         let _ = std::fs::remove_dir_all(&dir);
-        [x.matches("<ClipSlot><Value><AudioClip ").count(), x.matches("<Events><AudioClip ").count()]
+        assert!(dir.file_name().is_some() && !x.contains("<Events><AudioClip "), "none in the Arrangement");
+        ["<ClipSlot><Value><AudioClip ", "<LoopOn Value=\"true\"/>"].map(|k| x.matches(k).count())
     };
     /* Two passes of two steps at 120 BPM: 22050 frames. */
-    assert_eq!(set(173, false), [3, 0]);
-    assert_eq!(set(150, false), [0, 3], "stopped before its end: as it was recorded");
-    assert_eq!(set(173, true), [0, 3], "Live loops nothing at a tempo that moves");
+    assert_eq!(set(173, false), [3, 3]);
+    assert_eq!(set(150, false), [3, 0], "stopped before its end: they play once");
+    assert_eq!(set(173, true), [3, 0], "Live loops nothing at a tempo that moves");
+}
+
+#[test]
+fn every_scene_has_files_of_its_own_and_a_row_in_the_set() {
+    let dir = tmp("scenes");
+    std::fs::create_dir_all(&dir).unwrap();
+    let step = seq_core::TICKS_PER_BAR as f64 / 16.0;
+    let a = Arm { scenes: vec![scene(1, &[step]), scene(3, &[step, 0.0, 2.0 * step])], ..arm(&dir, true) };
+    let mut t = Take::new(&a, 44_100);
+    /* Two passes of one step at 120 BPM: 11025 frames; of two: 22050. */
+    for i in 0..87 {
+        t.block(&block(i, &[(0, 5), (CH_MASTER, 5)]));
+    }
+    t.end_scene();
+    for i in 0..173 {
+        t.block(&block(i, &[(0, 6), (2, 9), (CH_MASTER, 15)]));
+    }
+    let done = t.finish(0);
+    assert_eq!((done.code, done.stems), ("done", 2), "two tracks, however many files");
+    let first = wav(&dir.join("01 Bass_Sub - scene 1.wav"));
+    let third = wav(&dir.join("01 Bass_Sub - scene 3.wav"));
+    assert_eq!((first.len(), first[0], third.len(), third[0]), (87 * 256, 5, 173 * 256, 6), "each from its own top");
+    assert!(!dir.join("03 Keys - scene 1.wav").exists() && dir.join("03 Keys - scene 3.wav").exists());
+    assert!(dir.join("master - scene 1.wav").exists() && dir.join("master - scene 3.wav").exists());
+    let j = crate::mini_json::parse(&std::fs::read_to_string(dir.join("export.json")).unwrap()).expect("valid JSON");
+    let scenes = j.get("scenes").unwrap().as_arr();
+    let num = |i: usize, k: &str| scenes[i].get(k).and_then(|v| v.as_u64()).unwrap();
+    assert_eq!([num(0, "scene"), num(0, "length_samples"), num(1, "scene"), num(1, "length_samples")], [1, 87 * 128, 3, 173 * 128]);
+    assert_eq!([0, 1].map(|i| scenes[i].get("stems").unwrap().as_arr().len()), [2, 3]);
+    let x = crate::live_set::tests::unpack(&std::fs::read(dir.join("My _Set_.als")).unwrap());
+    assert_eq!(["<AudioTrack ", "<ClipSlot><Value><AudioClip ", "<LoopOn Value=\"true\"/>", "<Scene Id="].map(|k| x.matches(k).count()), [3, 5, 5, 2]);
+    assert!(x.contains("<Name Value=\"Scene 1\"/>") && x.contains("<Name Value=\"Scene 3\"/>"));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn an_export_needs_a_clip() {
     let (dir, mut ctl) = (tmp("noclip"), StemCtl::default());
     let val = format!("1\t{}\tX", dir.display());
-    ctl.arm_export(&val, 44_100, |_| Some(u64::MAX), vec![0.0; 16], false);
+    ctl.arm_export(&val, 44_100, |_| Some(u64::MAX), vec![scene(1, &[0.0; 16])], false);
     assert!(ctl.status(&StemTap::default(), 44_100).contains(":noclip:"));
-    ctl.arm_export(&val, 44_100, |_| Some(u64::MAX), vec![96.0], true);
+    ctl.arm_export(&val, 44_100, |_| Some(u64::MAX), vec![scene(1, &[96.0])], true);
     assert!(ctl.status(&StemTap::default(), 44_100).contains(":playing:"));
     assert!(!dir.exists());
 }
@@ -220,23 +257,32 @@ fn a_take_runs_from_the_downbeat_to_the_stop() {
 fn live_out() {
     let root = PathBuf::from(std::env::var("MOVY_LIVE_OUT").expect("MOVY_LIVE_OUT"));
     /* 32 beats: for an export, twice 16. */
-    let export: Vec<f64> = [4.0, 16.0, 12.0].map(|b| b * seq_core::PPQN as f64).to_vec();
-    for (name, tracks, bpm, moves, patterns) in [("Few & Süd", 3usize, 9_350u32, false, vec![]), ("Moving", 2, 12_000, true, vec![]),
-                                                 ("Many", 16, 17_400, false, vec![]), ("Patterns", 3, 12_000, false, export)] {
+    let export = |n| scene(n, &[4.0, 16.0, 12.0].map(|b| b * seq_core::PPQN as f64));
+    for (name, tracks, bpm, moves, scenes) in [("Few & Süd", 3usize, 9_350u32, false, vec![]), ("Moving", 2, 12_000, true, vec![]),
+                                                 ("Many", 16, 17_400, false, vec![]), ("Patterns", 3, 12_000, false, vec![export(1)]),
+                                                 ("Scenes", 3, 12_000, false, vec![export(1), export(2), export(5)]),
+                                                 ("Cut", 3, 12_000, false, vec![export(1), export(2)]), ("Moving scenes", 2, 12_000, true, vec![export(1), export(2)])] {
         let dir = root.join(name);
         std::fs::create_dir_all(&dir).unwrap();
         let names = (0..MOVY_CHAINS).map(|i| ["Bass & <Sub>", "", "Süd \"Ö\""].get(i).map_or(format!("Lane {i}"), |s| s.to_string())).collect();
         let colors = (0..MOVY_CHAINS).map(|i| ["65", "7", "95", "23", "9", "2", "3", "69"][i % 8].to_string()).collect();
-        let a = Arm { dir, master: true, set: name.into(), names, colors, patterns };
+        let a = Arm { dir, master: true, set: name.into(), names, colors, scenes };
+        let rounds = a.scenes.len().max(1);
         let mut t = Take::new(&a, 44_100);
         let beat = 44_100.0 * 6_000.0 / bpm as f64;
-        for s in 0..(beat * 32.0 / 128.0) as u64 + 2 {
+        /* "Cut": stopped in its second scene. */
+        let beats = |r| if name == "Cut" && r == 1 { 20.0 } else { 32.0 };
+        for (r, s) in (0..rounds).flat_map(|r| (0..(beat * beats(r) / 128.0) as u64 + 2).map(move |s| (r, s))) {
+            if r > 0 && s == 0 {
+                t.end_scene();
+            }
             let mut b = block(s, &[]);
             (b.h.pre_roll, b.h.bpm_x100) = (100, if moves && s > 1000 { bpm + 1_000 } else { bpm });
             for f in 0..128u64 {
                 let at = (s * 128 + f) as f64 - 100.0;
-                let v = if at >= 0.0 && at % beat < 2_000.0 { ((at * 0.1).sin() * 12_000.0 * (1.0 - at % beat / 2_000.0)) as i16 } else { 0 };
-                for c in (0..tracks).chain([CH_RETURN0, CH_MASTER]) {
+                let v = if at >= 0.0 && at % beat < 2_000.0 { ((at * 0.1 * (1.0 + r as f64 / 2.0)).sin() * 12_000.0 * (1.0 - at % beat / 2_000.0)) as i16 } else { 0 };
+                /* The second scene has no clip on the first track. */
+                for c in ((r == 1) as usize..tracks).chain([CH_RETURN0, CH_MASTER]) {
                     b.data[c][f as usize * 2..][..2].fill(v);
                     b.h.mask |= 1 << c;
                 }

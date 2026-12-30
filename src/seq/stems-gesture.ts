@@ -38,7 +38,7 @@ export function stemChannels(): StemChannel[] {
     return out;
 }
 
-/** Off and stopped, export the active clips; off and
+/** Off and stopped, export every scene's clips; off and
  *  playing, arm a take from the next bar; on, stop (or cancel) it. */
 export function toggleStems(nowMs = Date.now()): void {
     const p = stemsPhase();

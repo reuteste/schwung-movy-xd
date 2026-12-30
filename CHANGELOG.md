@@ -21,10 +21,14 @@ far. Earlier work is summarised in the timeline below for context.
   With a short `SIZE` only that much goes round, from a stutter down to a tone. Hold a
   step and turn it to loop only this step. It is off until you turn it on, and existing
   Sets sound the same.
-- **Exported patterns are clips in the Session View.** The Live Set of an export has the
-  pattern of every track as a looping clip in the first scene, where it was one long clip
-  in the Arrangement. The loop is the second pass, with the reverb and delay that ring on
-  from the first. A take you record while the Set plays is in the Arrangement, as before.
+- **An export takes all patterns.** It plays every scene of the Set, one after another,
+  where it only took the selected clip of each track. With more than one scene each has
+  its own files, `01 Bass - scene 2.wav`. Your selection stays as it was.
+- **Exported patterns are clips in the Session View.** The Live Set of an export has a row
+  for every scene, and in it the pattern of every track as a looping clip, where it was
+  one long clip in the Arrangement. The loop is the second pass, with the reverb and delay
+  that ring on from the first. A take you record while the Set plays is in the
+  Arrangement, as before.
 
 ### Fixed
 

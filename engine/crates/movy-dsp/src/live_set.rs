@@ -1,6 +1,6 @@
 //! An Ableton Live Set beside a take's stems: one audio track a WAV, with its
 //! name and colour, at the take's tempo. A recorded take lies in the Arrangement
-//! from bar 1; an export's patterns are clips in the Session's first scene, each
+//! from bar 1; an export's patterns are clips in the Session, a row a scene, each
 //! looping its own pattern.
 //!
 //! An `.als` is one gzipped XML document. Written here is only what Live needs
@@ -24,13 +24,22 @@ pub const PROJECT_DIR: &str = "Ableton Project Info";
 const EVER: i64 = -63_072_000;
 
 pub struct Stem {
-    /// The WAV, beside the Set.
-    pub file: String,
     pub name: String,
     /// The LED colour of its track, as the UI sends it. Anything else: grey.
     pub color: String,
     /// The whole mix: its track is switched off, or everything would play twice.
     pub master: bool,
+    pub clips: Vec<Clip>,
+}
+
+pub struct Clip {
+    /// The WAV, beside the Set.
+    pub file: String,
+    /// Its frames, and those before the first bar line.
+    pub frames: u64,
+    pub pre_roll: u32,
+    /// Its row in the Session (of `Take::scenes`), or None: in the Arrangement.
+    pub scene: Option<usize>,
     /// Its pattern, as beats after the first bar line: from where, and how long
     /// it goes round. It plays from the bar line, then loops there.
     pub pattern: Option<(f64, f64)>,
@@ -39,11 +48,10 @@ pub struct Stem {
 pub struct Take {
     pub bpm: f64,
     pub rate: u32,
-    /// Frames of every stem, and those before the first bar line.
-    pub frames: u64,
-    pub pre_roll: u32,
     /// The tempo stayed the same from start to end.
     pub steady: bool,
+    /// The names of an export's scenes; empty for a recorded take.
+    pub scenes: Vec<String>,
 }
 
 /// Movy's track colours (Move's LED numbers, `TRACK_COLOR` in colors.ts, which
@@ -75,6 +83,8 @@ fn esc(s: &str) -> String {
 struct Doc {
     o: String,
     id: u32,
+    /// Clip slots of every track: one a scene.
+    slots: usize,
 }
 
 impl Doc {
@@ -152,23 +162,25 @@ impl Doc {
         self.choice("CrossFadeState", 1);
     }
 
-    /// What plays a track's clips: `open` to `close`, around the one clip, in
-    /// the Session if `session`, else in the Arrangement.
-    fn sequencer(&mut self, open: &str, close: &str, session: bool, clip: impl FnOnce(&mut Self)) {
+    /// What plays a track's clips: `open` to `close`, around `clips`, each in
+    /// its slot of the Session or in the Arrangement.
+    fn sequencer(&mut self, open: &str, close: &str, clips: &[Clip], put: impl Fn(&mut Self, &Clip)) {
         self.put(open);
         self.switch("On", true);
         self.pointee();
-        let mut clip = Some(clip);
-        self.put("<ClipSlotList><ClipSlot Id=\"0\"><LomId Value=\"0\"/><ClipSlot>");
-        if let Some(c) = clip.take_if(|_| session) {
-            self.put("<Value>");
-            c(self);
-            self.put("</Value>");
+        self.put("<ClipSlotList>");
+        for i in 0..self.slots {
+            let _ = write!(self.o, "<ClipSlot Id=\"{i}\"><LomId Value=\"0\"/><ClipSlot>");
+            if let Some(c) = clips.iter().find(|c| c.scene == Some(i)) {
+                self.put("<Value>");
+                put(self, c);
+                self.put("</Value>");
+            }
+            self.put("</ClipSlot><HasStop Value=\"true\"/><NeedRefreeze Value=\"true\"/></ClipSlot>");
         }
-        self.put("</ClipSlot><HasStop Value=\"true\"/><NeedRefreeze Value=\"true\"/></ClipSlot></ClipSlotList>\
-                  <MonitoringEnum Value=\"1\"/><Sample><ArrangerAutomation><Events>");
-        if let Some(c) = clip {
-            c(self);
+        self.put("</ClipSlotList><MonitoringEnum Value=\"1\"/><Sample><ArrangerAutomation><Events>");
+        for c in clips.iter().filter(|c| c.scene.is_none()) {
+            put(self, c);
         }
         self.put("</Events></ArrangerAutomation></Sample>");
         for t in ["Volume", "Transposition", "TransientEnvelope", "GrainSize", "Flux", "SampleOffset", "ComplexProFormants", "ComplexProEnvelope"] {
@@ -177,9 +189,9 @@ impl Doc {
         self.put(close);
     }
 
-    fn clip(&mut self, t: &Take, s: &Stem, color: u32) {
-        let secs = t.frames as f64 / t.rate as f64;
-        let pre = t.pre_roll as f64 / t.rate as f64;
+    fn clip(&mut self, t: &Take, name: &str, s: &Clip, color: u32) {
+        let secs = s.frames as f64 / t.rate as f64;
+        let pre = s.pre_roll as f64 / t.rate as f64;
         let beats = t.bpm / 60.0;
         /* Inside a clip time is in beats if it is warped, else in seconds. */
         let unit = if t.steady { beats } else { 1.0 };
@@ -196,7 +208,7 @@ impl Doc {
         self.val("HiddenLoopStart", from);
         self.val("HiddenLoopEnd", to);
         self.put("</Loop>");
-        self.val("Name", esc(&s.name));
+        self.val("Name", esc(name));
         self.val("Color", color);
         self.put("<TimeSignature><TimeSignatures><RemoteableTimeSignature Id=\"0\"><Numerator Value=\"4\"/><Denominator Value=\"4\"/>\
                   <Time Value=\"0\"/></RemoteableTimeSignature></TimeSignatures></TimeSignature>");
@@ -204,7 +216,7 @@ impl Doc {
         /* Live finds the WAV by RelativePath, Bitwig by Path alone, which it too takes from the Set's folder. */
         let _ = write!(self.o, "<SampleRef><FileRef><RelativePathType Value=\"1\"/><RelativePath Value=\"{0}\"/><Path Value=\"{0}\"/><Type Value=\"1\"/>\
             <LivePackName Value=\"\"/><LivePackId Value=\"\"/><OriginalFileSize Value=\"0\"/><OriginalCrc Value=\"0\"/></FileRef><LastModDate Value=\"0\"/>\
-            <SourceContext/><SampleUsageHint Value=\"0\"/><DefaultDuration Value=\"{1}\"/><DefaultSampleRate Value=\"{2}\"/></SampleRef>", esc(&s.file), t.frames, t.rate);
+            <SourceContext/><SampleUsageHint Value=\"0\"/><DefaultDuration Value=\"{1}\"/><DefaultSampleRate Value=\"{2}\"/></SampleRef>", esc(&s.file), s.frames, t.rate);
         self.put("<WarpMode Value=\"0\"/><TransientResolution Value=\"6\"/><TransientLoopMode Value=\"2\"/><TransientEnvelope Value=\"100\"/>\
                   <Fade Value=\"false\"/><SampleVolume Value=\"1\"/><WarpMarkers><WarpMarker Id=\"0\" SecTime=\"0\" BeatTime=\"0\"/>");
         let _ = write!(self.o, "<WarpMarker Id=\"1\" SecTime=\"{secs}\" BeatTime=\"{}\"/></WarpMarkers><MarkersGenerated Value=\"true\"/></AudioClip>", secs * beats);
@@ -219,8 +231,8 @@ impl Doc {
         self.routes(("AudioOut/Main", "Master", ""));
         self.mixer(!s.master, 1.0);
         self.put("</Mixer>");
-        self.sequencer("<MainSequencer>", "</MainSequencer>", s.pattern.is_some(), |d| d.clip(t, s, c));
-        self.sequencer("<FreezeSequencer>", "</FreezeSequencer>", false, |_| {});
+        self.sequencer("<MainSequencer>", "</MainSequencer>", &s.clips, |d, k| d.clip(t, &s.name, k, c));
+        self.sequencer("<FreezeSequencer>", "</FreezeSequencer>", &[], |_, _| {});
         self.put("<DeviceChain><Devices/><SignalModulations/></DeviceChain></DeviceChain></AudioTrack>");
     }
 
@@ -239,7 +251,7 @@ impl Doc {
         self.param("GlobalGrooveAmount", 0.0, (0.0, 131.25));
         self.param("CrossFade", 0.0, (-1.0, 1.0));
         self.put("</Mixer>");
-        self.sequencer("<FreezeSequencer><AudioSequencer Id=\"0\">", "</AudioSequencer></FreezeSequencer>", false, |_| {});
+        self.sequencer("<FreezeSequencer><AudioSequencer Id=\"0\">", "</AudioSequencer></FreezeSequencer>", &[], |_, _| {});
         self.put("<DeviceChain><Devices/><SignalModulations/></DeviceChain></DeviceChain></MainTrack>");
         let env = |i: u32, id: u32, ev: String| format!("<AutomationEnvelope Id=\"{i}\"><EnvelopeTarget><PointeeId Value=\"{id}\"/></EnvelopeTarget>\
             <Automation><Events>{ev}</Events></Automation></AutomationEnvelope>");
@@ -260,7 +272,8 @@ impl Doc {
 
 /// The document, before it is packed.
 pub fn xml(t: &Take, stems: &[Stem]) -> String {
-    let mut d = Doc { o: String::with_capacity(16_384 + stems.len() * 12_288), id: 0 };
+    let clips: usize = stems.iter().map(|s| s.clips.len()).sum();
+    let mut d = Doc { o: String::with_capacity(16_384 + stems.len() * 12_288 + clips * 2_048), id: 0, slots: t.scenes.len().max(1) };
     d.put("<Tracks>");
     for (i, s) in stems.iter().enumerate() {
         d.track(i, t, s);
@@ -268,10 +281,14 @@ pub fn xml(t: &Take, stems: &[Stem]) -> String {
     d.put("</Tracks>");
     d.main(t.bpm);
     d.prehear();
-    d.put("<SendsPre/><Scenes><Scene Id=\"0\"><Name Value=\"\"/><Annotation Value=\"\"/><Color Value=\"-1\"/><Tempo Value=\"120\"/><IsTempoEnabled Value=\"false\"/>\
-           <TimeSignatureId Value=\"201\"/><IsTimeSignatureEnabled Value=\"false\"/></Scene></Scenes>");
+    d.put("<SendsPre/><Scenes>");
+    for i in 0..d.slots {
+        let _ = write!(d.o, "<Scene Id=\"{i}\"><Name Value=\"{}\"/><Annotation Value=\"\"/><Color Value=\"-1\"/><Tempo Value=\"120\"/><IsTempoEnabled Value=\"false\"/>\
+            <TimeSignatureId Value=\"201\"/><IsTimeSignatureEnabled Value=\"false\"/></Scene>", t.scenes.get(i).map_or(String::new(), |n| esc(n)));
+    }
+    d.put("</Scenes>");
     /* It opens where its clips are: 1 is the Session, 0 the Arrangement. */
-    d.val("SelectedDocumentViewInMainWindow", stems.iter().any(|s| s.pattern.is_some()) as u32);
+    d.val("SelectedDocumentViewInMainWindow", !t.scenes.is_empty() as u32);
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Ableton {VERSION}><LiveSet><NextPointeeId Value=\"{}\"/>{}</LiveSet></Ableton>\n", d.id + 1, d.o)
 }
 

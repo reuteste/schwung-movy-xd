@@ -5,8 +5,8 @@
  * on disarm; every track that made a sound becomes its own WAV. This file
  * reads what the status line says, raises the toasts, and arms / disarms
  * (from the dialog of Shift + Step 13, stems-menu.ts). With the
- * transport stopped the same click EXPORTS the active clips instead: every
- * track's selected clip from the top, silent, two passes of the longest one,
+ * transport stopped the same click EXPORTS every clip of the Set instead: one
+ * scene after another from the top, silent, two passes of its longest clip,
  * and it stops by itself (movy-dsp `stemsx`). Arming is not a
  * Set edit: never saved with the Set, never undone. MASTER (a master.wav too)
  * is a machine preference, on unless turned off.
@@ -134,7 +134,7 @@ export function armStems(setName: string, channels: StemChannel[], nowMs = Date.
     pendingAt = nowMs;
 }
 
-/** Export the active clips (transport stopped). */
+/** Export every scene's clips (transport stopped). */
 export function exportStems(setName: string, channels: StemChannel[], nowMs = Date.now()): void {
     const p = stemsPhase();
     if (p === 'saving') { seqToast(MESSAGES.busy(0, 0)); return; }

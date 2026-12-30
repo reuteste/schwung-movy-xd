@@ -476,13 +476,13 @@ Track buttons | In the mixer, press a **track button** | Launches this row on al
 {{do
 Shift | **Shift** + **step 13** | Opens the stems. **Back** closes them.
 Jog wheel | In the stems, turn the **jog wheel** | Switches `MASTER` on or off: a file of the whole mix, next to those of the tracks.
-Jog wheel | In the stems, click the **jog wheel** while nothing plays | Exports the selected clip of every track, silently and in real time: two passes of the longest clip. **Back** ends it early.
+Jog wheel | In the stems, click the **jog wheel** while nothing plays | Exports all clips of the Set, silently and in real time: one scene after another, two passes of its longest clip. **Back** ends it early.
 Jog wheel | In the stems, click the **jog wheel** while the Set plays | Records from the next bar until you stop. To end it sooner, press **Shift** + **step 13** again and click.
 }}
 <p>Every track is recorded with its effects, level, pan and mute, before the master effects. The returns of the send effects get files too. All files begin at the same moment.</p>
 <p>The files are in a folder on Move, `/data/UserData/movy-xd/exports/`. Copy them with Schwung Manager. They need about 10 MB per track and minute.</p>
 <p>The Live Set in the folder is for Live 12.1 or later, and Bitwig Studio opens it too. Every file is on a track with its name and colour, at the tempo of your Set. The track with the whole mix is switched off. Copy the whole folder, and save the Set under a new name when Live asks for it.</p>
-<p>After an export the patterns are clips in the Session View, in Bitwig in the launcher. Start them with the scene. Each plays its first pass and then loops the second, so that what rings on at the end of the pattern is there when it begins again. A recording is in the Arrangement, from bar 1. If the tempo changed while you recorded, its clips are not warped.</p>
+<p>After an export the patterns are clips in the Session View, in Bitwig in the launcher, with a row for every scene. If the Set has more than one scene, the files carry its number, like `01 Bass - scene 2.wav`. Start the clips with the scene. Each plays its first pass and then loops the second, so that what rings on at the end of the pattern is there when it begins again. A recording is in the Arrangement, from bar 1. If the tempo changed while you recorded, its clips are not warped.</p>
 </div><div class="stackd">{{screen stems_menu | The stems, before an export}}{{screen stems_export | The export of the stems}}</div></div>
 </div></section>
 
@@ -611,7 +611,7 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td>`UNMUTE T3 TO FREEZE IT`</td><td>A muted track would be recorded as silence.</td></tr>
 <tr><td>`T3: LOOP OVER 60 S`</td><td>A clip is too long to be frozen. Make the loop shorter or the tempo faster.</td></tr>
 <tr><td>`FREEZE: MEMORY FULL`</td><td>Unfreeze another track, or freeze the one with the biggest synth first. Freezing gives its memory back.</td></tr>
-<tr><td>`STEMS: NO CLIP TO EXPORT`</td><td>Select a clip on the tracks you want, then try again.</td></tr>
+<tr><td>`STEMS: NO CLIP TO EXPORT`</td><td>The Set has no clips yet. Record or enter something, then try again.</td></tr>
 <tr><td>`STEMS: NOT ENOUGH SPACE`<br>`DISK FULL`</td><td>Stems need at least 1 GB free on Move. Copy old ones to the computer and delete them on Move.</td></tr>
 <tr><td>`STEMS: 12 BLOCKS LOST`</td><td>Move could not write fast enough. The files have short silences there, but still fit together. Record again with fewer tracks.</td></tr>
 <tr><td>`SET NOT SAVED`</td><td>Move could not write the Set, for example because it is full. Movy XD keeps your changes and tries again every few seconds. Make some space, and the message goes.</td></tr>

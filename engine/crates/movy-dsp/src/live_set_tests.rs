@@ -43,10 +43,14 @@ fn well_formed(x: &str) {
 }
 
 fn stem(file: &str, name: &str, color: &str) -> Stem {
-    Stem { file: file.into(), name: name.into(), color: color.into(), master: false, pattern: None }
+    Stem { name: name.into(), color: color.into(), master: false, clips: vec![clip(file)] }
 }
 
-const TAKE: Take = Take { bpm: 120.0, rate: 44_100, frames: 176_400, pre_roll: 0, steady: true };
+fn clip(file: &str) -> Clip {
+    Clip { file: file.into(), frames: 176_400, pre_roll: 0, scene: None, pattern: None }
+}
+
+const TAKE: Take = Take { bpm: 120.0, rate: 44_100, steady: true, scenes: Vec::new() };
 
 /// The numbers after `key`.
 fn ids(x: &str, key: &str) -> Vec<u32> {
@@ -61,7 +65,7 @@ fn a_set_of_none_one_and_twenty_stems_is_sound() {
         well_formed(&x);
         assert_eq!((x.matches("<AudioTrack ").count(), x.matches("<AudioClip ").count()), (n, n));
         for s in &stems {
-            assert_eq!(x.matches(&format!("<RelativePath Value=\"{0}\"/><Path Value=\"{0}\"/>", s.file)).count(), 1, "every WAV is named once, for Live and for Bitwig");
+            assert_eq!(x.matches(&format!("<RelativePath Value=\"{0}\"/><Path Value=\"{0}\"/>", s.clips[0].file)).count(), 1, "every WAV is named once, for Live and for Bitwig");
         }
         let mut all: Vec<u32> = ["Target Id=\"", "<Pointee Id=\""].iter().flat_map(|k| ids(&x, k)).collect();
         let next = ids(&x, "<NextPointeeId Value=\"")[0];
@@ -77,7 +81,7 @@ fn a_set_of_none_one_and_twenty_stems_is_sound() {
 #[test]
 fn every_clip_has_a_time_signature() {
     for pattern in [None, Some((16.0, 16.0))] {
-        let x = xml(&TAKE, &[Stem { pattern, ..stem("a.wav", "a", "") }, stem("b.wav", "b", "")]);
+        let x = xml(&TAKE, &[Stem { clips: vec![Clip { pattern, ..clip("a.wav") }], ..stem("", "a", "") }, stem("b.wav", "b", "")]);
         let clips: Vec<&str> = x.split("<AudioClip ").skip(1).map(|c| c.split("</AudioClip>").next().unwrap()).collect();
         assert_eq!(clips.len(), 2);
         assert!(clips.iter().all(|c| c.contains("<RemoteableTimeSignature Id=\"0\"><Numerator Value=\"4\"/><Denominator Value=\"4\"/>")));
@@ -87,8 +91,9 @@ fn every_clip_has_a_time_signature() {
 #[test]
 fn a_pattern_is_a_looping_clip_in_the_session() {
     /* 0.5 s before the bar line, a beat: it starts there and loops its second pass. */
-    let t = Take { frames: 44_100 * 17, pre_roll: 22_050, ..TAKE };
-    let x = xml(&t, &[Stem { pattern: Some((16.0, 16.0)), ..stem("a.wav", "a", "") }]);
+    let t = Take { scenes: vec!["Scene 1".into()], ..TAKE };
+    let a = |scene, pattern| Stem { clips: vec![Clip { frames: 44_100 * 17, pre_roll: 22_050, scene, pattern, ..clip("a.wav") }], ..stem("", "a", "") };
+    let x = xml(&t, &[a(Some(0), Some((16.0, 16.0)))]);
     well_formed(&x);
     let (session, rest) = x.split_once("</ClipSlotList>").unwrap();
     assert!(session.contains("<ClipSlot><Value><AudioClip ") && !rest.contains("<AudioClip "));
@@ -97,8 +102,26 @@ fn a_pattern_is_a_looping_clip_in_the_session() {
         assert!(session.contains(want), "{want}: {session}");
     }
     assert!(rest.contains("<SelectedDocumentViewInMainWindow Value=\"1\"/>"), "it opens in the Session");
-    let x = xml(&t, &[stem("a.wav", "a", "")]);
+    let x = xml(&TAKE, &[a(None, None)]);
     assert!(x.contains("<Events><AudioClip ") && x.contains("<LoopOn Value=\"false\"/>") && x.contains("MainWindow Value=\"0\"/>"));
+}
+
+#[test]
+fn every_scene_is_a_row_and_a_track_silent_in_it_has_an_empty_slot() {
+    let t = Take { scenes: vec!["Scene 1".into(), "Scene 4".into()], ..TAKE };
+    let at = |f: &str, i| Clip { scene: Some(i), pattern: Some((8.0, 8.0)), ..clip(f) };
+    let x = xml(&t, &[Stem { clips: vec![at("a1.wav", 0), at("a4.wav", 1)], ..stem("", "a", "") },
+                      Stem { clips: vec![at("b4.wav", 1)], ..stem("", "b", "") }]);
+    well_formed(&x);
+    assert_eq!(x.matches("<Scene Id=").count(), 2);
+    assert!(x.contains("<Scene Id=\"0\"><Name Value=\"Scene 1\"/>") && x.contains("<Scene Id=\"1\"><Name Value=\"Scene 4\"/>"));
+    let b = x.split("<AudioTrack Id=\"1\">").nth(1).unwrap().split("<MainSequencer>").nth(1).unwrap().split("</ClipSlotList>").next().unwrap();
+    let slots: Vec<&str> = b.split("<ClipSlot Id=").skip(1).collect();
+    assert_eq!(slots.len(), 2);
+    assert!(!slots[0].contains("AudioClip") && slots[1].contains("<Path Value=\"b4.wav\"/>"));
+    for list in x.split("<ClipSlotList>").skip(1) {
+        assert_eq!(list.split("</ClipSlotList>").next().unwrap().matches("<ClipSlot Id=").count(), 2, "as many slots everywhere as scenes");
+    }
 }
 
 #[test]
@@ -111,8 +134,9 @@ fn names_with_marks_and_umlauts_stay_readable() {
 
 #[test]
 fn the_first_bar_line_is_bar_one_and_the_tempo_is_the_takes() {
-    let t = Take { bpm: 93.5, frames: 441_000, pre_roll: 4_410, ..TAKE };
-    let x = xml(&t, &[stem("a.wav", "a", "")]);
+    let t = Take { bpm: 93.5, ..TAKE };
+    let a = || Stem { clips: vec![Clip { frames: 441_000, pre_roll: 4_410, ..clip("a.wav") }], ..stem("", "a", "") };
+    let x = xml(&t, &[a()]);
     let beats = |s: f64| s * (93.5 / 60.0);
     for want in [format!("<LoopStart Value=\"{}\"/>", beats(0.1)), format!("<LoopEnd Value=\"{}\"/>", beats(10.0)),
                  format!("<CurrentEnd Value=\"{}\"/>", 9.9 * (93.5 / 60.0)), "<Manual Value=\"93.5\"/>".into(),
@@ -120,7 +144,7 @@ fn the_first_bar_line_is_bar_one_and_the_tempo_is_the_takes() {
         assert!(x.contains(&want), "{want}");
     }
     /* A moving tempo: not warped, and the clip's inside is in seconds. */
-    let x = xml(&Take { steady: false, ..t }, &[stem("a.wav", "a", "")]);
+    let x = xml(&Take { steady: false, ..t }, &[a()]);
     for want in ["<IsWarped Value=\"false\"/>", "<LoopStart Value=\"0.1\"/>", "<LoopEnd Value=\"10\"/>"] {
         assert!(x.contains(want), "{want}");
     }

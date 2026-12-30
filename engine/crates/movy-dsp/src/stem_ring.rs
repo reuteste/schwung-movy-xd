@@ -9,7 +9,7 @@
 //! saw, dropped or not, so the consumer finds a gap by `seq` alone.
 
 use std::cell::UnsafeCell;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 use crate::chain_slots::{MOVY_CHAINS, SCRATCH_SAMPLES};
 use crate::send_bus::SEND_BUSES;
@@ -63,6 +63,11 @@ pub struct StemRing {
     closed: AtomicBool,
     /// The consumer asks the producer to stop (the disk reached its floor).
     stop: AtomicBool,
+    /// Scenes of an export the producer has ended, and those whose files the
+    /// consumer has closed: the next one begins when they are even, so closing
+    /// them never costs it a block.
+    ended: AtomicU32,
+    kept: AtomicU32,
 }
 
 // One producer and one consumer, each touching only the slots the indices
@@ -78,7 +83,8 @@ impl StemRing {
             .map(|_| UnsafeCell::new(Block { h: Header::default(), data: [[0; SCRATCH_SAMPLES]; STEM_CHANNELS] }))
             .collect();
         StemRing { slots, head: AtomicUsize::new(0), tail: AtomicUsize::new(0), drops: AtomicU64::new(0),
-                   closed: AtomicBool::new(false), stop: AtomicBool::new(false) }
+                   closed: AtomicBool::new(false), stop: AtomicBool::new(false),
+                   ended: AtomicU32::new(0), kept: AtomicU32::new(0) }
     }
 
     pub fn capacity(&self) -> usize {
@@ -133,6 +139,26 @@ impl StemRing {
 
     pub fn is_closed(&self) -> bool {
         self.closed.load(Acquire)
+    }
+
+    /// Producer: the blocks so far were a scene; the next is another one's.
+    pub fn end_scene(&self) {
+        self.ended.fetch_add(1, Release);
+    }
+
+    /// Consumer: how many scenes have ended. Read it BEFORE draining: then all
+    /// of their blocks are in what is drained.
+    pub fn scenes_ended(&self) -> u32 {
+        self.ended.load(Acquire)
+    }
+
+    /// Consumer: the files of the first `n` scenes are closed.
+    pub fn keep_scenes(&self, n: u32) {
+        self.kept.store(n, Release);
+    }
+
+    pub fn scenes_kept(&self) -> bool {
+        self.kept.load(Acquire) == self.ended.load(Acquire)
     }
 
     pub fn ask_stop(&self) {

@@ -81,6 +81,11 @@ impl Engine {
         }
     }
 
+    /// The selected clips that are HITS clips have their slices.
+    pub fn audio_hits_ready(&self) -> bool {
+        (0..NUM_TRACKS).all(|t| self.audio_hits_take(t).is_none() || self.audio.hit_slices[t].fits(self.tracks[t].active()))
+    }
+
     /// Slice `n` of track `t`'s clip `c`, as (start, length) in steps of the
     /// take; None past a HITS clip's last slice. `r0`, `rl`: its region.
     pub(super) fn audio_slice(&self, t: usize, c: &Clip, n: u8, r0: f64, rl: f64) -> Option<(f64, f64)> {

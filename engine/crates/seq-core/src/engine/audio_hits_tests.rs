@@ -49,7 +49,9 @@ fn a_hits_clip_plays_its_hit_slices_and_none_past_them() {
     assert_eq!(pad(&mut e, 3), Some((3.0 * TPS, TPS)), "the grid until the hits are in");
     assert_eq!(slices(&e), "16");
 
+    assert!(!e.audio_hits_ready(), "an export waits for them");
     e.audio_hits_feed(1, 5, 7, &[4.25 * TICKS_PER_STEP as f32, 10.0 * TICKS_PER_STEP as f32]);
+    assert!(e.audio_hits_ready());
     assert_eq!(slices(&e), "3");
     let st = e.status();
     assert!(st.contains(" ahs=0000004400a0"), "the slice starts for the screen (X15): {st}");

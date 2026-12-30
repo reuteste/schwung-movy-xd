@@ -37,6 +37,9 @@ pub struct Track {
     pub pending_select: Option<usize>,
     /// Position inside the playing clip in ticks; valid while transport runs.
     pub pos_tick: u32,
+    /// While stems export: the clip that was selected before, which is the one
+    /// that is saved (engine/bounce.rs). Runtime-only.
+    pub export_from: Option<usize>,
     pub muted: bool,
     /// Drum-pad mutes: the MIDI notes whose voices the sequencer must not
     /// emit. One entry per muted voice, in the order they were muted.
@@ -102,6 +105,7 @@ impl Track {
             pending_stop: false,
             pending_select: None,
             pos_tick: 0,
+            export_from: None,
             muted: false,
             pad_mutes: Vec::new(),
             pad_solo: None,

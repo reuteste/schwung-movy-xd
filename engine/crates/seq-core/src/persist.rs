@@ -210,6 +210,7 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
             c.clear();
         }
         t.active_clip = 0;
+        t.export_from = None;
         t.muted = false;
         t.pad_mutes.clear();
         t.pad_solo = None;

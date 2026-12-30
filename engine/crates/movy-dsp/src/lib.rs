@@ -716,12 +716,16 @@ impl Instance {
              * arms a take, `unstems` stops it. Not a Set edit: never saved,
              * never undone. Answered on the status line (`stm=`, `stme=`). */
             "stems" => self.stems.arm(val, host::sample_rate(), stem_writer::free_bytes),
-            /* `stemsx <payload>`: export the active clips, silently, from a
-             * stopped transport: two passes of the longest selected clip. */
+            /* `stemsx <payload>`: export every clip, silently, from a stopped
+             * transport: scene after scene, two passes of its longest clip. */
             "stemsx" => {
-                let patterns = (0..chain_slots::MOVY_CHAINS).map(|t| self.engine.active_loop_ticks(t).unwrap_or(0.0)).collect();
+                let ticks = |t, s| self.engine.loop_ticks(t, s).unwrap_or(0.0);
+                let scenes = (0..seq_core::track::CLIPS_PER_TRACK).map(|s| stem_writer::Scene {
+                    number: s as u32 + 1,
+                    patterns: (0..chain_slots::MOVY_CHAINS).map(|t| ticks(t, s)).collect(),
+                }).collect();
                 let busy = self.engine.playing || self.freeze_silent.is_some();
-                self.stems.arm_export(val, host::sample_rate(), stem_writer::free_bytes, patterns, busy);
+                self.stems.arm_export(val, host::sample_rate(), stem_writer::free_bytes, scenes, busy);
             }
             "unstems" => {
                 let export = self.stems.is_export();
@@ -1583,10 +1587,15 @@ impl Instance {
                 self.engine.audio_hits_feed(t, id, key, hits);
             }
         }
-        /* An export whose writer is ready: its clips start now, from the
-         * top, so this block's advance is the take's first downbeat. */
-        if self.stems.export_due() && !self.engine.play_active_clips() {
-            self.stems.export_failed(&mut self.chains.stems);
+        /* An export: its next scene is selected, then started, from the top,
+         * so this block's advance is that scene's first downbeat. */
+        match self.stems.export_step(&self.chains.stems, self.engine.audio_hits_ready()) {
+            stems::Step::Select(slot) => self.engine.export_select(slot),
+            stems::Step::Play => if !self.engine.play_active_clips() {
+                self.stems.export_failed(&mut self.chains.stems);
+            },
+            stems::Step::Over => self.engine.export_deselect(),
+            stems::Step::None => {}
         }
         let stem_t0 = self.engine.clock_ticks_f64();
         for (pitch, val) in self.press.drain_notes() {
@@ -1638,7 +1647,7 @@ impl Instance {
         let stem_playing = self.engine.playing && self.freeze_silent.is_none();
         if self.stems.before_render(&mut self.chains.stems, stem_playing, stem_t0, stem_t1,
                                     self.engine.clock.bpm_x100(), frames) {
-            self.engine.stop(&mut self.out); // an export reached its length
+            self.engine.stop(&mut self.out); // a scene of an export reached its length
         }
         self.chains.render(out_audio);
         self.stems.after_render(&mut self.chains.stems);

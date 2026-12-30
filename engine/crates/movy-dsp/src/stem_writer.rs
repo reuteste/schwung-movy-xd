@@ -6,7 +6,8 @@
 //! per channel that made a sound (created at its first sound, padded with
 //! the silence before it, so every file starts at the same sample), and at the
 //! end patches the headers, fsyncs, and writes `export.json` and a Live Set
-//! (`live_set.rs`) that holds the stems. A block the ring
+//! (`live_set.rs`) that holds the stems. An export of several scenes has such
+//! files for each of them. A block the ring
 //! dropped is written as silence to keep the stems aligned, and is listed in
 //! `export.json` and counted for the user: it is never passed off as audio.
 
@@ -37,17 +38,26 @@ pub struct Arm {
     /// Per channel (tracks then returns): its name and colour, as the UI shows them.
     pub names: Vec<String>,
     pub colors: Vec<String>,
-    /// An export: every track's pattern, in ticks (0: none). Empty: a recorded take.
+    /// An export's scenes, in the order they play. Empty: a recorded take.
+    pub scenes: Vec<Scene>,
+}
+
+/// One scene of an export.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Scene {
+    /// As the Session counts them, from 1.
+    pub number: u32,
+    /// Every track's pattern, in ticks (0: none).
     pub patterns: Vec<f64>,
 }
 
-impl Arm {
+impl Scene {
     /// The longest pattern: an export plays it twice.
     pub fn longest(&self) -> f64 {
         self.patterns.iter().copied().fold(0.0, f64::max)
     }
 
-    /// Channel `c`'s loop in an export, in beats: from where, how long. It is
+    /// Channel `c`'s loop, in beats: from where, how long. It is
     /// the pattern's last whole turns in the time of the longest one, so what
     /// rang on from the turns before is in it, and it goes round without a gap.
     fn pattern(&self, c: usize) -> Option<(f64, f64)> {
@@ -163,13 +173,19 @@ fn channel_name(c: usize) -> String {
     }
 }
 
-fn channel_file(a: &Arm, c: usize) -> String {
+/// Channel `c`'s file for scene `n` of the export; which one is in its name when there are more.
+fn channel_file(a: &Arm, c: usize, n: usize) -> String {
     let name = a.names.get(c).map(String::as_str).unwrap_or("");
-    if c == CH_MASTER {
-        return "master.wav".to_string();
+    let file = if c == CH_MASTER {
+        "master.wav".to_string()
+    } else {
+        let prefix = if c >= CH_RETURN0 { format!("R{}", c - CH_RETURN0 + 1) } else { format!("{:02}", c + 1) };
+        file_name(&prefix, name, &channel_name(c))
+    };
+    match a.scenes.get(n).filter(|_| a.scenes.len() > 1) {
+        Some(s) => format!("{} - scene {}.wav", file.trim_end_matches(".wav"), s.number),
+        None => file,
     }
-    let prefix = if c >= CH_RETURN0 { format!("R{}", c - CH_RETURN0 + 1) } else { format!("{:02}", c + 1) };
-    file_name(&prefix, name, &channel_name(c))
 }
 
 /// One take, from arm to `export.json`.
@@ -191,10 +207,15 @@ fn take(a: &Arm, rate: u32, free: FreeFn, out: &SyncSender<Reply>) {
     let mut t = Take::new(a, rate);
     loop {
         let mut drained = false;
+        let ended = ring.scenes_ended();
         while let Some(b) = ring.peek() {
             t.block(b);
             ring.release();
             drained = true;
+        }
+        if ended as usize > t.scene {
+            t.end_scene();
+            ring.keep_scenes(ended);
         }
         if t.err {
             ring.ask_stop();
@@ -223,17 +244,33 @@ fn take(a: &Arm, rate: u32, free: FreeFn, out: &SyncSender<Reply>) {
     let _ = out.send(Reply::Done(done));
 }
 
+/// A recorded take, or one scene of an export: its files are closed.
+struct Part {
+    /// Which of `Arm::scenes`.
+    scene: usize,
+    frames: u64,
+    gaps: Vec<(u64, u64)>,
+    /// The first block's tick, tempo and pre-roll.
+    first: (f64, u32, u32),
+    /// Channel and file name.
+    stems: Vec<(usize, String)>,
+}
+
 pub(crate) struct Take<'a> {
     a: &'a Arm,
     rate: u32,
+    done: Vec<Part>,
+    /// Which of `Arm::scenes` is being written; what follows is that scene's.
+    scene: usize,
     files: Vec<Option<StemWav>>,
-    /// Frames of the take so far (every file is this long).
+    /// Frames so far (every file is this long).
     frames: u64,
     next_seq: u64,
     /// (frame, frames) of each run of dropped blocks.
     gaps: Vec<(u64, u64)>,
     first: Option<(f64, u32, u32)>,
-    /// The tempo is still the first block's.
+    /// The first block's tempo, and whether it is still that.
+    bpm: Option<u32>,
     steady: bool,
     written: u64,
     next_check: u64,
@@ -243,8 +280,8 @@ pub(crate) struct Take<'a> {
 
 impl<'a> Take<'a> {
     pub(crate) fn new(a: &'a Arm, rate: u32) -> Self {
-        Take { a, rate, files: (0..STEM_CHANNELS).map(|_| None).collect(), frames: 0, next_seq: 0, gaps: Vec::new(),
-               first: None, steady: true, written: 0, next_check: SPACE_CHECK_EVERY, err: false, full: false }
+        Take { a, rate, done: Vec::new(), scene: 0, files: (0..STEM_CHANNELS).map(|_| None).collect(), frames: 0, next_seq: 0,
+               gaps: Vec::new(), first: None, bpm: None, steady: true, written: 0, next_check: SPACE_CHECK_EVERY, err: false, full: false }
     }
 
     fn io<T>(&mut self, r: std::io::Result<T>) {
@@ -258,7 +295,7 @@ impl<'a> Take<'a> {
         if self.first.is_none() {
             self.first = Some((b.h.tick, b.h.bpm_x100, b.h.pre_roll));
         }
-        self.steady &= self.first.is_some_and(|f| f.1 == b.h.bpm_x100);
+        self.steady &= *self.bpm.get_or_insert(b.h.bpm_x100) == b.h.bpm_x100;
         /* Blocks the ring dropped: silence in every open file, so the stems
          * stay aligned, and a gap on the record. */
         if b.h.seq > self.next_seq {
@@ -292,7 +329,7 @@ impl<'a> Take<'a> {
     }
 
     fn open(&mut self, c: usize) {
-        let path = self.a.dir.join(channel_file(self.a, c));
+        let path = self.a.dir.join(channel_file(self.a, c, self.scene));
         match StemWav::create(&path, self.rate) {
             Ok(mut f) => {
                 let mut left = self.frames;
@@ -324,7 +361,8 @@ impl<'a> Take<'a> {
         }
     }
 
-    pub(crate) fn finish(mut self, drops: u64) -> Done {
+    /// Close the files of what was written so far; the next block begins another scene.
+    pub(crate) fn end_scene(&mut self) {
         let mut stems = Vec::new();
         for c in 0..STEM_CHANNELS {
             if let Some(f) = self.files[c].take() {
@@ -332,62 +370,82 @@ impl<'a> Take<'a> {
                 let r = f.close(self.rate);
                 self.io(r);
                 if heard {
-                    stems.push((c, path));
+                    stems.push((c, path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default()));
                 } else {
                     let _ = std::fs::remove_file(&path);
                 }
             }
         }
-        if self.first.is_none() {
+        if let Some(first) = self.first.take() {
+            self.done.push(Part { scene: self.scene, frames: self.frames, gaps: std::mem::take(&mut self.gaps), first, stems });
+        }
+        (self.frames, self.next_seq) = (0, 0);
+        self.scene += 1;
+    }
+
+    pub(crate) fn finish(mut self, drops: u64) -> Done {
+        self.end_scene();
+        if self.done.is_empty() {
             let _ = std::fs::remove_dir(&self.a.dir);
             return Done { code: "empty", stems: 0, drops };
         }
-        let json = self.json(&stems, drops);
+        let json = self.json(drops);
         let r = std::fs::write(self.a.dir.join("export.json"), json);
         self.io(r);
-        let r = self.live_set(&stems);
+        let r = self.live_set();
         self.io(r);
         let code = if self.err { "io" } else if self.full { "full" } else { "done" };
-        Done { code, stems: stems.iter().filter(|(c, _)| *c != CH_MASTER).count() as u32, drops }
+        let heard = (0..CH_MASTER).filter(|c| self.done.iter().any(|p| p.stems.iter().any(|s| s.0 == *c)));
+        Done { code, stems: heard.count() as u32, drops }
     }
 
     /// The take as a Live Set, named like the Set, in a folder Live takes as a project.
-    fn live_set(&self, stems: &[(usize, PathBuf)]) -> std::io::Result<()> {
-        let (_, bpm, pre_roll) = self.first.unwrap_or((0.0, 12_000, 0));
-        let take = live_set::Take { bpm: bpm as f64 / 100.0, rate: self.rate, frames: self.frames, pre_roll, steady: self.steady };
-        /* An export cut short does not hold every pattern: then it is a take like any other. */
-        let beats = (self.frames.saturating_sub(pre_roll as u64)) as f64 / self.rate as f64 * take.bpm / 60.0;
-        let whole = 2.0 * self.a.longest() / seq_core::PPQN as f64 <= beats + 1e-3;
-        let tracks: Vec<Stem> = stems.iter().map(|(c, p)| Stem {
-            file: p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
-            name: self.a.names.get(*c).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| channel_name(*c)),
-            color: self.a.colors.get(*c).cloned().unwrap_or_default(),
-            master: *c == CH_MASTER,
-            /* Live loops only what is warped, and a moving tempo is not. */
-            pattern: self.a.pattern(*c).filter(|_| self.steady && whole),
-        }).collect();
+    fn live_set(&self) -> std::io::Result<()> {
+        let bpm = self.bpm.unwrap_or(12_000) as f64 / 100.0;
+        let scene = |p: &Part| self.a.scenes.get(p.scene);
+        let take = live_set::Take { bpm, rate: self.rate, steady: self.steady,
+                                    scenes: self.done.iter().filter_map(scene).map(|s| format!("Scene {}", s.number)).collect() };
+        let clip = |(i, p): (usize, &Part), c: usize| {
+            let file = p.stems.iter().find(|s| s.0 == c)?.1.clone();
+            /* Cut short, a scene does not hold every pattern: then its clips play once. */
+            let beats = p.frames.saturating_sub(p.first.2 as u64) as f64 / self.rate as f64 * bpm / 60.0;
+            let whole = |s: &&Scene| 2.0 * s.longest() / seq_core::PPQN as f64 <= beats + 1e-3;
+            Some(live_set::Clip { file, frames: p.frames, pre_roll: p.first.2, scene: scene(p).map(|_| i),
+                                  /* Live loops only what is warped, and a moving tempo is not. */
+                                  pattern: scene(p).filter(|_| self.steady).filter(whole).and_then(|s| s.pattern(c)) })
+        };
+        let tracks: Vec<Stem> = (0..STEM_CHANNELS).map(|c| Stem {
+            name: self.a.names.get(c).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| channel_name(c)),
+            color: self.a.colors.get(c).cloned().unwrap_or_default(),
+            master: c == CH_MASTER,
+            clips: self.done.iter().enumerate().filter_map(|p| clip(p, c)).collect(),
+        }).filter(|s| !s.clips.is_empty()).collect();
         crate::set_store::ensure_dir(&self.a.dir.join(live_set::PROJECT_DIR)).map_err(std::io::Error::other)?;
         std::fs::write(self.a.dir.join(format!("{}.als", clean(&self.a.set, "Stems"))), live_set::als(&take, &tracks))
     }
 
-    fn json(&self, stems: &[(usize, PathBuf)], drops: u64) -> String {
+    /// `export.json`. Several scenes are a list, each with what a take has.
+    fn json(&self, drops: u64) -> String {
         use crate::mini_json::esc;
-        let (tick, bpm, pre) = self.first.unwrap_or((0.0, 12000, 0));
-        let bar = (tick / seq_core::TICKS_PER_BAR as f64).ceil() as u64 + 1;
-        let mut items = Vec::new();
-        for (c, p) in stems {
-            let file = p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-            let (kind, n) = if *c == CH_MASTER { ("master", 0) } else if *c >= CH_RETURN0 { ("return", c - CH_RETURN0 + 1) } else { ("track", c + 1) };
-            let name = self.a.names.get(*c).cloned().unwrap_or_default();
-            let color = self.a.colors.get(*c).cloned().unwrap_or_default();
-            items.push(format!("{{\"file\":{},\"kind\":\"{kind}\",\"number\":{n},\"name\":{},\"color\":{}}}",
-                               esc(&file), esc(&name), esc(&color)));
-        }
-        let gaps: Vec<String> = self.gaps.iter().map(|(at, n)| format!("[{at},{n}]")).collect();
-        format!("{{\"format\":\"movy-stems 1\",\"set\":{},\"tempo\":{},\"time_signature\":\"4/4\",\"sample_rate\":{},\
-                 \"start_bar\":{bar},\"pre_roll_samples\":{pre},\"length_samples\":{},\"dropped_blocks\":{drops},\
-                 \"gaps\":[{}],\"stems\":[{}]}}\n",
-                esc(&self.a.set), bpm as f64 / 100.0, self.rate, self.frames, gaps.join(","), items.join(","))
+        let part = |p: &Part| {
+            let bar = (p.first.0 / seq_core::TICKS_PER_BAR as f64).ceil() as u64 + 1;
+            let items: Vec<String> = p.stems.iter().map(|(c, file)| {
+                let (kind, n) = if *c == CH_MASTER { ("master", 0) } else if *c >= CH_RETURN0 { ("return", c - CH_RETURN0 + 1) } else { ("track", c + 1) };
+                let text = |v: &[String]| esc(v.get(*c).map_or("", String::as_str));
+                format!("{{\"file\":{},\"kind\":\"{kind}\",\"number\":{n},\"name\":{},\"color\":{}}}", esc(file), text(&self.a.names), text(&self.a.colors))
+            }).collect();
+            let gaps: Vec<String> = p.gaps.iter().map(|(at, n)| format!("[{at},{n}]")).collect();
+            format!("\"start_bar\":{bar},\"pre_roll_samples\":{},\"length_samples\":{},\"gaps\":[{}],\"stems\":[{}]",
+                    p.first.2, p.frames, gaps.join(","), items.join(","))
+        };
+        let body = match &self.done[..] {
+            [one] if self.a.scenes.len() < 2 => part(one),
+            all => format!("\"scenes\":[{}]", all.iter().map(|p| {
+                format!("{{\"scene\":{},{}}}", self.a.scenes.get(p.scene).map_or(0, |s| s.number), part(p))
+            }).collect::<Vec<_>>().join(",")),
+        };
+        format!("{{\"format\":\"movy-stems {}\",\"set\":{},\"tempo\":{},\"time_signature\":\"4/4\",\"sample_rate\":{},\"dropped_blocks\":{drops},{body}}}\n",
+                if self.a.scenes.len() < 2 { 1 } else { 2 }, esc(&self.a.set), self.bpm.unwrap_or(12_000) as f64 / 100.0, self.rate)
     }
 }
 

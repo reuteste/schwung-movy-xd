@@ -20,7 +20,13 @@ pub struct StemTap {
     /// Tapping this block (`begin` ran with a ring).
     on: bool,
     want_master: bool,
+    /// Between an export's scenes: nothing is recorded, but is anything heard?
+    listening: bool,
+    loud: bool,
 }
+
+/// About -72 dB: quieter than this a tail has rung out.
+const LOUD: f32 = 8.0;
 
 // The raw slot pointer is only held between `begin` and `end` on one thread.
 unsafe impl Send for StemTap {}
@@ -43,6 +49,7 @@ impl StemTap {
         }
         self.cur = None;
         self.on = false;
+        self.listening = false;
     }
 
     #[cfg(test)]
@@ -67,6 +74,18 @@ impl StemTap {
         }
     }
 
+    /// Listen for what still rings, or stop to. Answers whether the block
+    /// since the last call was loud.
+    pub fn listen(&mut self, on: bool) -> bool {
+        self.listening = on;
+        std::mem::take(&mut self.loud)
+    }
+
+    #[inline]
+    fn heed(&mut self, src: &[i16], g: f32) {
+        self.loud = self.loud || src.iter().any(|&s| (s as f32 * g).abs() > LOUD);
+    }
+
     #[inline]
     fn write(&mut self, ch: usize, src: &[i16], gl: f32, gr: f32) {
         let Some(b) = self.cur else { return };
@@ -85,6 +104,9 @@ impl StemTap {
         if self.on {
             let (gl, gr) = mix.channel_gains();
             self.write(t, src, gl, gr);
+        } else if self.listening {
+            let (gl, gr) = mix.channel_gains();
+            self.heed(src, gl.max(gr));
         }
     }
 
@@ -93,6 +115,8 @@ impl StemTap {
     pub fn ret(&mut self, n: usize, src: &[i16], g: f32) {
         if self.on {
             self.write(CH_RETURN0 + n, src, g, g);
+        } else if self.listening {
+            self.heed(src, g);
         }
     }
 
@@ -101,6 +125,8 @@ impl StemTap {
     pub fn master(&mut self, src: &[i16]) {
         if self.on && self.want_master {
             self.write(CH_MASTER, src, 1.0, 1.0);
+        } else if self.listening {
+            self.heed(src, 1.0);
         }
     }
 
@@ -174,5 +200,23 @@ mod tests {
         assert_eq!(ring.peek().unwrap().channel(CH_MASTER).unwrap()[0], 2);
         tap.detach();
         assert!(ring.is_closed() && !tap.attached());
+    }
+
+    /// Between an export's scenes it hears a tail, a return's too, and records none of it.
+    #[test]
+    fn it_listens_for_what_still_rings() {
+        let ring = Arc::new(StemRing::new(2));
+        let mut tap = StemTap::default();
+        tap.attach(ring.clone(), true);
+        tap.track(0, &[900; 256], &TrackMix::default());
+        assert!(!tap.listen(true), "not asked before");
+        tap.track(0, &[4; 256], &TrackMix::default());
+        assert!(!tap.listen(true), "rung out");
+        tap.track(0, &[900; 256], &TrackMix { muted: true, ..TrackMix::default() });
+        assert!(!tap.listen(true), "nobody hears a muted track");
+        tap.ret(1, &[-900; 256], 0.5);
+        assert!(tap.listen(true));
+        assert!(!tap.listen(false), "each block by itself");
+        assert!(ring.peek().is_none());
     }
 }

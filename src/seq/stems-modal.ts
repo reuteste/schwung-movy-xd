@@ -1,4 +1,4 @@
-/* The export modal: while stems export the active clips (stems.ts, transport
+/* The export modal: while stems export the Set's clips (stems.ts, transport
  * stopped), movy is busy for the export's length and says so. The
  * screen shows the progress and the time; every press is swallowed except
  * Back, which stops the export and keeps what was recorded. Releases pass, so

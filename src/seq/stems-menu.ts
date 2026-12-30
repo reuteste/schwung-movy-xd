@@ -1,6 +1,6 @@
 /* The STEMS dialog, Shift + Step 13: the master file on or off (jog turn) and
  * the start (jog click). What the click does follows the transport, as the
- * press alone used to: stopped, it exports the selected clips; playing, it
+ * press alone used to: stopped, it exports every scene's clips; playing, it
  * records from the next bar. While a take runs the dialog shows its time and
  * the click stops it. An export has a screen of its own (stems-modal.ts).
  *
