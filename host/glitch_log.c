@@ -14,7 +14,12 @@ int glitch_log_keeps(const char *text) {
     if (!strncmp(text, "[movy] ", 7)) text += 7;
     return !strncmp(text, "audio: glitch frame", 19) || !strncmp(text, "audio: late transfer", 20)
         || !strncmp(text, "=== movy-host ", 14) || !strncmp(text, "seq: loaded set ", 16)
-        || !strncmp(text, "page ready ck=", 14) || !strncmp(text, "audio: fork ", 12);
+        || !strncmp(text, "page ready ck=", 14) || !strncmp(text, "audio: fork ", 12)
+        /* Faults that were caught: an engine panic (faults.rs), a UI
+         * exception (ui_js.c), a module that hung (render_pool.rs), the saver. */
+        || !strncmp(text, "movy-dsp: PANIC", 15) || !strncmp(text, "EXCEPTION in ", 13)
+        || !strncmp(text, "render pool: helper", 19) || !strncmp(text, "set: a job of the saver panicked", 32)
+        || !strncmp(text, "set: the saver thread was gone", 30) || !strncmp(text, "set: save failed", 16);
 }
 
 static int open_log(glitch_log_t *g) {

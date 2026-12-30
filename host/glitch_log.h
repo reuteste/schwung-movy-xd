@@ -6,7 +6,8 @@
  * perf lines a second. movy-host.log is replaced at every launch. This file is
  * always written, carries the date, and keeps only what a later ranking
  * needs: the glitch lines, each launch's banner (which build was running),
- * the set loads and page opens that say what was on screen, and every fork
+ * the set loads and page opens that say what was on screen, every fault that
+ * was caught (an engine panic, a UI exception, a hung module) and every fork
  * (fork_watch.h), which stalls the audio thread wherever it happens to be.
  *
  * Written by the log ring's writer thread, never the audio thread. Bounded:

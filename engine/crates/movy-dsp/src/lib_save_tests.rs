@@ -100,3 +100,57 @@ fn every_edit_window_gets_its_own_save() {
     }
     assert_eq!(inst.set_gen - g0, 4, "four edits two seconds apart are four saves");
 }
+
+/// A Set open in `inst`, with nothing owed.
+fn open_set(name: &str) -> (Instance, String) {
+    let dir = saver_tmp(name);
+    let mut inst = Instance::new();
+    inst.set_param("setsdir", &dir);
+    inst.set_param("set", "open s1");
+    let mut audio = [0i16; 256];
+    inst.render(&mut audio);
+    inst.saver.as_ref().unwrap().drain_for_test();
+    for _ in 0..4 {
+        inst.render(&mut audio);
+    }
+    (inst, dir)
+}
+
+fn play_blocks(inst: &mut Instance, n: usize) {
+    let mut audio = [0i16; 256];
+    for _ in 0..n {
+        audio.fill(0);
+        inst.render(&mut audio);
+    }
+}
+
+fn saved_bpm(dir: &str) -> Option<String> {
+    let s = std::fs::read_to_string(format!("{dir}/s1/seq-state.json")).ok()?;
+    s.split("bpm ").nth(1).map(|r| r.chars().take_while(|c| c.is_ascii_digit()).collect())
+}
+
+#[test]
+fn after_a_saver_panic_under_its_lock_the_engine_plays_and_saves_on() {
+    let (mut inst, dir) = open_set("panic-lock");
+    inst.saver.as_ref().unwrap().panic_for_test(true);
+    inst.saver.as_ref().unwrap().drain_for_test();
+    play_blocks(&mut inst, 50);   // each of these panicked before
+    assert!(inst.get_param("status").is_some());
+    inst.set_param("cmd", "bpm 13100;tog 0 0 60 100");
+    play_blocks(&mut inst, SAVE_BLOCKS as usize + 50);
+    inst.saver.as_ref().unwrap().drain_for_test();
+    assert_eq!(saved_bpm(&dir).as_deref(), Some("13100"));
+    assert!(!inst.get_param("status").unwrap().contains(" flt=0:"), "and the status says a fault happened");
+}
+
+#[test]
+fn an_edit_after_the_saver_died_still_reaches_the_disk() {
+    let (mut inst, dir) = open_set("dead-saver");
+    inst.saver.as_ref().unwrap().kill_for_test();
+    inst.set_param("cmd", "bpm 13200;tog 0 0 60 100");
+    play_blocks(&mut inst, 3 * SAVE_BLOCKS as usize);
+    inst.saver.as_ref().unwrap().drain_for_test();
+    play_blocks(&mut inst, 4);
+    assert_eq!(saved_bpm(&dir).as_deref(), Some("13200"));
+    assert!(inst.get_param("status").unwrap().contains(" unsaved=0"));
+}

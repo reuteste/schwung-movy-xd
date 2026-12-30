@@ -9,6 +9,7 @@ mod audio_import;
 mod block_prof;
 mod click;
 mod pad_latency;
+mod faults;
 mod ffi;
 mod host;
 mod host_vtable;
@@ -170,7 +171,7 @@ pub(crate) fn parse_mix(val: &str) -> Option<crate::mixer::TrackMix> {
 }
 
 const DEFAULT_BPM_X100: u32 = 12000;
-const ENGINE_VERSION: &str = "0.158.0";
+const ENGINE_VERSION: &str = "0.159.0";
 
 /* Blocks between autosaves. The callback runs at ~344 Hz, so this is ~2 s —
  * flash on this device is not free and the sequencer is dirty constantly while
@@ -940,6 +941,7 @@ impl Instance {
                     s.push_str(&format!(" ugone={id}"));
                 }
                 s.push_str(&format!(" unsaved={}", self.saver.as_ref().is_some_and(|s| s.unsaved()) as u8));
+                s.push_str(&faults::status());
                 /* Rides the existing poll rather than costing its own IPC: the
                  * UI needs to notice a chain change to persist it, and status
                  * is the one thing it already reads every few ticks. */
@@ -1207,7 +1209,13 @@ impl Instance {
     fn service_set(&mut self) {
         let Some(saver) = &self.saver else { return };
 
-        let (loaded, failed) = saver.take_handoff();
+        let set_saver::Handoff { loaded, failed, frozen_due, lost_save } = saver.take_handoff();
+        /* The saver lost it to a fault of its own: the work is still here, so
+         * it is a save again. */
+        if lost_save.is_some_and(|u| u == self.held_uuid && !u.is_empty()) {
+            self.last_saved = None;
+            self.engine.dirty = true;
+        }
         if let Some(uuid) = failed {
             self.set_bad = uuid;
             if let Some(doc) = self.held_chains.take() {
@@ -1237,7 +1245,7 @@ impl Instance {
              * loops come in a later block (`frozen_due`). */
             self.freeze_peaks.iter_mut().for_each(|p| *p = Default::default());
             self.freeze_peaks_seq = self.freeze_peaks_seq.wrapping_add(1);
-            let due = saver.take_frozen_due().filter(|(_, mask)| *mask != 0);
+            let due = frozen_due.filter(|(_, mask)| *mask != 0);
             self.chains.freeze_hold(due.as_ref().map_or(0, |(_, mask)| *mask));
             self.frozen_due = due.map(|(uuid, _)| (uuid, chains));
             self.frozen_asked = false;
@@ -1676,6 +1684,7 @@ fn guard<T>(default: T, f: impl FnOnce() -> T) -> T {
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
         Ok(v) => v,
         Err(_) => {
+            faults::note(faults::Kind::Engine);
             if !PANICKED.swap(true, Ordering::SeqCst) {
                 host::log("movy-dsp: PANIC caught at FFI boundary (engine degraded)");
             }
@@ -1701,6 +1710,8 @@ unsafe extern "C" fn create_instance(
     _json_defaults: *const c_char,
 ) -> *mut c_void {
     guard(core::ptr::null_mut(), || {
+        #[cfg(not(test))]
+        faults::install_hook();
         let dir = cstr(module_dir).to_string();
         let mut instance = Box::new(Instance::new());
         // Only the instance movy-host loads talks to movy-link; tests stay inert.

@@ -67,10 +67,24 @@ static int gather_input(uint8_t *map, uint8_t notes[][4], int max) {
     return n;
 }
 
+/* Numbers too small to hear count as zero, as schwung's shim sets it for its
+ * audio thread and render_pool.rs for its helpers (FPCR is per thread). A
+ * reverb or a filter fading out otherwise reaches them and can cost many times
+ * the time per sample. */
+static void flush_to_zero(void) {
+#if defined(__aarch64__)
+    unsigned long fpcr;
+    __asm__ __volatile__ ("mrs %0, fpcr" : "=r"(fpcr));
+    fpcr |= 1UL << 24;
+    __asm__ __volatile__ ("msr fpcr, %0" :: "r"(fpcr));
+#endif
+}
+
 static void *audio_main(void *arg) {
     mh_spi_t *spi = arg;
     uint8_t *map = spi->map;
     g_tid = (int)syscall(SYS_gettid);
+    flush_to_zero();
     pthread_setname_np(pthread_self(), "movy-audio");
     /* Core 3 is the SPI core (Move's own audio thread lives there); the
      * engine's render workers keep to 0-2. */

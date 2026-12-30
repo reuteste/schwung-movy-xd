@@ -39,6 +39,8 @@ int main(void) {
           "the recorder's lines are kept");
     CHECK(glitch_log_keeps("=== movy-host 0.9 schwung=v1.7.3") && glitch_log_keeps("[movy] seq: loaded set abc")
           && glitch_log_keeps("[movy] page ready ck=lfo ms=40"), "launch, set load and page open give the context");
+    CHECK(glitch_log_keeps("movy-dsp: PANIC in movy-saver: x at a.rs:1") && glitch_log_keeps("EXCEPTION in tick: TypeError")
+          && glitch_log_keeps("set: save failed: disk full"), "a fault that was caught is still known weeks later");
     CHECK(!glitch_log_keeps("[movy] perf_ipc calls/tick=0.5") && !glitch_log_keeps("audio: tid 1") && !glitch_log_keeps(NULL),
           "the rest of the log is not");
 

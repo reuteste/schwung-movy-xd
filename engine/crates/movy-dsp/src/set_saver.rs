@@ -28,8 +28,10 @@ use crate::set_store::SetStore;
 use crate::version_index::Why;
 use crate::version_store::{read_index, wire_rows, write_version, Capture};
 use seq_core::snap::Snap;
+use std::cell::RefCell;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// ~10 minutes. The autosave runs every few seconds forever, so `auto` needs a
@@ -69,6 +71,22 @@ struct Owed {
     payload: String,
     gen: u32,
     chains: String,
+}
+
+/// The fields behind the lock are plain values, each written whole: after a
+/// panic under it they are as good as before. Refusing the lock from then on
+/// (what `unwrap` did) silenced every block, because the audio thread asks too.
+fn lock(m: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `None` only while another thread holds it.
+fn try_lock(m: &Mutex<Shared>) -> Option<MutexGuard<'_, Shared>> {
+    match m.try_lock() {
+        Ok(g) => Some(g),
+        Err(TryLockError::Poisoned(e)) => Some(e.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    }
 }
 
 const RETRY: std::time::Duration = std::time::Duration::from_secs(5);
@@ -115,6 +133,15 @@ enum Msg {
     Work(Job),
     /// Test-only rendezvous: the worker answers once every earlier job is done.
     Sync(Sender<()>),
+    #[cfg(test)]
+    Panic(bool),
+}
+
+impl Msg {
+    /// Whether the UI's `flush` before a close waits for it (`dirty`).
+    fn counted(&self) -> bool {
+        matches!(self, Msg::Work(Job::Save { .. } | Job::Freeze { .. } | Job::AudioTake { .. }))
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -141,8 +168,9 @@ struct Shared {
     reason: String,
     /// Outstanding saves. The UI's `flush` waits for this to reach zero.
     dirty: u32,
-    /// A save is owed (`Owed`): the Set on disk is older than the one played.
-    unsaved: bool,
+    /// A save that panicked, by its Set: the audio thread still has the work
+    /// and saves it again.
+    lost_save: Option<String>,
     /// Bytes for the audio thread to apply: (payload, chains, gen).
     loaded: Option<(String, String, u32)>,
     /// An open whose files exist but do not parse, for the audio thread to
@@ -189,9 +217,26 @@ struct Shared {
 
 pub type AudioLoaded = (String, u32, usize, usize, Result<crate::audio_files::TakeLoad, &'static str>);
 
+/// `Saver::take_handoff`: each part taken exactly once.
+#[derive(Default)]
+pub struct Handoff {
+    /// A Set's bytes to apply: (payload, chains, gen).
+    pub loaded: Option<(String, String, u32)>,
+    /// An open whose files could not be read, by uuid.
+    pub failed: Option<String>,
+    /// Which tracks of the Set in `loaded` are frozen on disk.
+    pub frozen_due: Option<(String, u32)>,
+    /// A save that never happened, by uuid: owed again.
+    pub lost_save: Option<String>,
+}
+
 pub struct Saver {
-    tx: Sender<Msg>,
+    /// In a cell: `submit` replaces it when the thread behind it is gone.
+    tx: RefCell<Sender<Msg>>,
     shared: Arc<Mutex<Shared>>,
+    /// A save is owed (`Owed`): the Set on disk is older than the one played.
+    /// Beside the lock, because every status asks for it.
+    unsaved: Arc<AtomicBool>,
     root: String,
 }
 
@@ -251,7 +296,7 @@ fn capture(store: &SetStore, shared: &Arc<Mutex<Shared>>, uuid: &str, why: Why,
 
 fn publish_versions(store: &SetStore, shared: &Arc<Mutex<Shared>>, uuid: &str) {
     let rows = wire_rows(&read_index(store, uuid));
-    shared.lock().unwrap().versions = rows;
+    lock(shared).versions = rows;
 }
 
 /// Seed a Set's history from what earlier builds left in the rotation.
@@ -320,14 +365,15 @@ fn do_open(store: &SetStore, shared: &Arc<Mutex<Shared>>, uuid: &str, seed: Opti
     let had_files = store.has_state(uuid);
     let best = store.read_best(uuid);
     let due = crate::freeze_files::tracks(&store.set_dir(uuid));
-    let mut sh = shared.lock().unwrap();
+    let chains = store.read_chains(uuid).unwrap_or_default();
+    let mut sh = lock(shared);
     sh.uuid = uuid.to_string();
     match best {
         Some(p) => {
             sh.gen = p.gen;
             sh.phase = Phase::Ready;
             sh.reason.clear();
-            sh.loaded = Some((p.payload, store.read_chains(uuid).unwrap_or_default(), p.gen));
+            sh.loaded = Some((p.payload, chains, p.gen));
             sh.frozen_due = Some((uuid.to_string(), due));
         }
         /* Files that exist but do not parse are NOT an empty Set. Reading them
@@ -368,7 +414,7 @@ fn write_save(store: &SetStore, shared: &Arc<Mutex<Shared>>, lib: &mut Option<cr
      * never held across file I/O, or an audio-thread `status()` would wait on
      * a write. */
     {
-        let mut sh = shared.lock().unwrap();
+        let mut sh = lock(shared);
         match &res {
             Ok(()) => {
                 sh.gen = s.gen;
@@ -384,7 +430,7 @@ fn write_save(store: &SetStore, shared: &Arc<Mutex<Shared>>, lib: &mut Option<cr
         return false;
     }
     if let Some(w) = lib.as_mut().and_then(|l| l.on_save(&s.uuid, &s.payload)) {
-        shared.lock().unwrap().lib = w;
+        lock(shared).lib = w;
     }
     /* Rides the save that just landed, so the history costs no extra read —
      * and is rate-limited here, because this runs every few seconds for as
@@ -398,17 +444,52 @@ fn write_save(store: &SetStore, shared: &Arc<Mutex<Shared>>, lib: &mut Option<cr
     true
 }
 
-fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receiver<Msg>) {
-    let store = SetStore::new(&root);
-    /* The `auto` cadence, owned by the thread that captures. It starts at the
-     * open capture: without that it is still 0 when the first autosave lands
-     * ~8 s later, and a session opened and played into records its second
-     * version within seconds of its first — the rotation's job, not history's. */
-    let mut last_auto_ms = 0u64;
-    let mut lib: Option<crate::set_lib_jobs::LibState> = None;
-    let mut owed: Vec<Owed> = Vec::new();
+/// What a job leaves behind when it panics: said in the status, so nobody waits
+/// for an answer that is not coming.
+enum Lost {
+    Save(String),
+    /// Counted in `dirty`, with nothing else to say.
+    Counted,
+    Open(String),
+    Restore,
+    Gc,
+    Other,
+}
+
+impl Lost {
+    fn of(msg: Option<&Msg>) -> Lost {
+        match msg {
+            Some(Msg::Work(job)) => match job {
+                Job::Save { uuid, .. } => Lost::Save(uuid.clone()),
+                Job::Freeze { .. } | Job::AudioTake { .. } => Lost::Counted,
+                Job::Open { uuid, .. } => Lost::Open(uuid.clone()),
+                Job::Restore { .. }
+                | Job::Lib(crate::set_lib_jobs::LibCmd::Migrate { force: true, .. }) => Lost::Restore,
+                Job::Gc { .. } => Lost::Gc,
+                _ => Lost::Other,
+            },
+            _ => Lost::Other,
+        }
+    }
+}
+
+struct Worker {
+    store: SetStore,
+    shared: Arc<Mutex<Shared>>,
+    unsaved: Arc<AtomicBool>,
+    /// The `auto` cadence, owned by the thread that captures. It starts at the
+    /// open capture: without that it is still 0 when the first autosave lands
+    /// ~8 s later, and a session opened and played into records its second
+    /// version within seconds of its first — the rotation's job, not history's.
+    last_auto_ms: u64,
+    lib: Option<crate::set_lib_jobs::LibState>,
+    owed: Vec<Owed>,
+}
+
+fn worker(root: String, shared: Arc<Mutex<Shared>>, unsaved: Arc<AtomicBool>, rx: std::sync::mpsc::Receiver<Msg>) {
+    let mut w = Worker { store: SetStore::new(&root), shared, unsaved, last_auto_ms: 0, lib: None, owed: Vec::new() };
     loop {
-        let msg = if owed.is_empty() {
+        let msg = if w.owed.is_empty() {
             match rx.recv() {
                 Ok(m) => Some(m),
                 Err(_) => break,
@@ -420,51 +501,104 @@ fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receive
                 Err(RecvTimeoutError::Disconnected) => break,
             }
         };
+        /* One job's panic is that job's: the thread that ended with it took
+         * every later save along, and nothing said so. */
+        let lost = Lost::of(msg.as_ref());
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.step(msg))).is_err() {
+            w.after_panic(lost);
+        }
+    }
+}
+
+impl Worker {
+    fn say_unsaved(&self) {
+        self.unsaved.store(!self.owed.is_empty(), Ordering::Relaxed);
+    }
+
+    fn after_panic(&mut self, lost: Lost) {
+        crate::faults::note(crate::faults::Kind::Save);
+        crate::host::log("set: a job of the saver panicked; the saver goes on");
+        /* Half a command may be in its memory of the index; the file is whole
+         * (written aside and renamed). */
+        if self.lib.is_some() {
+            self.lib = None;
+            let root = &self.store.root;
+            self.lib = std::panic::catch_unwind(|| crate::set_lib_jobs::LibState::open(root)).ok();
+        }
+        let mut sh = lock(&self.shared);
+        match lost {
+            Lost::Save(uuid) => {
+                sh.dirty = sh.dirty.saturating_sub(1);
+                sh.reason = "save-failed".to_string();
+                sh.lost_save = Some(uuid);
+                self.unsaved.store(true, Ordering::Relaxed);
+            }
+            Lost::Counted => sh.dirty = sh.dirty.saturating_sub(1),
+            Lost::Open(uuid) => {
+                sh.uuid = uuid.clone();
+                sh.phase = Phase::Failed;
+                sh.reason = "unreadable".to_string();
+                sh.loaded = None;
+                sh.failed_open = Some(uuid);
+            }
+            Lost::Restore => sh.vui = "failed".to_string(),
+            Lost::Gc => sh.gc = "idle".to_string(),
+            Lost::Other => {}
+        }
+        sh.migp.clear();
+    }
+
+    fn step(&mut self, msg: Option<Msg>) {
         /* Ahead of any other job too: what it reads, copies or moves must be
          * the Set as the user left it. */
-        if !owed.is_empty() && !matches!(msg, Some(Msg::Work(Job::Save { .. }))) {
-            owed.retain(|o| !write_save(&store, &shared, &mut lib, &mut last_auto_ms, o));
+        if !self.owed.is_empty() && !matches!(msg, Some(Msg::Work(Job::Save { .. }))) {
+            self.owed.retain(|o| !write_save(&self.store, &self.shared, &mut self.lib, &mut self.last_auto_ms, o));
             // Never into a Set that is about to go: it would come back.
             match &msg {
                 Some(Msg::Work(Job::Rename { from: id, .. } | Job::Blank { uuid: id }
-                    | Job::Lib(crate::set_lib_jobs::LibCmd::Del(id)))) => owed.retain(|o| o.uuid != *id),
+                    | Job::Lib(crate::set_lib_jobs::LibCmd::Del(id)))) => self.owed.retain(|o| o.uuid != *id),
                 _ => {}
             }
-            shared.lock().unwrap().unsaved = !owed.is_empty();
+            self.say_unsaved();
         }
-        let Some(msg) = msg else { continue };
+        let Some(msg) = msg else { return };
         match msg {
             Msg::Sync(ack) => {
                 let _ = ack.send(());
             }
+            #[cfg(test)]
+            Msg::Panic(held) => {
+                let _g = held.then(|| lock(&self.shared));
+                panic!("injected");
+            }
             Msg::Work(Job::Open { uuid, seed }) => {
-                let left = shared.lock().unwrap().uuid.clone();
-                do_open(&store, &shared, &uuid, seed.as_deref());
-                last_auto_ms = now_ms();
-                if let Some(w) = lib.as_mut().and_then(|l| l.on_open(&uuid)) {
-                    shared.lock().unwrap().lib = w;
+                let left = lock(&self.shared).uuid.clone();
+                do_open(&self.store, &self.shared, &uuid, seed.as_deref());
+                self.last_auto_ms = now_ms();
+                if let Some(w) = self.lib.as_mut().and_then(|l| l.on_open(&uuid)) {
+                    lock(&self.shared).lib = w;
                 }
                 /* After the open, so the Set left is no longer the open one —
                  * and after the audio thread's save of it, which it queued
                  * ahead of this job. */
-                if let Some(w) = lib.as_mut().and_then(|l| l.on_left(&store, &left, &uuid, now_ms())) {
-                    shared.lock().unwrap().lib = w;
+                if let Some(w) = self.lib.as_mut().and_then(|l| l.on_left(&self.store, &left, &uuid, now_ms())) {
+                    lock(&self.shared).lib = w;
                 }
             }
             Msg::Work(Job::Rename { from, to }) => {
                 /* The id changed but the Set did not, so the work in hand moves
                  * with it. Seeding is a no-op when the destination already owns
                  * state, which is the safe direction. */
-                if !store.has_state(&to) {
-                    store.seed(&to, &from);
+                if !self.store.has_state(&to) {
+                    self.store.seed(&to, &from);
                 }
                 /* The frozen loops move too, seeded or not: lib.rs saves the
                  * work in hand under `to` before this job, so the seed above
                  * is skipped and the directory removed below held the only
                  * copy of the WAVs. A no-op when `to` already has a manifest. */
                 if from != to {
-                    crate::freeze_files::copy(&store.set_dir(&from), &store.set_dir(&to));
-                    crate::audio_files::copy(&store.set_dir(&from), &store.set_dir(&to));
+                    crate::freeze_files::copy(&self.store.set_dir(&from), &self.store.set_dir(&to));
+                    crate::audio_files::copy(&self.store.set_dir(&from), &self.store.set_dir(&to));
                 }
                 /* The pad's directory is now a stale copy of this Set, and
                  * leaving it is how a device grows a `__pending-*` tree nothing
@@ -473,61 +607,61 @@ fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receive
                  * this job has run. Its version history goes with it, exactly
                  * as `removeSetState` took it on the old path. */
                 if from != to {
-                    let _ = std::fs::remove_dir_all(store.set_dir(&from));
+                    let _ = std::fs::remove_dir_all(self.store.set_dir(&from));
                 }
-                let mut sh = shared.lock().unwrap();
+                let mut sh = lock(&self.shared);
                 sh.uuid = to;
             }
             Msg::Work(Job::Blank { uuid }) => {
                 /* Unconditional, and before the files go: what is about to be
                  * overwritten may be the only copy, and "it looked the same as
                  * the last version" is not a reason to find out afterwards. */
-                if let Some(p) = store.read_best(&uuid) {
-                    capture(&store, &shared, &uuid, Why::PreWipe, &p.payload, p.gen,
-                            store.read_chains(&uuid).as_deref());
+                if let Some(p) = self.store.read_best(&uuid) {
+                    capture(&self.store, &self.shared, &uuid, Why::PreWipe, &p.payload, p.gen,
+                            self.store.read_chains(&uuid).as_deref());
                 }
                 /* The deliberate exception to "a blank Set writes nothing": the
                  * state files must GO, or reopening restores exactly what the
                  * user asked to be rid of. The history is NOT state — it is the
                  * record of what was destroyed, and it stays. */
-                store.blank_files(&uuid);
-                let mut sh = shared.lock().unwrap();
+                self.store.blank_files(&uuid);
+                let mut sh = lock(&self.shared);
                 sh.gen = 0;
                 sh.phase = Phase::Ready;
                 sh.reason.clear();
                 sh.loaded = Some((BLANK_STATE.to_string(), "0\n".to_string(), 0));
             }
             Msg::Work(Job::Save { uuid, payload, gen, chains }) => {
-                owed.retain(|o| o.uuid != uuid);
+                self.owed.retain(|o| o.uuid != uuid);
                 let save = Owed { uuid, payload: payload.into_text(), gen, chains };
-                if write_save(&store, &shared, &mut lib, &mut last_auto_ms, &save) {
-                    shared.lock().unwrap().unsaved = !owed.is_empty();
+                if write_save(&self.store, &self.shared, &mut self.lib, &mut self.last_auto_ms, &save) {
+                    self.say_unsaved();
                 } else {
-                    owed.push(save);
-                    shared.lock().unwrap().unsaved = true;
+                    self.owed.push(save);
+                    self.say_unsaved();
                 }
                 /* Counted down either way: a close waits for this, and a disk
                  * that stays full must not keep the user inside. */
-                let mut sh = shared.lock().unwrap();
+                let mut sh = lock(&self.shared);
                 sh.dirty = sh.dirty.saturating_sub(1);
             }
             Msg::Work(Job::Restore { uuid, n }) => {
-                let Some(src) = crate::version_store::read_state(&store, &uuid, n) else {
+                let Some(src) = crate::version_store::read_state(&self.store, &uuid, n) else {
                     crate::host::log(&format!("versions: cannot restore {n} of {uuid}"));
-                    shared.lock().unwrap().vui = "failed".to_string();
-                    continue;
+                    lock(&self.shared).vui = "failed".to_string();
+                    return;
                 };
                 /* Before anything is overwritten: a mis-press must not cost the
                  * live take, so a restore is itself undoable. */
-                let cur = store.read_best(&uuid);
+                let cur = self.store.read_best(&uuid);
                 if let Some(c) = &cur {
-                    capture(&store, &shared, &uuid, Why::PreRestore, &c.payload, c.gen,
-                            store.read_chains(&uuid).as_deref());
+                    capture(&self.store, &self.shared, &uuid, Why::PreRestore, &c.payload, c.gen,
+                            self.store.read_chains(&uuid).as_deref());
                 }
                 /* Above every copy AND every version, so nothing on disk can
                  * outrank the restore — including the capture just taken. */
                 let mut top = cur.map_or(0, |c| c.gen);
-                for r in &read_index(&store, &uuid).v {
+                for r in &read_index(&self.store, &uuid).v {
                     if r.gen > top {
                         top = r.gen;
                     }
@@ -537,18 +671,18 @@ fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receive
                  * under the instruments that replaced it is the loss `ch`
                  * exists to prevent. A version that carries none leaves the
                  * chains alone, which the menu shows as SEQ ONLY. */
-                let chains = crate::version_store::read_chains(&store, &uuid, n)
-                    .or_else(|| store.read_chains(&uuid))
+                let chains = crate::version_store::read_chains(&self.store, &uuid, n)
+                    .or_else(|| self.store.read_chains(&uuid))
                     .unwrap_or_else(|| "0\n".to_string());
-                let ui = crate::version_store::read_ui(&store, &uuid, n);
+                let ui = crate::version_store::read_ui(&self.store, &uuid, n);
                 /* The Set's frozen loops are not versioned: the install checks
                  * each against the restored chain, and a track whose chain
                  * changed opens unfrozen. */
-                let frozen = crate::freeze_files::read(&store.set_dir(&uuid));
-                match store.write(&uuid, &src.payload, gen, &chains) {
+                let frozen = crate::freeze_files::read(&self.store.set_dir(&uuid));
+                match self.store.write(&uuid, &src.payload, gen, &chains) {
                     Ok(()) => {
                         crate::host::log(&format!("versions: restored {n} of {uuid} at gen {gen}"));
-                        let mut sh = shared.lock().unwrap();
+                        let mut sh = lock(&self.shared);
                         sh.gen = gen;
                         sh.loaded = Some((src.payload, chains, gen));
                         sh.frozen = Some((uuid.clone(), frozen));
@@ -556,28 +690,28 @@ fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receive
                     }
                     Err(e) => {
                         crate::host::log(&format!("versions: restore of {n} did not reach disk: {e}"));
-                        shared.lock().unwrap().vui = "failed".to_string();
+                        lock(&self.shared).vui = "failed".to_string();
                     }
                 }
-                publish_versions(&store, &shared, &uuid);
+                publish_versions(&self.store, &self.shared, &uuid);
             }
             Msg::Work(Job::Keep { uuid, why }) => {
-                if let Some(p) = store.read_best(&uuid) {
-                    capture(&store, &shared, &uuid, why, &p.payload, p.gen,
-                            store.read_chains(&uuid).as_deref());
+                if let Some(p) = self.store.read_best(&uuid) {
+                    capture(&self.store, &self.shared, &uuid, why, &p.payload, p.gen,
+                            self.store.read_chains(&uuid).as_deref());
                 }
             }
             Msg::Work(Job::Gc { keep, paths }) => {
                 /* Refused for a library. The sweep deletes any Set Move does
                  * not know, and Move knows none of a library's ids — run there,
                  * it would empty the library. */
-                let library = lib.is_some()
-                    || store.root.parent().is_some_and(|p| p.join("library.json").exists());
+                let library = self.lib.is_some()
+                    || self.store.root.parent().is_some_and(|p| p.join("library.json").exists());
                 if library {
-                    shared.lock().unwrap().gc = "collected=0".to_string();
-                    continue;
+                    lock(&self.shared).gc = "collected=0".to_string();
+                    return;
                 }
-                let removed = crate::set_gc::collect(&store, &paths, &keep);
+                let removed = crate::set_gc::collect(&self.store, &paths, &keep);
                 /* The uuids, not just a count: the UI drops those names from
                  * `name-index.json`, and it has no way to list the directory
                  * that would tell it which ones went. */
@@ -586,17 +720,17 @@ fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receive
                     line.push(' ');
                     line.push_str(uuid);
                 }
-                shared.lock().unwrap().gc = line;
+                lock(&self.shared).gc = line;
             }
             Msg::Work(Job::Lib(cmd)) => {
-                let open = shared.lock().unwrap().uuid.clone();
-                let st = lib.get_or_insert_with(|| crate::set_lib_jobs::LibState::open(&store.root));
+                let open = lock(&self.shared).uuid.clone();
+                let st = self.lib.get_or_insert_with(|| crate::set_lib_jobs::LibState::open(&self.store.root));
                 let force = matches!(cmd, crate::set_lib_jobs::LibCmd::Migrate { force: true, .. });
                 let progress = |done: u32, total: u32| {
-                    shared.lock().unwrap().migp = if done < total { format!("{done}/{total}") } else { String::new() };
+                    lock(&self.shared).migp = if done < total { format!("{done}/{total}") } else { String::new() };
                 };
-                let (w, replaced) = st.run(&store, cmd, &open, now_ms(), &progress);
-                let mut sh = shared.lock().unwrap();
+                let (w, replaced) = st.run(&self.store, cmd, &open, now_ms(), &progress);
+                let mut sh = lock(&self.shared);
                 sh.lib = w;
                 sh.migp.clear();
                 if force {
@@ -613,64 +747,64 @@ fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receive
                             sh.vui = r.ui.unwrap_or_else(|| "none".to_string());
                             sh.loaded = Some((r.payload, r.chains, r.gen));
                             drop(sh);
-                            publish_versions(&store, &shared, &open);
+                            publish_versions(&self.store, &self.shared, &open);
                         }
                         /* Handed back unchanged: the audio thread is holding
                          * its autosave until it hears from this job. */
                         None if !open.is_empty() => {
                             drop(sh);
-                            let back = store.read_best(&open).map_or(
+                            let back = self.store.read_best(&open).map_or(
                                 (BLANK_STATE.to_string(), String::new(), 0),
-                                |p| (p.payload, store.read_chains(&open).unwrap_or_default(), p.gen));
-                            shared.lock().unwrap().loaded = Some(back);
+                                |p| (p.payload, self.store.read_chains(&open).unwrap_or_default(), p.gen));
+                            lock(&self.shared).loaded = Some(back);
                         }
                         None => {}
                     }
                 }
             }
             Msg::Work(Job::Freeze { uuid, manifest, wavs }) => {
-                let peaks = match crate::freeze_files::write(&store.set_dir(&uuid), &manifest, &wavs) {
+                let peaks = match crate::freeze_files::write(&self.store.set_dir(&uuid), &manifest, &wavs) {
                     Ok(p) => p,
                     Err(e) => {
                         crate::host::log(&format!("freeze: {uuid} not written: {e}"));
                         Vec::new()
                     }
                 };
-                let mut sh = shared.lock().unwrap();
+                let mut sh = lock(&self.shared);
                 sh.peaks.extend(peaks.into_iter().map(|(t, s, p)| (uuid.clone(), t, s, p)));
                 sh.dirty = sh.dirty.saturating_sub(1);
             }
             Msg::Work(Job::ReadFrozen { uuid }) => {
                 /* Before the lock, like everything else here: megabytes of WAV. */
-                let frozen = crate::freeze_files::read(&store.set_dir(&uuid));
-                shared.lock().unwrap().frozen = Some((uuid, frozen));
+                let frozen = crate::freeze_files::read(&self.store.set_dir(&uuid));
+                lock(&self.shared).frozen = Some((uuid, frozen));
             }
             Msg::Work(Job::AudioTake { uuid, id, map, samples }) => {
-                if let Err(e) = crate::audio_files::write(&store.set_dir(&uuid), id, &map, &samples) {
+                if let Err(e) = crate::audio_files::write(&self.store.set_dir(&uuid), id, &map, &samples) {
                     crate::host::log(&format!("audio: take {id} of {uuid} not written: {e}"));
                 }
                 let cuts: Arc<crate::hits::Cuts> = crate::hits::cuts(&samples, &map).into();
-                let mut sh = shared.lock().unwrap();
+                let mut sh = lock(&self.shared);
                 sh.cuts.push((uuid, id, cuts));
                 sh.dirty = sh.dirty.saturating_sub(1);
             }
             Msg::Work(Job::ReadAudio { uuid, ids }) => {
-                let (takes, max) = crate::audio_files::read(&store.set_dir(&uuid), &ids);
-                shared.lock().unwrap().audio = Some((uuid, takes, max));
+                let (takes, max) = crate::audio_files::read(&self.store.set_dir(&uuid), &ids);
+                lock(&self.shared).audio = Some((uuid, takes, max));
             }
             Msg::Work(Job::LoadAudio { uuid, req, track, slot, id, path, bpm_x100 }) => {
-                let r = crate::audio_import::import(std::path::Path::new(&path), &store.set_dir(&uuid), id,
+                let r = crate::audio_import::import(std::path::Path::new(&path), &self.store.set_dir(&uuid), id,
                                                     bpm_x100, crate::host::sample_rate());
                 if let Err(e) = &r {
                     crate::host::log(&format!("audio: load {path} failed: {e}"));
                 }
-                shared.lock().unwrap().loaded_audio.push((uuid, req, track, slot, r));
+                lock(&self.shared).loaded_audio.push((uuid, req, track, slot, r));
             }
             Msg::Work(Job::PreviewAudio { gen, track, path }) => {
                 let s = std::fs::read(&path).ok().and_then(|b| crate::audio_import::decode(
                     &b, crate::host::sample_rate(), crate::audio_import::PREVIEW_SECONDS).ok());
                 if let Some(s) = s {
-                    shared.lock().unwrap().preview = Some((gen, track, s));
+                    lock(&self.shared).preview = Some((gen, track, s));
                 }
             }
             Msg::Work(Job::Flush) => {}
@@ -680,14 +814,13 @@ fn worker(root: String, shared: Arc<Mutex<Shared>>, rx: std::sync::mpsc::Receive
 
 impl Saver {
     pub fn new(root: &str) -> Self {
-        let (tx, rx) = channel();
         let shared = Arc::new(Mutex::new(Shared {
             uuid: String::new(),
             phase: Phase::Opening,
             gen: 0,
             reason: String::new(),
             dirty: 0,
-            unsaved: false,
+            lost_save: None,
             loaded: None,
             failed_open: None,
             versions: String::new(),
@@ -703,18 +836,45 @@ impl Saver {
             loaded_audio: Vec::new(),
             preview: None,
         }));
-        let w = Arc::clone(&shared);
-        let r = root.to_string();
-        /* Spawned from `set_param`, so from the audio thread on movy-host:
-         * named and moved off its core rather than inheriting both. */
-        std::thread::Builder::new()
-            .name("movy-saver".into())
-            .spawn(move || {
-                crate::threads::leave_audio_core();
-                worker(r, w, rx)
-            })
-            .expect("set saver thread");
-        Saver { tx, shared, root: root.to_string() }
+        let unsaved = Arc::new(AtomicBool::new(false));
+        let tx = Self::spawn(root, &shared, &unsaved).expect("set saver thread");
+        Saver { tx: RefCell::new(tx), shared, unsaved, root: root.to_string() }
+    }
+
+    /// Spawned from `set_param`, so from the audio thread on movy-host: named
+    /// and moved off its core rather than inheriting both.
+    fn spawn(root: &str, shared: &Arc<Mutex<Shared>>, unsaved: &Arc<AtomicBool>) -> std::io::Result<Sender<Msg>> {
+        let (tx, rx) = channel();
+        let (r, s, u) = (root.to_string(), Arc::clone(shared), Arc::clone(unsaved));
+        std::thread::Builder::new().name("movy-saver".into()).spawn(move || {
+            crate::threads::leave_audio_core();
+            worker(r, s, u, rx)
+        })?;
+        Ok(tx)
+    }
+
+    /// Nobody listens any more: a new thread takes over with `msg`. What the
+    /// old one had queued is gone with it, so the open Set is saved again.
+    fn replace_worker(&self, msg: Msg) {
+        crate::faults::note(crate::faults::Kind::Save);
+        crate::host::log("set: the saver thread was gone; started a new one");
+        {
+            let mut sh = lock(&self.shared);
+            sh.dirty = u32::from(msg.counted());
+            sh.lost_save = Some(sh.uuid.clone());
+        }
+        self.unsaved.store(true, Ordering::Relaxed);
+        match Self::spawn(&self.root, &self.shared, &self.unsaved) {
+            Ok(tx) => {
+                let _ = tx.send(msg);
+                *self.tx.borrow_mut() = tx;
+            }
+            // Not even a thread to be had: said, and tried at the next job.
+            Err(e) => {
+                crate::host::log(&format!("set: no saver thread: {e}"));
+                lock(&self.shared).dirty = 0;
+            }
+        }
     }
 
     pub fn root(&self) -> &str { &self.root }
@@ -724,24 +884,28 @@ impl Saver {
          * worker picking it up still reports the Set as un-saved. */
         /* A freeze's WAV is Set data like a save: the UI's `flush` before a
          * close must wait for it too. */
-        if matches!(job, Job::Save { .. } | Job::Freeze { .. } | Job::AudioTake { .. }) {
-            self.shared.lock().unwrap().dirty += 1;
+        let msg = Msg::Work(job);
+        if msg.counted() {
+            lock(&self.shared).dirty += 1;
         }
         /* Marked before the send, so a UI that reads the answer between the
          * command and the worker picking it up sees `pending` rather than the
          * previous restore's verdict. */
-        if matches!(job, Job::Restore { .. }
-                    | Job::Lib(crate::set_lib_jobs::LibCmd::Migrate { force: true, .. })) {
-            self.shared.lock().unwrap().vui = "pending".to_string();
+        if matches!(&msg, Msg::Work(Job::Restore { .. }
+                    | Job::Lib(crate::set_lib_jobs::LibCmd::Migrate { force: true, .. }))) {
+            lock(&self.shared).vui = "pending".to_string();
         }
-        if matches!(job, Job::Gc { .. }) {
-            self.shared.lock().unwrap().gc = "pending".to_string();
+        if matches!(&msg, Msg::Work(Job::Gc { .. })) {
+            lock(&self.shared).gc = "pending".to_string();
         }
-        let _ = self.tx.send(Msg::Work(job));
+        let sent = self.tx.borrow().send(msg);
+        if let Err(e) = sent {
+            self.replace_worker(e.0);
+        }
     }
 
     pub fn status(&self) -> String {
-        let sh = self.shared.lock().unwrap();
+        let sh = lock(&self.shared);
         let mut s = format!(
             "uuid={} phase={} gen={} dirty={}",
             sh.uuid,
@@ -757,20 +921,20 @@ impl Saver {
 
     /// Whether the last save of a Set is still not on disk.
     pub fn unsaved(&self) -> bool {
-        self.shared.lock().unwrap().unsaved
+        self.unsaved.load(Ordering::Relaxed)
     }
 
     pub fn lib(&self) -> String {
-        self.shared.lock().unwrap().lib.clone()
+        lock(&self.shared).lib.clone()
     }
 
     pub fn versions(&self) -> String {
-        self.shared.lock().unwrap().versions.clone()
+        lock(&self.shared).versions.clone()
     }
 
     /// The sweep's verdict — taken once, for the same reason `vui` is.
     pub fn gc(&self) -> String {
-        let mut sh = self.shared.lock().unwrap();
+        let mut sh = lock(&self.shared);
         if sh.gc == "pending" {
             return sh.gc.clone();
         }
@@ -780,11 +944,11 @@ impl Saver {
     /// The restored version's ui half — taken once, so a verdict is never read
     /// as a second restore's.
     pub fn migp(&self) -> String {
-        self.shared.lock().unwrap().migp.clone()
+        lock(&self.shared).migp.clone()
     }
 
     pub fn vui(&self) -> String {
-        let mut sh = self.shared.lock().unwrap();
+        let mut sh = lock(&self.shared);
         if sh.vui == "pending" {
             return sh.vui.clone();
         }
@@ -792,61 +956,72 @@ impl Saver {
     }
 
     /// Bytes waiting to be applied, taken exactly once.
-    /// What the audio thread has to act on: bytes to apply, and an open that
-    /// failed. One lock for both, because this runs every block.
-    pub fn take_handoff(&self) -> (Option<(String, String, u32)>, Option<String>) {
-        let mut sh = self.shared.lock().unwrap();
-        (sh.loaded.take(), sh.failed_open.take())
-    }
-
-    /// Which tracks of the Set just handed over are frozen on disk, taken
-    /// once. The audio thread asks right after it applies `loaded`; `do_open`
-    /// sets both under one lock, so the two cannot be seen apart.
-    pub fn take_frozen_due(&self) -> Option<(String, u32)> {
-        self.shared.lock().unwrap().frozen_due.take()
+    /// What the audio thread has to act on, under one lock. `try_lock`: this
+    /// runs every block and never waits on the saver — a miss is the next
+    /// block's.
+    pub fn take_handoff(&self) -> Handoff {
+        let Some(mut sh) = try_lock(&self.shared) else { return Handoff::default() };
+        let loaded = sh.loaded.take();
+        /* Only with the Set it belongs to: `do_open` sets both under one lock. */
+        let frozen_due = if loaded.is_some() { sh.frozen_due.take() } else { None };
+        Handoff { loaded, failed: sh.failed_open.take(), frozen_due, lost_save: sh.lost_save.take() }
     }
 
     /// A `ReadFrozen`'s loops, taken once. `try_lock`: asked every block
     /// while one is due, it never waits on the saver.
     pub fn take_frozen(&self) -> Option<(String, Vec<crate::freeze_files::FrozenLoad>)> {
-        self.shared.try_lock().ok().and_then(|mut sh| sh.frozen.take())
+        try_lock(&self.shared).and_then(|mut sh| sh.frozen.take())
     }
 
     /// A `ReadAudio`'s takes, taken once. `try_lock`, like `take_frozen`.
     pub fn take_audio(&self) -> Option<(String, Vec<crate::audio_files::TakeLoad>, u32)> {
-        self.shared.try_lock().ok().and_then(|mut sh| sh.audio.take())
+        try_lock(&self.shared).and_then(|mut sh| sh.audio.take())
     }
 
     /// Loads done since the last call. `try_lock`.
     pub fn take_audio_loaded(&self) -> Vec<AudioLoaded> {
-        self.shared.try_lock().map(|mut sh| std::mem::take(&mut sh.loaded_audio)).unwrap_or_default()
+        try_lock(&self.shared).map(|mut sh| std::mem::take(&mut sh.loaded_audio)).unwrap_or_default()
     }
 
     /// The latest preview read, taken once. `try_lock`.
     pub fn take_preview(&self) -> Option<(u32, usize, Vec<i16>)> {
-        self.shared.try_lock().ok().and_then(|mut sh| sh.preview.take())
+        try_lock(&self.shared).and_then(|mut sh| sh.preview.take())
     }
 
     /// Cuts of recorded takes found since the last call. `try_lock`.
     pub fn take_cuts(&self) -> Vec<(String, u32, Arc<crate::hits::Cuts>)> {
-        self.shared.try_lock().map(|mut sh| std::mem::take(&mut sh.cuts)).unwrap_or_default()
+        try_lock(&self.shared).map(|mut sh| std::mem::take(&mut sh.cuts)).unwrap_or_default()
     }
 
     /// Peaks the saver computed since the last call. `try_lock`: asked every
     /// block, it never waits on the saver — a miss is the next block's.
     pub fn take_peaks(&self) -> Vec<(String, usize, usize, Vec<u8>)> {
-        self.shared.try_lock().map(|mut sh| std::mem::take(&mut sh.peaks)).unwrap_or_default()
+        try_lock(&self.shared).map(|mut sh| std::mem::take(&mut sh.peaks)).unwrap_or_default()
     }
 
     #[cfg(test)]
     pub fn take_loaded(&self) -> Option<(String, String, u32)> {
-        self.shared.lock().unwrap().loaded.take()
+        lock(&self.shared).loaded.take()
+    }
+
+    /// A panic in one job, `held` while it holds the lock.
+    #[cfg(test)]
+    pub fn panic_for_test(&self, held: bool) {
+        let _ = self.tx.borrow().send(Msg::Panic(held));
+    }
+
+    /// The thread ends as if it had died: nobody listens, nothing is said.
+    #[cfg(test)]
+    pub fn kill_for_test(&self) {
+        let (tx, rx) = channel();
+        drop(rx);
+        self.tx.replace(tx);
     }
 
     #[cfg(test)]
     pub fn drain_for_test(&self) {
         let (ack, done) = channel();
-        let _ = self.tx.send(Msg::Sync(ack));
+        let _ = self.tx.borrow().send(Msg::Sync(ack));
         let _ = done.recv();
     }
 }
@@ -933,15 +1108,16 @@ mod tests {
         s.submit(Job::Save { uuid: "u1".into(), payload: "movy1\ncl 0 0 16 0 x\n".into(), gen: 1, chains: "0\n".into() });
         s.submit(Job::Freeze { uuid: "u1".into(), manifest, wavs: vec![(3, 0, Arc::new(samples.clone()), 44_100)] });
         s.drain_for_test();
-        assert_eq!(s.shared.lock().unwrap().dirty, 0, "the freeze counted and settled like a save");
+        assert_eq!(lock(&s.shared).dirty, 0, "the freeze counted and settled like a save");
         let p = s.take_peaks();
         assert_eq!((p.len(), p[0].1, p[0].2, p[0].3.len()), (1, 3, 0, PEAK_COLS), "the saver hands the peaks back");
 
         let s2 = Saver::new(&root);
         s2.submit(Job::Open { uuid: "u1".into(), seed: None });
         s2.drain_for_test();
-        assert!(s2.take_loaded().is_some());
-        assert_eq!(s2.take_frozen_due(), Some(("u1".into(), 1 << 3)), "the open names the frozen tracks");
+        let h = s2.take_handoff();
+        assert!(h.loaded.is_some());
+        assert_eq!(h.frozen_due, Some(("u1".into(), 1 << 3)), "the open names the frozen tracks");
         assert!(s2.take_frozen().is_none(), "and reads none of their loops: the engine still holds the last Set's");
         s2.submit(Job::ReadFrozen { uuid: "u1".into() });
         s2.drain_for_test();
@@ -987,6 +1163,39 @@ mod tests {
         s2.drain_for_test();
         assert_eq!(versions_of(&root, "old").iter().filter(|r| r.why == Why::Adopted).count(), 2,
                    "adoption is a no-op after the first open");
+    }
+
+    /// A panic under the lock silenced every later block, and one anywhere
+    /// ended the thread with every later save.
+    #[test]
+    fn a_panicking_job_costs_only_itself() {
+        let root = tmp("panic");
+        let s = Saver::new(&root);
+        s.submit(Job::Open { uuid: "u1".into(), seed: None });
+        for held in [true, false] {
+            s.panic_for_test(held);
+            s.drain_for_test();
+            assert!(s.status().contains("uuid=u1"), "the lock still answers: {}", s.status());
+        }
+        let _ = s.take_handoff();
+        s.submit(Job::Save { uuid: "u1".into(), payload: "movy1\ncl 0 0 16 0 a\n".into(), gen: 1, chains: "0\n".into() });
+        s.drain_for_test();
+        assert!(SetStore::new(&root).read_best("u1").unwrap().payload.contains("0 a"), "and the next save lands");
+    }
+
+    #[test]
+    fn a_dead_saver_is_replaced_and_the_open_set_owed_again() {
+        let root = tmp("dead");
+        let s = Saver::new(&root);
+        s.submit(Job::Open { uuid: "u1".into(), seed: None });
+        s.drain_for_test();
+        let _ = s.take_handoff();
+        s.kill_for_test();
+        s.submit(Job::Save { uuid: "u1".into(), payload: "movy1\ncl 0 0 16 0 a\n".into(), gen: 1, chains: "0\n".into() });
+        s.drain_for_test();
+        assert!(s.status().contains("dirty=0") && !s.unsaved(), "{}", s.status());
+        assert!(SetStore::new(&root).read_best("u1").unwrap().payload.contains("0 a"));
+        assert_eq!(s.take_handoff().lost_save.as_deref(), Some("u1"), "what else it had queued is saved once more");
     }
 
     /// A write that failed used to count as done: the engine compared the next
@@ -1293,10 +1502,10 @@ mod tests {
         let st = s.status();
         assert!(st.contains("phase=failed"), "got {st}");
         assert!(st.contains("reason="), "got {st}");
-        let (loaded, failed) = s.take_handoff();
+        let Handoff { loaded: loaded, failed: failed, .. } = s.take_handoff();
         assert!(loaded.is_none(), "an unreadable Set hands the engine nothing to apply");
         assert_eq!(failed.as_deref(), Some("u1"), "and names itself to the audio thread");
-        assert_eq!(s.take_handoff().1, None, "once");
+        assert_eq!(s.take_handoff().failed, None, "once");
     }
 
     #[test]

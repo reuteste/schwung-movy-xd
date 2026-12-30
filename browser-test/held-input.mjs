@@ -234,6 +234,11 @@ log('\nsave: the Set cannot be written');
     eq('the screen says so', seqToastText(), 'SET NOT SAVED');
     engine.status.unsaved = 0; advance(6);
     eq('and when it is over', seqToastText(), 'SET SAVED');
+    engine.status.flt = '1:2'; advance(6);
+    eq('a fault of the saver is left to that message', seqToastText(), 'SET SAVED');
+    engine.status.flt = '2:1'; advance(6);
+    eq('a fault the engine survived is said', seqToastText(), 'SOUND ENGINE FAULT');
+    engine.status.flt = '0:0'; advance(6);
 }
 
 log('\nheld: a bar let go after Loop mode is off');
