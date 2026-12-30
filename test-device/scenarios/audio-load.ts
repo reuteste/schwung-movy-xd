@@ -10,6 +10,8 @@
  *   A3 so it does with the shortest slices and the tracks played by hand
  *   A4 a short slice with LOOP on sounds for as long as its pad is held, on all
  *      sixteen at once, inside a block, and ends when it is let go
+ *   A5 a HITS clip keeps its slices while it plays and another HITS clip of its
+ *      track is selected, and the other has its own once launched
  */
 import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -69,7 +71,7 @@ scenario('audio-load', async (t) => {
     await dev.open(probe);
     await t.tx.frames(300);
     t.need.register(async () => {
-        await cmd(['stop', ...all((n) => `clipdel ${n} 0`), ...all((n) => `taud ${n} 0`)]);
+        await cmd(['stop', 'clipdel 0 1', 'clipsel 0 0', ...all((n) => `clipdel ${n} 0`), ...all((n) => `taud ${n} 0`)]);
     });
 
     // ── A1 ───────────────────────────────────────────────────────────────────
@@ -139,4 +141,43 @@ scenario('audio-load', async (t) => {
         looped.avg < CEILING_US && looped.late <= off.late && held.length >= 16
         && held.slice(0, 16).every((v) => v > 100) && after.slice(0, 16).every((v) => v < 30),
         { expected: `< ${CEILING_US} us, held > 100, after < 30`, actual: `${say(looped)}; held ${held.join(',')}; after ${after.join(',')}` });
+
+    // ── A5 ───────────────────────────────────────────────────────────────────
+    /* The beat has a hit each 1/16, so a slice at its hits sounds for 1/16, and
+     * one of sixteen equal ones of the two bars twice as long. A note a 1/4,
+     * held longer than both: it sounds a quarter of the time, or half. */
+    const was = await ald();
+    await cmd([...all((n) => `aclip ${n} 17 0`), 'watch 0']);
+    await t.tx.engineSet('aload', `0 1 ${WAV}`);
+    await until(t.tx, 'the WAV in the second clip', ald, (v) => v !== was, { within: 3000, every: 30 });
+    const starts = async (): Promise<string> => /(?:^| )ahs=(\S+)/.exec(await status())?.[1] ?? '';
+    const cut: string[] = [];
+    for (const slot of [1, 0]) {
+        await cmd([`clipsel 0 ${slot}`, 'aclip 0 3 3', 'aclip 0 11 0', 'aclip 0 12 0',
+            ...[...Array(8).keys()].map((b) => `tog 0 ${b * 4} 38 100`), 'slen 0 0 31 38 72']);
+        cut.push(await until(t.tx, `the slices of clip ${slot + 1}`, starts, (v) => v !== '', { within: 1500, every: 20 }).catch(() => ''));
+    }
+    const sounds = async (): Promise<number> => {
+        let on = 0;
+        const N = 120;
+        for (let i = 0; i < N; i++) {
+            on += Number(/(?:^| )acl=(\S+)/.exec(await status())?.[1].split(',')[10] ?? -1) >= 0 ? 1 : 0;
+            await t.tx.frames(7);
+        }
+        return Math.round(on / N * 100);
+    };
+    await cmd(['aclip 0 3 2', 'play']);
+    const equal = await sounds();
+    await cmd(['aclip 0 3 3']);
+    const own = await sounds();
+    await cmd(['clipsel 0 1']);
+    const other = await sounds();
+    await cmd(['launch 0 1']);
+    await t.tx.frames(800);                 // past the bar it waits for
+    const launched = await sounds();
+    const said = `sounding ${equal} % with equal slices, ${own} % at the hits, ${other} % with the other clip selected, ${launched} % once that is launched`;
+    t.note('hits', said);
+    t.check('two-hits-clips', 'a HITS clip keeps its slices while another one of its track is selected',
+        cut.every((c) => c.length === 64) && equal > 42 && [own, other, launched].every((v) => v > 15 && v < 35),
+        { expected: '16 slices each; about 50 %, then 25 % three times', actual: `${cut.map((c) => c.length / 4).join(' and ')} slices; ${said}` });
 }, { needs: 'testbus', optIn: 'a measurement: fills all sixteen tracks' });
