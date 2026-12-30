@@ -105,6 +105,9 @@ scenario('hang', async (t) => {
 
     // ── H2, H3 ───────────────────────────────────────────────────────────────
     const f0 = await faults();
+    const backs = (await dev.logLines(`chain ${sick}: back after`)).length;   // debug.log keeps the last run's
+    const named = (): Promise<number> => ssh(`grep -c 'chain ${sick}: did not come back' /data/UserData/schwung/movy-glitch.log || true`).then(Number);
+    const named0 = await named();
     const away = await newLine(`chain ${sick}: did not come back`, () => ep(`ch${sick}:synth:hang`, '6000'), 1500).catch(() => '');
     const hungAt = Date.now();
     await t.tx.frames(1);
@@ -119,14 +122,14 @@ scenario('hang', async (t) => {
         away !== '' && during < 5500 && took < 500 * FRAME_MS * 1.25 && well > SOUNDS,
         { expected: `500 frames in about ${Math.round(500 * FRAME_MS)} ms, peak > ${SOUNDS}, read before it is back`,
           actual: `${took} ms, peak ${well}, ${during} ms after` });
-    const glitch = await ssh(`tail -n 200 /data/UserData/schwung/movy-glitch.log | grep -c 'chain ${sick}: did not come back' || true`);
+    const glitch = await named() - named0;
     t.check('said', 'the fault is counted for the screen, and the glitch log names the chain',
-        f1 !== f0 && f1.endsWith(':3') && Number(glitch) > 0,
-        { expected: 'flt=<more>:3 and a line in movy-glitch.log', actual: `flt ${f0} -> ${f1}, ${glitch} lines` });
+        f1 !== f0 && f1.endsWith(':3') && glitch > 0,
+        { expected: 'flt=<more>:3 and a line in movy-glitch.log', actual: `flt ${f0} -> ${f1}, ${glitch} new lines` });
 
     // ── H4 ───────────────────────────────────────────────────────────────────
     const back = await until(t.tx, 'the chain to be back', () => dev.logLines(`chain ${sick}: back after`),
-        (v) => v.length > 0, { within: 2600, every: 60 }).then((v) => v[v.length - 1], () => '');
+        (v) => v.length > backs, { within: 2600, every: 60 }).then((v) => v[v.length - 1], () => '');
     await t.tx.frames(60);
     const again = await loudest(sick);
     t.check('back', 'the module answers again, and its track sounds without being touched',
