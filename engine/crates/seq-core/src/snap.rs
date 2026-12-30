@@ -62,7 +62,7 @@ fn lanes(t: &Track) -> impl Iterator<Item = (u8, u8, &str)> {
 impl TrackHead {
     fn of(t: &Track) -> TrackHead {
         TrackHead {
-            active_clip: t.export_from.unwrap_or(t.active_clip),
+            active_clip: t.export_from.map_or(t.active_clip, |f| f.0),
             muted: t.muted,
             pad_mutes: t.pad_mutes.clone(),
             pad_solo: t.pad_solo,
@@ -71,7 +71,7 @@ impl TrackHead {
     }
 
     fn same(&self, t: &Track) -> bool {
-        self.active_clip == t.export_from.unwrap_or(t.active_clip) && self.muted == t.muted
+        self.active_clip == t.export_from.map_or(t.active_clip, |f| f.0) && self.muted == t.muted
             && self.pad_mutes == t.pad_mutes && self.pad_solo == t.pad_solo
             && self.lanes.iter().map(|(l, b, n)| (*l, *b, n.as_str())).eq(lanes(t))
     }

@@ -38,8 +38,8 @@ pub struct Track {
     /// Position inside the playing clip in ticks; valid while transport runs.
     pub pos_tick: u32,
     /// While stems export: the clip that was selected before, which is the one
-    /// that is saved (engine/bounce.rs). Runtime-only.
-    pub export_from: Option<usize>,
+    /// that is saved, and the one launched last (engine/bounce.rs). Runtime-only.
+    pub export_from: Option<(usize, Option<usize>)>,
     pub muted: bool,
     /// Drum-pad mutes: the MIDI notes whose voices the sequencer must not
     /// emit. One entry per muted voice, in the order they were muted.

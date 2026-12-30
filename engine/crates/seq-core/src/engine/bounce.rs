@@ -24,16 +24,20 @@ impl Engine {
     /// Select scene `slot` on every track, for an export.
     pub fn export_select(&mut self, slot: usize) {
         for t in &mut self.tracks {
-            t.export_from.get_or_insert(t.active_clip);
+            t.export_from.get_or_insert((t.active_clip, t.playing_slot));
             t.active_clip = slot.min(crate::track::CLIPS_PER_TRACK - 1);
         }
     }
 
-    /// The export is over: what was selected before it is selected again.
+    /// The export is over: what was selected before it is selected again, and
+    /// its last scene does not count as launched.
     pub fn export_deselect(&mut self) {
         for t in &mut self.tracks {
-            if let Some(slot) = t.export_from.take() {
+            if let Some((slot, launched)) = t.export_from.take() {
                 t.active_clip = slot;
+                if !self.playing {
+                    t.playing_slot = launched;
+                }
             }
         }
     }
@@ -69,6 +73,7 @@ mod tests {
         e.tracks[0].clips[2].length_steps = 16;
         e.tracks[3].clips[2].length_steps = 64;
         e.tracks[5].active_clip = 4;
+        e.tracks[3].playing_slot = Some(1);
         assert_eq!((e.loop_ticks(1, 0), e.loop_ticks(3, 2)), (None, Some(4.0 * TICKS_PER_BAR as f64)));
         let saved = crate::persist::serialize(&e);
         e.export_select(0);
@@ -80,6 +85,7 @@ mod tests {
         e.stop(&mut Vec::new());
         e.export_deselect();
         assert_eq!([0, 3, 5].map(|t| e.tracks[t].active_clip), [0, 0, 4], "what was selected before");
+        assert_eq!([0, 3, 5].map(|t| e.tracks[t].playing_slot), [None, Some(1), None], "and launched");
         e.tracks[5].active_clip = 1;
         e.export_deselect();
         assert_eq!(e.tracks[5].active_clip, 1, "once");
