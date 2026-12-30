@@ -6,21 +6,23 @@
 //! Pads past the last slice are silent.
 //!
 //! The hits are found off the audio thread with BEATS's cuts (movy-dsp
-//! hits.rs). Each block movy-dsp hands a HITS clip's track the take's hits
-//! (`audio_hits_feed`); the table is built again only when the take, the
-//! region or the hits change, into a fixed array. Until a clip's table is
-//! built it slices on the grid, as STEPS does.
+//! hits.rs). Each block movy-dsp hands the HITS clips of `audio_hits_slots`
+//! their take's hits (`audio_hits_feed`); a clip's table is built again only
+//! when the take, the region or the hits change, into a fixed array. Until it
+//! is built the clip slices on the grid, as STEPS does. Every clip has its own:
+//! the one that plays is often not the selected one, and a launched one needs
+//! it on its first tick.
 
 use super::Engine;
 use super::audio_steps::SLICES;
 use crate::clip::Clip;
-use crate::track::NUM_TRACKS;
+use crate::track::{CLIPS_PER_TRACK, NUM_TRACKS};
 use crate::TICKS_PER_STEP;
 
 /// A 1/32, in steps.
 const NEAR: f32 = 0.5;
 
-/// A track's HITS slices.
+/// A HITS clip's slices.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct HitSlices {
     /// What they were cut from: the take, the region (`sl_start`, `sl_len`)
@@ -58,38 +60,56 @@ impl HitSlices {
 }
 
 impl Engine {
-    /// The take of track `t`'s selected clip when it is a HITS clip, and its
+    /// The clips of track `t` to look at in block `turn`: the selected one, the
+    /// one that plays, and all others in turn.
+    pub fn audio_hits_slots(&self, t: usize, turn: usize) -> [usize; 3] {
+        let k = &self.tracks[t.min(NUM_TRACKS - 1)];
+        [k.active_clip, k.playing_slot.unwrap_or(k.active_clip), turn % CLIPS_PER_TRACK]
+    }
+
+    /// The take of track `t`'s clip `slot` when it is a HITS clip, and its
     /// SENS (X17): the hits movy-dsp hands `audio_hits_feed`.
-    pub fn audio_hits_take(&self, t: usize) -> Option<(u32, u8)> {
+    pub fn audio_hits_take(&self, t: usize, slot: usize) -> Option<(u32, u8)> {
         if t >= NUM_TRACKS || !self.audio.is_audio(t) {
             return None;
         }
-        let c = self.tracks[t].active();
+        let c = self.tracks[t].clips.get(slot)?;
         (c.audio.steps && c.audio.hits && c.audio_take != 0 && c.audio.sl_len > 0).then_some((c.audio_take, c.audio.sens))
     }
 
-    /// Take `take`'s hits for track `t`'s HITS clip; `key` changes when they
-    /// do. Builds the slices only when something changed.
-    pub fn audio_hits_feed(&mut self, t: usize, take: u32, key: usize, hits: &[f32]) {
-        if t >= NUM_TRACKS {
+    /// Take `take`'s hits for track `t`'s HITS clip `slot`; `key` changes when
+    /// they do. Builds the slices only when something changed.
+    pub fn audio_hits_feed(&mut self, t: usize, slot: usize, take: u32, key: usize, hits: &[f32]) {
+        if t >= NUM_TRACKS || slot >= CLIPS_PER_TRACK {
             return;
         }
-        let a = self.tracks[t].active().audio;
+        let a = self.tracks[t].clips[slot].audio;
         let k = (take, a.sl_start, a.sl_len, key);
-        if self.audio.hit_slices[t].key != k {
-            self.audio.hit_slices[t] = HitSlices { key: k, ..HitSlices::build(a.sl_start, a.sl_len, hits) };
+        let h = &mut self.audio.hit_slices[t][slot];
+        if h.key != k {
+            *h = HitSlices { key: k, ..HitSlices::build(a.sl_start, a.sl_len, hits) };
         }
     }
 
     /// The selected clips that are HITS clips have their slices.
     pub fn audio_hits_ready(&self) -> bool {
-        (0..NUM_TRACKS).all(|t| self.audio_hits_take(t).is_none() || self.audio.hit_slices[t].fits(self.tracks[t].active()))
+        (0..NUM_TRACKS).all(|t| {
+            let slot = self.tracks[t].active_clip;
+            self.audio_hits_take(t, slot).is_none() || self.audio_hit_slices(t, slot).is_some()
+        })
     }
 
-    /// Slice `n` of track `t`'s clip `c`, as (start, length) in steps of the
-    /// take; None past a HITS clip's last slice. `r0`, `rl`: its region.
-    pub(super) fn audio_slice(&self, t: usize, c: &Clip, n: u8, r0: f64, rl: f64) -> Option<(f64, f64)> {
-        match self.audio.hit_slices.get(t).filter(|h| c.audio.hits && h.fits(c)) {
+    /// The slices of track `t`'s clip `slot`; None but on a HITS clip whose
+    /// slices are built.
+    fn audio_hit_slices(&self, t: usize, slot: usize) -> Option<&HitSlices> {
+        let c = self.tracks.get(t)?.clips.get(slot)?;
+        self.audio.hit_slices.get(t)?.get(slot).filter(|h| c.audio.steps && c.audio.hits && h.fits(c))
+    }
+
+    /// Slice `n` of track `t`'s STEPS clip `slot`, as (start, length) in steps
+    /// of the take; None past a HITS clip's last slice. `r0`, `rl`: its region.
+    pub(super) fn audio_slice(&self, t: usize, slot: usize, n: u8, r0: f64, rl: f64) -> Option<(f64, f64)> {
+        match self.audio_hit_slices(t, slot) {
             Some(h) if n < h.n => {
                 let (a, b) = (h.starts[n as usize] as f64, h.starts[n as usize + 1] as f64);
                 Some((a, (b - a).max(1.0 / TICKS_PER_STEP as f64)))
@@ -99,12 +119,11 @@ impl Engine {
         }
     }
 
-    /// Track `t`'s HITS slices' starts, in 1/16 steps of the take, 4 hex
-    /// digits each (the screen's marks, X15); None but on a HITS clip whose
-    /// slices are built.
+    /// The starts of the selected clip's HITS slices on track `t`, in 1/16
+    /// steps of the take, 4 hex digits each (the screen's marks, X15); None
+    /// but on a HITS clip whose slices are built.
     pub(super) fn audio_hit_starts(&self, t: usize) -> Option<String> {
-        let c = self.tracks[t].active();
-        let h = self.audio.hit_slices.get(t).filter(|h| c.audio.steps && c.audio.hits && h.fits(c))?;
+        let h = self.audio_hit_slices(t, self.tracks[t].active_clip)?;
         let mut s = String::with_capacity(h.n as usize * 4);
         for x in &h.starts[..h.n as usize] {
             let v = (x * 16.0).round().clamp(0.0, 65_535.0) as u32;
@@ -115,11 +134,7 @@ impl Engine {
 
     /// How many slices track `t`'s clip `slot` has: 16, or a HITS clip's.
     pub(super) fn audio_slice_count(&self, t: usize, slot: usize) -> u8 {
-        let c = &self.tracks[t].clips[slot];
-        match self.audio.hit_slices.get(t) {
-            Some(h) if c.audio.steps && c.audio.hits && h.fits(c) => h.n,
-            _ => SLICES,
-        }
+        self.audio_hit_slices(t, slot).map_or(SLICES, |h| h.n)
     }
 }
 

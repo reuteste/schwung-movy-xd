@@ -89,8 +89,8 @@ pub struct AudioTracks {
     pub(super) steps: super::audio_steps::Steps,
     /// The strikes still to come of each track's rolled hit (engine/roll.rs).
     pub(super) rolls: [Option<super::roll::AudioRoll>; NUM_TRACKS],
-    /// Per track: a HITS clip's slices (audio_hits.rs).
-    pub(super) hit_slices: [super::audio_hits::HitSlices; NUM_TRACKS],
+    /// Per track and clip: a HITS clip's slices (audio_hits.rs).
+    pub(super) hit_slices: [[super::audio_hits::HitSlices; crate::track::CLIPS_PER_TRACK]; NUM_TRACKS],
     /// Per track: a LOOP clip's jump (audio_jump.rs).
     pub(super) jumps: [Option<super::audio_jump::Jump>; NUM_TRACKS],
     /// Per track: the locked LOOP step playing (audio_locks.rs).

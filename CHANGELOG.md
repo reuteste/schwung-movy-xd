@@ -12,6 +12,14 @@ far. Earlier work is summarised in the timeline below for context.
 > sequencer engine's `ENGINE_VERSION` are tracked separately. Versions below
 > refer to the app unless noted.
 
+## [Unreleased]
+
+### Fixed
+
+- **A `HITS` clip keeps its slices when you change clips.** While it played and you
+  selected or launched another `HITS` clip on the track, it went to 16 equal slices,
+  after a launch until the next bar. The first hit of a launched scene began on them too.
+
 ## [0.43.0] — 2026-12-30
 
 ### Added

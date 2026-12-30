@@ -257,7 +257,7 @@ impl Engine {
         let tps = TICKS_PER_STEP as f64 * k;
         let (r0, rl) = if a.steps && a.sl_len > 0 { (a.sl_start as f64, a.sl_len as f64) } else { (c.loop_start_steps as f64 + a.offset as f64, c.length_steps.max(1) as f64) };
         let (speed, size, s0) = if a.steps {
-            let (s, l) = self.audio_slice(t, c, h.note, r0, rl)?;
+            let (s, l) = self.audio_slice(t, h.slot, h.note, r0, rl)?;
             (a.speed(), l * tps, s * tps)
         } else {
             (a.speed() * ((h.note as f64 - ROOT as f64) / 12.0).exp2(), rl * tps, r0 * tps)

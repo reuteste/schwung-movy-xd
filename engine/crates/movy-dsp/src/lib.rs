@@ -174,7 +174,7 @@ pub(crate) fn parse_mix(val: &str) -> Option<crate::mixer::TrackMix> {
 }
 
 const DEFAULT_BPM_X100: u32 = 12000;
-const ENGINE_VERSION: &str = "0.160.0";
+const ENGINE_VERSION: &str = "0.161.0";
 
 /* Blocks between autosaves. The callback runs at ~344 Hz, so this is ~2 s —
  * flash on this device is not free and the sequencer is dirty constantly while
@@ -1577,14 +1577,16 @@ impl Instance {
         let frames = (out_audio.len() / 2) as u32;
         let (snap, out_us, _) = self.chains.link.begin_block(self.engine.clock.bpm_x100());
         self.engine.link_block(&snap, out_us, frames, &mut self.out);
-        /* HITS clips (R5 I) slice at their take's hits: one look a block per
+        /* HITS clips (R5 I) slice at their take's hits: a few looks a block per
          * audio track, and the engine cuts again only when they change. */
         let mut mask = self.engine.audio.mask();
         while mask != 0 {
             let t = mask.trailing_zeros() as usize;
             mask &= mask - 1;
-            if let Some((id, (key, hits))) = self.engine.audio_hits_take(t).and_then(|(id, sens)| Some((id, self.chains.audio.take_hits(id, sens)?))) {
-                self.engine.audio_hits_feed(t, id, key, hits);
+            for slot in self.engine.audio_hits_slots(t, self.blocks as usize) {
+                if let Some((id, (key, hits))) = self.engine.audio_hits_take(t, slot).and_then(|(id, sens)| Some((id, self.chains.audio.take_hits(id, sens)?))) {
+                    self.engine.audio_hits_feed(t, slot, id, key, hits);
+                }
             }
         }
         /* An export: its next scene is selected, then started, from the top,
