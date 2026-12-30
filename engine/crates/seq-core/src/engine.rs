@@ -835,25 +835,16 @@ impl Engine {
         }
     }
 
-    /// How many bars a scene lasts: the longest clip in that column, rounded
-    /// up to whole bars, minimum 1. Rounding up is what keeps every scene
-    /// switch on the same 1-bar launch grid `service_tick` already resolves
-    /// against, which is in turn what makes the one-bar-ahead pulse exact.
+    /// How many bars a scene lasts: the clip in that column that plays longest,
+    /// its speed applied, rounded up to whole bars, minimum 1. Rounding up is
+    /// what keeps every scene switch on the same 1-bar launch grid
+    /// `service_tick` already resolves against, which is in turn what makes the
+    /// one-bar-ahead pulse exact.
     pub fn scene_bars(&self, slot: usize) -> u32 {
-        if slot >= CLIPS_PER_TRACK {
-            return 1;
-        }
-        let mut bars = 1;
-        for t in &self.tracks {
-            let c = &t.clips[slot];
-            if c.exists() {
-                let b = (c.length_steps as u32 + crate::STEPS_PER_BAR - 1) / crate::STEPS_PER_BAR;
-                if b > bars {
-                    bars = b;
-                }
-            }
-        }
-        bars
+        (0..self.tracks.len())
+            .filter_map(|t| self.loop_ticks(t, slot))
+            .map(|ticks| (ticks / crate::TICKS_PER_BAR as f64).ceil() as u32)
+            .fold(1, u32::max)
     }
 
     /// True when no track has a clip in that column. Such a scene is TERMINAL
@@ -1037,8 +1028,15 @@ impl Engine {
             }
             /* Gated on the arm: without it the boundary steps onto an entry
              * whose clips were never launched, and that scene is skipped
-             * outright — see the stale-arm note in `song_add`. */
-            if self.song_armed && (bar - start) as u32 >= self.scene_bars(scene) * reps {
+             * outright — see the stale-arm note in `song_add`.
+             *
+             * An arm that DID launch has just fallen in, whatever the length
+             * says now: an edit in the last bar (speed, length, a take that
+             * grows) can make the entry longer, but not call the launch back. */
+            if self.song_armed
+                && (self.song_armed_launch.is_some()
+                    || (bar - start) as u32 >= self.scene_bars(scene) * reps)
+            {
                 self.song_pos = self.song_next_pos(self.song_pos);
                 self.song_start_bar = Some(bar);
                 self.song_armed = false;
@@ -6003,6 +6001,88 @@ mod tests {
         assert_eq!(e.scene_bars(0), 2, "20 steps rounds up to 2 bars");
 
         assert_eq!(e.scene_bars(99), 1, "an out-of-range slot is one bar, not a panic");
+    }
+
+    /// Clip `slot` of track `t`, `steps` long, at `num`/`den` speed.
+    fn clip_at(e: &mut Engine, t: usize, slot: usize, steps: u16, (num, den): (u8, u8)) {
+        let c = &mut e.tracks[t].clips[slot];
+        (c.length_steps, c.scale_num, c.scale_den) = (steps, num, den);
+    }
+
+    #[test]
+    fn a_scenes_length_follows_the_speed_of_its_clips() {
+        for (steps, speed, bars) in [
+            (16, (1, 1), 1),
+            (16, (1, 2), 2),   // half speed: one bar of steps takes two
+            (16, (1, 8), 8),
+            (16, (3, 4), 2),   // 1.33 bars, rounded up
+            (48, (3, 4), 4),   // exactly four, not five
+            (64, (2, 1), 2),   // double speed: four bars of steps take two
+            (48, (3, 2), 2),
+            (16, (4, 1), 1),   // a quarter bar still holds a whole one
+        ] {
+            let mut e = engine();
+            clip_at(&mut e, 0, 0, steps, speed);
+            assert_eq!(e.scene_bars(0), bars, "{steps} steps at {speed:?}");
+        }
+        // The longest clip is the one that PLAYS longest, not the one with the
+        // most steps.
+        let mut e = engine();
+        clip_at(&mut e, 0, 0, 32, (4, 1)); // half a bar
+        clip_at(&mut e, 1, 0, 16, (1, 4)); // four bars
+        assert_eq!(e.scene_bars(0), 4);
+    }
+
+    #[test]
+    fn a_slow_clip_plays_to_its_end_before_the_song_moves_on() {
+        let mut e = engine();
+        clip_at(&mut e, 0, 0, 16, (1, 2)); // one bar of steps, two bars long
+        clip_at(&mut e, 0, 1, 16, (1, 1));
+        e.song_start(0);
+        e.song_add(1);
+
+        run_ticks(&mut e, 1);
+        assert_eq!(e.tracks[0].queued_slot, None, "two bars to go, nothing queued yet");
+        run_bars(&mut e, 1);
+        assert_eq!(e.tracks[0].playing_slot, Some(0), "the clip is half way, the scene holds");
+        assert_eq!(e.tracks[0].queued_slot, Some(1));
+        run_bars(&mut e, 1);
+        assert_eq!((e.tracks[0].playing_slot, e.song_pos()), (Some(1), 1));
+    }
+
+    /// The next scene is already queued when its bar starts, so a change that
+    /// makes the scene now playing longer comes too late: the queued clips play
+    /// on the bar, and the song must say so and time that scene from there.
+    #[test]
+    fn a_scene_made_longer_in_its_last_bar_does_not_put_the_song_out_of_step() {
+        let edits: [(&str, fn(&mut Engine)); 2] = [
+            ("speed", |e| clip_at(e, 0, 0, 16, (1, 4))),
+            ("length", |e| clip_at(e, 0, 0, 64, (1, 1))),
+        ];
+        for (what, edit) in edits {
+            let mut e = engine();
+            for slot in 0..3 {
+                clip_at(&mut e, 0, slot, 16, (1, 1));
+            }
+            e.song_start(0);
+            e.song_add(1);
+            e.song_add(2);
+            run_ticks(&mut e, 1);
+            assert_eq!(e.tracks[0].queued_slot, Some(1));
+
+            edit(&mut e);
+            run_bars(&mut e, 1);
+            assert_eq!((e.tracks[0].playing_slot, e.song_pos()), (Some(1), 1), "{what}: scene 2");
+            run_bars(&mut e, 1);
+            assert_eq!((e.tracks[0].playing_slot, e.song_pos()), (Some(2), 2), "{what}: scene 3");
+            run_bars(&mut e, 1);
+            assert_eq!((e.tracks[0].playing_slot, e.song_pos()), (Some(0), 0), "{what}: scene 1");
+            // Back on it, the scene has its new length.
+            run_bars(&mut e, 3);
+            assert_eq!((e.tracks[0].playing_slot, e.song_pos()), (Some(0), 0), "{what}: four bars");
+            run_bars(&mut e, 1);
+            assert_eq!((e.tracks[0].playing_slot, e.song_pos()), (Some(1), 1), "{what}: then on");
+        }
     }
 
     /// Advance by whole bars through the real audio-block path, so the song's
