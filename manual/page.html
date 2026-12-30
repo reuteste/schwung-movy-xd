@@ -158,10 +158,10 @@ Mute | On a drum track, **Mute** + **pad** | Mutes the voice in all clips of the
 Shift | **Shift** + **track button** | Opens the menu of this track. Turn and click the **jog wheel**, **Back** closes it.
 Knobs | In the track menu, turn **knob 1** | Changes the row that is chosen, without a click.
 }}
-<dl class="knobs"><dt>TYPE</dt><dd>What the track is, see below.</dd><dt>NOTES TO</dt><dd>Plays the synth of another track instead of its own, so several tracks can share one synth or one drum kit. The clips, the speed and the mute stay with each track. `OWN` goes back.</dd><dt>SAVE SOUND</dt><dd>Saves the whole chain with all settings and both LFOs, a drum kit with its samples. Type a name, or take the one you are offered.</dd><dt>LOAD SOUND</dt><dd>Your saved sounds, see below.</dd><dt>FREEZE</dt><dd>Records the track to save processing power, see <a href="#freeze">Freeze</a>.</dd><dt>PRESSURE</dt><dd>What the synth hears when you press a pad harder while you hold it. `POLY` sends it for the note under your finger, `CHANNEL` for all notes of the track, `OFF` not at all. The synth decides what it does with it, and some do nothing. Try `CHANNEL` if `POLY` has no effect.</dd><dt>INPUT</dt><dd>On <a href="#audio">audio tracks</a>, with `IN GAIN` and `MONITOR`.</dd></dl>
+<dl class="knobs"><dt>TYPE</dt><dd>What the track is, see below.</dd><dt>NOTES TO</dt><dd>Plays the synth of another track instead of its own, so several tracks can share one synth or one drum kit. The clips, the speed and the mute stay with each track. `OWN` goes back.</dd><dt>SAVE SOUND</dt><dd>Saves the whole chain with all settings and both LFOs, a drum kit with its samples. Type a name, or take the one you are offered.</dd><dt>LOAD SOUND</dt><dd>Your saved sounds, see below.</dd><dt>FREEZE</dt><dd>Records the track to save processing power, see <a href="#freeze">Freeze</a>.</dd><dt>PADS</dt><dd>What the pads of this track are: `KEYS 4TH` or `PIANO`, which hold for all tracks, or chords, `OWN CHORDS`, `KEY CHORDS` or `BUILD`, see <a href="#chords">Chord pads</a>. The pads show it dimly while you turn. Drum and `MONO` tracks have pads of their own.</dd><dt>PRESSURE</dt><dd>What the synth hears when you press a pad harder while you hold it. `POLY` sends it for the note under your finger, `CHANNEL` for all notes of the track, `OFF` not at all. The synth decides what it does with it, and some do nothing. Try `CHANNEL` if `POLY` has no effect.</dd><dt>INPUT</dt><dd>On <a href="#audio">audio tracks</a>, with `IN GAIN` and `MONITOR`.</dd></dl>
 <h3>Track types</h3>
 <p>While you turn through the types, the pads show dimly what they would become.</p>
-<dl class="knobs"><dt>AUTO</dt><dd>A drum track if the synth has drum voices, otherwise a keyboard.</dd><dt>INSTR</dt><dd>Always a keyboard.</dd><dt>DRUM</dt><dd>Always drums. A synth without drum voices gets 16 pads, and pad 1 plays C1.</dd><dt>MONO</dt><dd>One note at a time, for basses and leads. A chord plays its lowest note.</dd><dt>AUDIO</dt><dd>Records and plays audio. The synth and the MIDI effects are unloaded, but Movy XD asks you first.</dd></dl>
+<dl class="knobs"><dt>AUTO</dt><dd>A drum track if the synth has drum voices, otherwise a keyboard.</dd><dt>INSTR</dt><dd>Always a keyboard.</dd><dt>DRUM</dt><dd>Always drums. A synth without drum voices gets 16 pads, and pad 1 plays C1.</dd><dt>MONO</dt><dd>One note at a time, for basses and leads. A chord plays its lowest note. The upper pads <a href="#mono">shape the line</a>.</dd><dt>AUDIO</dt><dd>Records and plays audio. The synth and the MIDI effects are unloaded, but Movy XD asks you first.</dd></dl>
 <h3 id="sounds">Loading a sound</h3>
 {{do
 Jog wheel | In `LOAD SOUND`, rest on a sound | Loads it for you to try, with the pads or a running clip. Click keeps it, **Back** gives you the old sound back.
@@ -169,7 +169,7 @@ Capture | In `LOAD SOUND`, **Capture** | Renames the sound.
 Delete | In `LOAD SOUND`, **Delete**, then click | Deletes the sound. **Undo** cannot bring it back. Tracks that use it keep their own copy.
 }}
 <p>A new sound replaces the chain. Clips, automation, level, pan and sends stay.</p>
-</div><div class="stackd">{{screen track_menu | The menu of a track}}{{screen track_menu_type | The five track types}}{{screen sound_list | The list of saved sounds}}</div></div>
+</div><div class="stackd">{{screen track_menu | The menu of a track}}{{screen track_menu_type | The five track types}}{{screen track_menu_pads | The row PADS: what the pads of the track are}}{{screen sound_list | The list of saved sounds}}</div></div>
 <h3 id="freeze">Freeze</h3>
 <div class="two"><div>
 <p>A frozen track plays recordings of its clips, and its synth and effects are unloaded. It sounds the same and needs almost no processing power.</p>
@@ -185,12 +185,12 @@ Delete | In `LOAD SOUND`, **Delete**, then click | Deletes the sound. **Undo** c
 + and − | **+** / **−** | An octave up or down. Each track keeps its own.
 Shift | **Shift** + **step 10** | Full velocity: all pads play as loud as they can.
 }}
-<p>`MODE` and `LAYOUT` on the <a href="#setpage">Set page</a> change the order of the notes, for all tracks. `Chromatic` has all notes, `In Key` only those of the key.</p>
+<p>`MODE` and `LAYOUT` on the <a href="#setpage">Set page</a> change the order of the notes, for all tracks. `PADS` in the <a href="#type">track menu</a> has the same layouts as a list with pictures. `Chromatic` has all notes, `In Key` only those of the key.</p>
 </div><div class="stackd">{{pads keys | `Chromatic`, `4th`: one note to the right is a half step, one row up is a fourth.}}</div></div>
 <div class="three"><div>{{pads piano | `Chromatic`, `Piano`: the keys of a piano. Black keys stand above the white ones.}}</div><div>{{pads in key | `In Key`, `4th`: a chord has the same shape everywhere.}}</div><div>{{pads inline | `In Key`, `Inline`: one octave in each row.}}</div></div>
 <h3 id="chords">Chord pads</h3>
 <div class="two"><div>
-<p>Set `LAYOUT` to `Chords`, and the top row of pads holds eight chords. This changes only the selected track. Each track has its own chords.</p>
+<p>Press **Shift** + the **track button**, click `PADS` and choose `OWN CHORDS`. The top row of pads now holds eight chords. This changes only the selected track. Each track has its own chords. `LAYOUT` at `Chords` on the Set page does the same.</p>
 {{do
 Shift | **Shift** + **chord pad** | Starts `CHORD REC`. Play the notes, then press the chord pad that should keep them. **Back** ends it without saving.
 Pads | Hold an empty **chord pad** and play notes | Saves them there when you let go.
@@ -199,8 +199,37 @@ Jog wheel | Hold a **chord pad**, turn the **jog wheel** | Inverts the chord. Th
 Delete | **Delete** + **chord pad** | Clears the pad.
 }}
 <p>The second page of the Set page has three more settings for the chord pads of the selected track.</p>
-<dl class="knobs"><dt>ROWS</dt><dd>`1`, `2` or `ALL` rows of chords, for 8, 16 or 32 chords</dd><dt>SOURCE</dt><dd>`USER`: your own chords. `KEY`: one chord on each note of the key, made for you. They move with `ROOT` and `KEY` and cannot be edited.</dd><dt>VOICING</dt><dd>For `KEY`: `TRIAD`, `7TH`, `SUS2`, `SUS4`, `9TH` or `POWER`. With more rows, each row has the next one.</dd></dl>
+<dl class="knobs"><dt>ROWS</dt><dd>`1`, `2` or `ALL` rows of chords, for 8, 16 or 32 chords</dd><dt>SOURCE</dt><dd>`USER`: your own chords. `KEY`: one chord on each note of the key, made for you. They move with `ROOT` and `KEY` and cannot be edited. `BUILD`: chords made with switches, see below.</dd><dt>VOICING</dt><dd>For `KEY`: `TRIAD`, `7TH`, `SUS2`, `SUS4`, `9TH` or `POWER`. With more rows, each row has the next one.</dd></dl>
 </div><div class="stackd">{{pads chords | Five chords of a track in A minor. The first is held (green), and its notes are white on the keys below. Dim pads are free.}}</div></div>
+<h3 id="build">Chords made with switches</h3>
+<div class="two"><div>
+<p>With `PADS` at `BUILD`, the two lower rows play a chord on each note of the key. The upper rows say what these chords are made of. A chord that sounds follows at once, and so does the chord on a step you hold.</p>
+{{do
+Pads | In `BUILD`, tap a pad of the **third row** | Switches one part of all chords: 3rd, 5th, 7th, 9th, 11th, 13th, sus2 or sus4.
+Pads | In `BUILD`, hold a **switch** and play a chord | The part counts only until you let go of the switch.
+Pads | In `BUILD`, `INV-` / `INV+` | Turns the chords over. The **jog wheel** does the same while you hold a chord.
+Pads | In `BUILD`, `OPEN` | Spreads the notes: every second one is an octave higher.
+Pads | In `BUILD`, `BASS` | Adds the root an octave lower.
+Pads | In `BUILD`, `SET 1` to `SET 4` | Four sets of switches. The one that fits is lit.
+Shift | In `BUILD`, **Shift** + a **set** | Stores the switches there.
+}}
+</div><div class="stackd">{{pads build | The switches 3rd, 5th and 7th are on, and the first chord is held (green). Red: chords on the root of the key.}}</div></div>
+<h3 id="mono">Pads of a MONO track</h3>
+<div class="two"><div>
+<p>On a track with `TYPE` at `MONO`, the two lower rows are the keys and the two upper rows shape the line. They work on the steps you hold. If you hold none, they work on the step you touched last, and while you record on the note that sounds.</p>
+{{do
+Pads | On a `MONO` track, `ACCENT` | Makes the note loud, or normal again.
+Pads | On a `MONO` track, `TIE` | Joins the note to the one before. An empty step lengthens that note.
+Pads | On a `MONO` track, `SHORT` | Makes the note very short, a quarter of a step.
+Pads | On a `MONO` track, `ROLL` | Strikes the note two, three or four times within its step, then once again.
+Pads | On a `MONO` track, hold one of these four and play | It counts for the notes you play until you let go.
+Pads | On a `MONO` track, `-1` / `+1`, `-12` / `+12` | The note one up or down, or an octave. In `In Key` it stays in the key.
+Pads | On a `MONO` track, `<` / `>` | The step before or after. You hear its note.
+Pads | On a `MONO` track, `TURN` | Moves the whole loop one step later, with **Shift** one step earlier.
+Pads | On a `MONO` track, `DICE` | New notes of the key for the whole loop. The rhythm stays. **Undo** brings the old line back.
+}}
+<p>While you touch one of the upper pads, the screen shows the line: a higher block is a higher note, and a little figure plays them. The knobs return after a second, or as soon as you touch one.</p>
+</div><div class="stackd">{{pads mono | White keys in the lowest row, black keys above them. The step you touched last has an accent and a roll, so `ACCENT` and `ROLL` are bright.}}{{screen line_screen | The line of a MONO track: blocks for the notes, with a little figure on the first}}</div></div>
 <h3 id="keyboard">MIDI keyboard</h3>
 <p>Connect a keyboard to Move's USB-A port. It plays the selected track on any MIDI channel, and you can record with it. On a drum track, C1 plays pad 1, C#1 pad 2 and so on. The pitch wheel is recorded, but not on a drum track, and so is poly aftertouch. The mod wheel, pedals, channel aftertouch and the other controls of the keyboard only play. They reach the MIDI effects and the synth of the track, but a control that moves a <a href="#macros">macro</a> does only that. MIDI clock is ignored.</p>
 </div></section>
@@ -526,7 +555,8 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td><a href="#audio">Audio tracks</a></td><td>Record Move's input, another track or the whole mix, or load WAV and AIFF files. Play the recording as a loop, in slices or as a keyboard, and keep its pitch when the tempo changes.</td></tr>
 <tr><td><a href="#type">Track types</a></td><td>Make any track a keyboard, a drum kit, a one-note synth or an audio track. In Movy the synth alone decides.</td></tr>
 <tr><td><a href="#type">Shared synths</a></td><td>With `NOTES TO`, a track plays the synth of another track.</td></tr>
-<tr><td><a href="#chords">Chord pads</a></td><td>Save your own chords on the pads, or let Movy XD make them from the key.</td></tr>
+<tr><td><a href="#chords">Chord pads</a></td><td>Save your own chords on the pads, let Movy XD make them from the key, or <a href="#build">build them with switches</a>.</td></tr>
+<tr><td><a href="#mono">Pads that shape a line</a></td><td>On `MONO` tracks: accent, tie, short, roll, one note or one octave up and down, turn and dice, with a screen that shows the line.</td></tr>
 <tr><td><a href="#steppage">More for each step</a></td><td>Pitch, tie, slide and pitch bend for melodic tracks, next to the velocity, length, chance and condition that Movy has. The pitch wheel of a MIDI keyboard is recorded.</td></tr>
 <tr><td><a href="#tracks">Second MIDI effect</a></td><td>A track has two places for MIDI effects, one after the other.</td></tr>
 <tr><td><a href="#type">Pressure</a></td><td>Pressing a pad harder reaches the synth and is recorded with the note. The aftertouch, the pedals and the controls of a MIDI keyboard reach the synth too.</td></tr>
@@ -583,6 +613,8 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td>`STEMS: NOT ENOUGH SPACE`<br>`DISK FULL`</td><td>Stems need at least 1 GB free on Move. Copy old ones to the computer and delete them on Move.</td></tr>
 <tr><td>`STEMS: 12 BLOCKS LOST`</td><td>Move could not write fast enough. The files have short silences there, but still fit together. Record again with fewer tracks.</td></tr>
 <tr><td>`SET NOT SAVED`</td><td>Move could not write the Set, for example because it is full. Movy XD keeps your changes and tries again every few seconds. Make some space, and the message goes.</td></tr>
+<tr><td>`A MODULE HANGS`</td><td>A synth or an effect stopped answering, and its track is silent until it does. The other tracks play on. If it stays silent, load another module on this track.</td></tr>
+<tr><td>`SOUND ENGINE FAULT`</td><td>A mistake inside Movy XD was caught, and it goes on. The file `movy-glitch.log` in `/data/UserData/schwung/` says where. Please <a href="https://github.com/reuteste/schwung-movy-xd/issues">open an issue</a> with it.</td></tr>
 <tr><td>`NOT ENOUGH MEMORY TO RECORD`</td><td>Freeze or empty a track with a big synth, then record again.</td></tr>
 <tr><td>`NOT A WAV OR AIFF FILE`<br>`CAN'T READ THIS FILE`</td><td>Convert the file to a normal WAV file on the computer.</td></tr>
 <tr><td>`CANNOT LOAD THIS SET`</td><td>The file of the Set is damaged. Click the **jog wheel** to start with an empty one, then look for an older version in the <a href="#backups">backups</a>. The damaged file is kept.</td></tr>
@@ -605,7 +637,8 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <li>The count-in is always one bar.</li>
 <li>From a MIDI keyboard: notes, pitch bend, aftertouch and controls, but no clock. All channels play as one, so an MPE keyboard cannot bend each note on its own.</li>
 <li>There is no screen to edit recorded pressure. Steps you enter have none.</li>
-<li>Note repeat works only on audio tracks.</li>
+<li>Note repeat works only on audio tracks. A roll belongs to a step, and only the pads of `MONO` tracks set it.</li>
+<li>If a module hangs, its track is silent and the others play on. This does not work for a module that shares its processor core with the sound output. Then Movy XD stops.</li>
 <li>The tracks play only while Movy XD is open.</li></ul>
 </div></section>
 </main>

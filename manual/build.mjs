@@ -18,6 +18,8 @@ const LABELS = {
     keys: rows((r, c) => NOTE[(57 + r * 5 + c - 3) % 12]), piano: rows((r, c) => r & 1 ? (BLACK[c] === undefined ? '' : NOTE[(9 + BLACK[c]) % 12]) : NOTE[(9 + WHITE[c]) % 12]),
     'in key': rows((r, c) => inKey(r * 3 + c)), inline: rows((r, c) => inKey(c)),
     chords: [['Am', 'F', 'CM7', 'G', 'Dm7', '', '', ''], ...rows((r, c) => inKey(r * 3 + c)).slice(1)],
+    build: [['INV&minus;', 'INV+', 'OPEN', 'BASS', 'SET 1', 'SET 2', 'SET 3', 'SET 4'], ['3RD', '5TH', '7TH', '9TH', '11TH', '13TH', 'SUS2', 'SUS4'], ...rows((r, c) => ['Am7', 'B&oslash;7', 'CM7', 'Dm7', 'Em7', 'FM7', 'G7', 'Am7'][c]).slice(2)],
+    mono: [['&minus;12', '&minus;1', '+1', '+12', '', '', 'TURN', 'DICE'], ['ACC', 'TIE', 'SHORT', 'ROLL', '', '', '&lt;', '&gt;'], ...rows((r, c) => r & 1 ? (BLACK[c] === undefined ? '' : NOTE[(9 + BLACK[c]) % 12]) : NOTE[(9 + WHITE[c]) % 12]).slice(2)],
     drums: rows(KIT), 'drums 32': rows((r, c) => '' + (r * 4 + (c & 3) + 1 + (c > 3 ? 16 : 0))),
     session: rows((r, c) => '' + (c + 1)), mixer: rows((r, c) => 'T' + (c + 1)),
     'audio loop': rows((r, c) => c < 4 ? KIT(r, c) : r === 3 ? MODES[c - 4] : r === 2 ? CUTS[c - 4] : '&#8539; ' + (r ? c - 3 : c + 1)),

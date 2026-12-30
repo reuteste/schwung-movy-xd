@@ -23,7 +23,7 @@ export const baseline = (name) => { const p = PNG.sync.read(read(`browser-test/s
  * colour is shown at full value; the dim partners movy pairs with them are shown dim. */
 const HEX = {}, constants = new URL('src/shared/constants.mjs', process.env.SCHWUNG ? `file://${process.env.SCHWUNG}/` : new URL('../schwung/', root));
 for (const m of readFileSync(constants, 'utf8').matchAll(/(\d+)(?: :)? +#([0-9A-F]{6})/g)) HEX[m[1]] ??= m[2];
-const DIM = new Set([6, 32, 71, 77, 81, 103, 109]);
+const DIM = new Set([6, 32, 69, 71, 73, 77, 81, 95, 97, 103, 109]);
 export function led(i) {
     if (!i) return '#262626';
     if (i === 124) return '#4a4a4a';
@@ -56,7 +56,7 @@ export async function shoot() {
     await load('app/globals.js');
     const { appState } = await load('app/state.js'), { resetSeqState } = await load('seq/state.js'), { resetSeqEngine } = await load('seq/engine.js');
     const { keyboardState } = await load('keyboard/state.js'), chords = await load('keyboard/chords.js'), types = await load('track/track-type.js'), { seqLedsInvalidate } = await load('seq/leds.js');
-    const { clearHeldSet } = await load('seq/held.js');
+    const { clearHeldSet } = await load('seq/held.js'), build = await load('keyboard/build-chords.js'), line = await load('seq/line.js'), chosen = await load('seq/chosen-step.js');
 
     const looks = {}, screens = {};
     let now = 1e6; Date.now = () => now;
@@ -83,12 +83,12 @@ export async function shoot() {
     const SESSION = '1f.1.-.1,0b.1.-.1,1d.0.-.0,16.2.-.2,03.0.-.0,01.0.-.0,07.1.-.1,01.0.-.0';
 
     const reload = (t) => { appState.trackModels[t][2].reload(); run(40); };
-    stage({ reload, st, voices, CC, hold, let_go, none, SESSION, ...{ engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types } });
+    stage({ build, line, chosen, reload, st, voices, CC, hold, let_go, none, SESSION, ...{ engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types } });
     return { screens, looks };
 }
 
 function stage(s) {
-    const { reload, st, voices, CC, hold, let_go, none, midi, press, release, tap, keep, run, start, occ, keyboardState, chords, types, engine, SESSION } = s;
+    const { build, line, chosen, reload, st, voices, CC, hold, let_go, none, midi, press, release, tap, keep, run, start, occ, keyboardState, chords, types, engine, SESSION } = s;
     /* the picture on top: step 7 is held and knob 1 turned, on the first page of OB-Xd */
     start(dumped('obxd')); st({ len: 16, occ: occ(0, 3, 6, 10, 12) });
     tap(CC.CLICK); run(20); keep('synth');
@@ -110,6 +110,10 @@ function stage(s) {
     start(dumped('obxd')); keep('keys');
     keyboardState.layout = 1; keep('piano'); keyboardState.mode = 1; keyboardState.layout = 0; keep('in key'); keyboardState.layout = 1; keep('inline');
     keyboardState.chordPads[0] = 1; [[57, 60, 64], [53, 57, 60], [48, 52, 55, 59], [55, 59, 62], [50, 53, 57, 60]].forEach((c, i) => chords.setChord(0, i, c)); midi(0x90, 92, 110); keep('chords'); midi(0x80, 92, 0); run(6);
+    /* chords made with switches: 3rd, 5th and 7th are on, the chord on the root is held */
+    start(dumped('obxd')); Object.assign(keyboardState, { mode: 1 }); keyboardState.chordPads[0] = 1; keyboardState.chordSource[0] = 2; build.setBuild(0, { on: 7 }); midi(0x90, 68, 110); keep('build'); midi(0x80, 68, 0); run(6);
+    /* a MONO track: ACCENT, a tie and a roll on step 5, which was touched last */
+    start(dumped('obxd')); types.setTrackType(0, 'mono'); line.seedLineForTest('0.57.100.24.0.1,2.60.100.24.0.1,4.64.127.24.0.3,7.57.100.24.0.1,10.62.100.24.0.1,12.55.100.24.0.1'); st({ len: 16, occ: occ(0, 2, 4, 7, 10, 12) }); chosen.chooseStep(4); keep('mono');
     start(dumped('8w8')); tap(42); reload(1); run(300); midi(0x90, 76, 100); midi(0x80, 76, 0); run(8); st({ len: 16, occ: occ(0, 4, 8, 12), vox: voices(36, 38, 40, 42, 43) }); keep('drums');
     start(dumped('dr32')); midi(0x90, 68, 100); midi(0x80, 68, 0); run(8); keep('drums 32');
 

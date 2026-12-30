@@ -73,7 +73,8 @@ Movy XD is made from Movy 0.38.1 and keeps everything it does.
 
 - **Audio tracks** that record, load, slice and stretch audio
 - **Track types**, and tracks that play the synth of another track
-- **Chord pads** with your own chords, or chords made from the key
+- **Chord pads** with your own chords, chords made from the key, or chords built with switches
+- **Pads that shape a line** on one-note tracks: accent, tie, short, roll, new notes, and a screen that shows it
 - **Pitch, ties, slides and pitch bend** for each step, except on drum tracks
 - **Eight macros**, also from a MIDI controller
 - **Saved sounds** that you can load in any Set
