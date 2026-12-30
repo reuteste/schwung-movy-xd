@@ -1,6 +1,6 @@
 // Writes manual/index.html from manual/page.html. Screens, lights and the picture of Move are drawn by Movy XD's own code (shots.mjs).
-//   {{screen NAME | what it shows}}   {{pads NAME | caption}}   {{panel NAME | what it shows}}   {{steps NAME | what it shows}}   {{light NAME}}   {{do ... }}   {{controls}}
-// NAME is a picture of shots.mjs or, for screens, a picture of the test suite (browser-test/screenshots/baseline).
+//   {{screen NAME | what it shows}}   {{pads NAME | caption}}   {{panel NAME | what it shows}}   {{steps NAME | what it shows}}   {{light NAME}}   {{gif NAME | what it shows}}   {{do ... }}   {{controls}}
+// NAME of a gif is a file of images/new (gifs.mjs). All other names are pictures of shots.mjs or, for screens, a picture of the test suite (browser-test/screenshots/baseline).
 // Inside the text **bold** is a control and `X` is a word on the screen. A line in {{do}} is: control it belongs to | what to press | what happens.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
 import { panel } from '../scripts/site/panel.mjs'; import { shoot, png, baseline, led, HERO } from './shots.mjs';
@@ -9,6 +9,12 @@ const esc = (t) => t.replace(/&(?!\w+;)/g, '&amp;').replace(/"/g, '&quot;'), pla
 const look = (n) => { if (!looks[n]) throw new Error('no picture called ' + n); used.add(n); return looks[n]; };
 const shot = (n) => { used.add(n); if (screens[n]) return screens[n]; if (!existsSync(here(`../browser-test/screenshots/baseline/${n}.png`))) throw new Error('no screen called ' + n); return baseline(n); };
 const screen = (n, alt) => `<img class="oled" src="data:image/png;base64,${png(shot(n)).toString('base64')}" width="384" height="192" alt="${plain(alt)}">`;
+/* an animation stays a file of its own; who wants no motion gets the still picture beside it */
+const gif = (n, alt) => {
+    const f = `images/new/${n}`; for (const x of ['.gif', '.png']) if (!existsSync(here(f + x))) throw new Error(`no ${f + x}: run node manual/gifs.mjs ${n}`);
+    const head = readFileSync(here(f + '.gif')); used.add(n);
+    return `<picture><source media="(prefers-reduced-motion: reduce)" srcset="${f}.png"><img class="gif" src="${f}.gif" width="${head.readUInt16LE(6)}" height="${head.readUInt16LE(8)}" loading="lazy" alt="${plain(alt)}"></picture>`;
+};
 
 /* what stands on the pads, rows from the top */
 const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], rows = (f) => [3, 2, 1, 0].map((r) => Array.from({ length: 8 }, (_, c) => f(r, c)));
@@ -51,7 +57,7 @@ function controls() {
 }
 const make = (_, kind, rest) => {
     if (kind === 'do') return table(rest); if (kind === 'controls') return controls();
-    const [n, t = ''] = cut(rest); if (kind === 'screen') return screen(n, t); if (kind === 'pads') return pads(n, t); if (kind === 'panel') return move(n, t); if (kind === 'steps') return steps(n, t); if (kind === 'light') return `<i style="background:${led(LIGHTS[n])}"></i>`;
+    const [n, t = ''] = cut(rest); if (kind === 'screen') return screen(n, t); if (kind === 'pads') return pads(n, t); if (kind === 'panel') return move(n, t); if (kind === 'steps') return steps(n, t); if (kind === 'gif') return gif(n, t); if (kind === 'light') return `<i style="background:${led(LIGHTS[n])}"></i>`;
     throw new Error('what is ' + kind);
 };
 if (import.meta.url === `file://${encodeURI(process.argv[1])}`) {

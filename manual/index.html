@@ -40,6 +40,8 @@ section[id]+section[id]{border-top:1px solid var(--line)}
 .three h3{margin-top:0}.three .oled{margin-bottom:12px}
 .oled{display:block;width:100%;max-width:400px;height:auto;aspect-ratio:2;background:#000;border:8px solid #000;border-radius:7px;image-rendering:pixelated}
 .stackd{display:grid;gap:14px}
+.gifs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:34px clamp(24px,3vw,40px);margin:0 0 30px}.gifs h3{margin:14px 0 .3em}.gifs p{margin:0 0 .4em}.gifs .small{margin:0}.gifs.wide{grid-template-columns:minmax(0,1fr)}
+.gif{display:block;width:100%;height:auto;background:#000;border-radius:8px}
 figure{margin:0}figcaption,.small{font-size:14px;line-height:1.45;color:var(--soft);margin-top:8px}
 .pads>div{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:clamp(3px,.6vw,6px);background:var(--body);border-radius:8px;padding:clamp(7px,1.2vw,14px)}
 .pads.side>div{grid-template-columns:repeat(8,minmax(0,1fr)) clamp(52px,7vw,74px)}
@@ -375,27 +377,52 @@ footer{padding-block:26px 40px;font-size:14px;color:var(--soft);border-top:1px s
 </div></section>
 
 <section id="changes"><div class="in"><h2>New since Movy</h2>
-<p>Movy XD is made from Movy 0.38.1. Everything that Movy does is still there: the 16 tracks, locks, chance and conditions, LFOs, scenes and songs, freeze, generators, Sets and Link. This chapter lists what was added and what works differently.</p>
+<p>Movy XD is made from Movy 0.38.1. Everything that Movy does is still there: the 16 tracks, locks, chance and conditions, LFOs, scenes and songs, freeze, generators, Sets and Link. This chapter shows what was added and what works differently.</p>
 <h3>Added</h3>
-<table class="stack"><thead><tr><th>New</th><th>What it does</th></tr></thead><tbody>
-<tr><td><a href="#audio">Audio tracks</a></td><td>Record Move's input, another track or the whole mix, or load WAV and AIFF files. Play the recording as a loop, in slices that can loop too, or as a keyboard, and keep its pitch when the tempo changes.</td></tr>
-<tr><td><a href="#type">Track types</a></td><td>Make any track a keyboard, a drum kit, a one-note synth or an audio track. In Movy the synth alone decides.</td></tr>
+<div class="gifs">
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/audio.png"><img class="gif" src="images/new/audio.gif" width="720" height="670" loading="lazy" alt="A recording fills the screen from the left, then plays as a loop of two bars"></picture>
+<h3><a href="#audio">Audio tracks</a></h3><p>Record Move's input, another track or the whole mix, or load WAV and AIFF files. The recording plays as a loop, in slices or as a keyboard, and keeps its pitch when the tempo changes.</p><p class="small">In Movy: no audio tracks.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/slices.png"><img class="gif" src="images/new/slices.gif" width="720" height="670" loading="lazy" alt="Steps play slices of a drum loop, one after the other"></picture>
+<h3><a href="#audio">Slices on steps</a></h3><p>Cut a recording into 16 equal parts, or where its hits are. Every step plays its own slice, with its own pitch, gain and direction.</p><p class="small">In Movy: no slices.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/shape.png"><img class="gif" src="images/new/shape.gif" width="720" height="670" loading="lazy" alt="LOOP is switched on, SIZE goes down to 1 ms, then a low-pass filter closes"></picture>
+<h3><a href="#audio">Slices that loop</a></h3><p>With <samp>LOOP</samp> on, a slice goes round while you hold its pad. <samp>SIZE</samp> makes it shorter, down to one millisecond. A filter can follow the loudness.</p><p class="small">In Movy: no slices.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/types.png"><img class="gif" src="images/new/types.gif" width="720" height="670" loading="lazy" alt="The five track types in a list, with a dim preview on the pads"></picture>
+<h3><a href="#type">Track types</a></h3><p>Make any track a keyboard, a drum kit, a one-note synth or an audio track. The pads show it before you choose.</p><p class="small">In Movy: the synth alone decides what the track is.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/chords.png"><img class="gif" src="images/new/chords.gif" width="720" height="670" loading="lazy" alt="Four notes are saved on an empty pad as D minor 7, then five chords are played"></picture>
+<h3><a href="#chords">Chord pads</a></h3><p>Hold an empty pad and play notes, and the pad keeps the chord. Movy XD can also make the chords from the key.</p><p class="small">In Movy: a pad plays one note.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/build.png"><img class="gif" src="images/new/build.gif" width="720" height="670" loading="lazy" alt="While a chord is held, a 7th, a 9th, an inversion and a bass note are added"></picture>
+<h3><a href="#build">Chords from switches</a></h3><p>Hold a chord and switch on a 7th, a 9th or a bass note while it sounds.</p><p class="small">In Movy: a pad plays one note.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/line.png"><img class="gif" src="images/new/line.gif" width="720" height="670" loading="lazy" alt="Pads give step 5 an accent and a roll, move step 8 up an octave, and make new notes"></picture>
+<h3><a href="#mono">Pads that shape a line</a></h3><p>On <samp>MONO</samp> tracks: accent, tie, short, roll, one note or one octave up and down, turn and dice, with a screen that shows the line.</p><p class="small">In Movy: all pads are keys.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/macro.png"><img class="gif" src="images/new/macro.gif" width="720" height="670" loading="lazy" alt="Knob 1 turns macro 1, then the list of its three parameters is shown"></picture>
+<h3><a href="#macros">Macros</a></h3><p>Eight knobs that each move up to eight parameters on any tracks, each over its own range. A MIDI controller can turn them too.</p><p class="small">In Movy: a knob moves one parameter.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/count.png"><img class="gif" src="images/new/count.gif" width="720" height="670" loading="lazy" alt="The screen counts from 4 to 1, then three passes add notes to a loop of one bar"></picture>
+<h3><a href="#recording">Recordings that loop</a></h3><p>The beats before a recording stand on the screen in large numbers. With <a href="#setpage"><samp>REC LEN</samp></a>, a new clip has a fixed length, loops, and adds each pass.</p><p class="small">In Movy: only the light of <b>Rec</b> blinks for the count-in, and a new clip grows until you stop.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/sounds.png"><img class="gif" src="images/new/sounds.gif" width="720" height="670" loading="lazy" alt="The track menu opens a list of saved sounds"></picture>
+<h3><a href="#sounds">Saved sounds</a></h3><p>Save the chain of a track under a name, and load it on any track in any Set. You hear a sound before you choose it.</p><p class="small">In Movy: a chain belongs to its Set.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/stems.png"><img class="gif" src="images/new/stems.gif" width="720" height="670" loading="lazy" alt="The export of the stems runs from 0 to 100 percent"></picture>
+<h3><a href="#stems">Stems</a></h3><p>Every track as a WAV file of its own. An export takes all patterns of the Set, with an Ableton Live Set that has them as clips.</p><p class="small">In Movy: no export. Ableton Link sends the tracks to Live in real time.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/returns.png"><img class="gif" src="images/new/returns.gif" width="720" height="670" loading="lazy" alt="The levels of two send effects and the master volume are turned"></picture>
+<h3><a href="#master">MIX page of the master chain</a></h3><p>Levels of the send effects, the master volume, and a switch for each master effect. The levels of the send effects can also have locks and automation.</p><p class="small">In Movy: no levels for the send effects.</p></article>
+</div>
+<table class="stack"><thead><tr><th>Also new</th><th>What it does</th></tr></thead><tbody>
 <tr><td><a href="#type">Shared synths</a></td><td>With <samp>NOTES TO</samp>, a track plays the synth of another track.</td></tr>
-<tr><td><a href="#chords">Chord pads</a></td><td>Save your own chords on the pads, let Movy XD make them from the key, or <a href="#build">build them with switches</a>.</td></tr>
-<tr><td><a href="#mono">Pads that shape a line</a></td><td>On <samp>MONO</samp> tracks: accent, tie, short, roll, one note or one octave up and down, turn and dice, with a screen that shows the line.</td></tr>
-<tr><td><a href="#steppage">More for each step</a></td><td>Pitch, tie, slide and pitch bend for melodic tracks, next to the velocity, length, chance and condition that Movy has. The pitch wheel of a MIDI keyboard is recorded.</td></tr>
-<tr><td><a href="#tracks">Second MIDI effect</a></td><td>A track has two places for MIDI effects, one after the other.</td></tr>
 <tr><td><a href="#type">Pressure</a></td><td>Pressing a pad harder reaches the synth and is recorded with the note. The aftertouch, the pedals and the controls of a MIDI keyboard reach the synth too.</td></tr>
-<tr><td><a href="#recording">Count-in on the screen</a></td><td>The beats before a recording, in large numbers.</td></tr>
-<tr><td><a href="#macros">Macros</a></td><td>Eight knobs that each move up to eight parameters on any tracks, also from a MIDI controller.</td></tr>
-<tr><td><a href="#sounds">Saved sounds</a></td><td>Save the chain of a track under a name, and load it on any track in any Set. You hear a sound before you choose it.</td></tr>
-<tr><td><a href="#stems">Stems</a></td><td>Every track as a WAV file of its own. An export takes all patterns of the Set, with an Ableton Live Set that has them as clips.</td></tr>
-<tr><td><a href="#setpage">REC LEN</a></td><td>Record into an empty clip with a fixed length that loops and adds each pass.</td></tr>
-<tr><td><a href="#master">MIX page of the master chain</a></td><td>Levels of the send effects, the master volume, and a switch for each master effect. The levels of the send effects can also have locks and automation.</td></tr>
 </tbody></table>
-<h3>Different</h3>
+<h3>The same gesture in both</h3>
+<p>Movy 0.38.1 is on the left and Movy XD on the right.</p>
+<div class="gifs wide">
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/vs-step.png"><img class="gif" src="images/new/vs-step.gif" width="1080" height="559" loading="lazy" alt="The Step page in Movy has five settings. In Movy XD it also has PITCH, LEG and BEND, which are turned"></picture>
+<h3><a href="#steppage">More for each step</a></h3><p>Melodic tracks have pitch, tie, slide and pitch bend, next to the velocity, length, chance and condition that Movy has. The pitch wheel of a MIDI keyboard is recorded.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/vs-mixer.png"><img class="gif" src="images/new/vs-mixer.gif" width="1080" height="559" loading="lazy" alt="Note/Session is held and let go: Movy returns to Session, Movy XD keeps the mixer open, and a knob changes a volume"></picture>
+<h3><a href="#mixer">A mixer that stays open</a></h3><p>In Movy the mixer is open only while you hold <b>Note/Session</b>. In Movy XD it stays. The pads launch clips, the steps mute and solo, and the knobs also set pan and sends. <b>Shift</b> + <b>step 4</b> and <b>Shift</b> + <b>Note/Session</b> open it from anywhere.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/vs-chain.png"><img class="gif" src="images/new/vs-chain.gif" width="1080" height="559" loading="lazy" alt="The jog wheel goes through the chain, then the browser opens: Movy shows one place and small rows, Movy XD a row of pictures and large rows"></picture>
+<h3><a href="#tracks">The chain and the module browser</a></h3><p>Movy shows one place of the chain at a time. Movy XD shows a row of pictures while you turn the <b>jog wheel</b>, with a second place for a MIDI effect. The browser has large rows and marks the module that is loaded.</p></article>
+<article><picture><source media="(prefers-reduced-motion: reduce)" srcset="images/new/vs-clip.png"><img class="gif" src="images/new/vs-clip.gif" width="1080" height="559" loading="lazy" alt="The length of a clip goes from 16 to 12 steps and back. Movy XD also draws the steps"></picture>
+<h3><a href="#clippage">A Clip page with the steps</a></h3><p>Turn <samp>LEN</samp>, and you see which notes the loop leaves out. <a href="#loop">Loop view</a> has dotted lines for the bars.</p></article>
+</div>
+<h3>Also different</h3>
 <table class="stack"><thead><tr><th>In Movy</th><th>In Movy XD</th></tr></thead><tbody>
-<tr><td>The mixer is open only while you hold <b>Note/Session</b>.</td><td>It <a href="#mixer">stays open</a>. The pads launch clips, the steps mute and solo, and the knobs also set pan and sends. <b>Shift</b> + <b>step 4</b> and <b>Shift</b> + <b>Note/Session</b> open it from anywhere.</td></tr>
 <tr><td>A note behind the end of the loop still plays, moved into the loop.</td><td>Notes outside the <a href="#loop">loop</a> are silent. They stay in the clip.</td></tr>
 <tr><td>In a song, a slow clip is cut off, as only its steps count.</td><td>A <a href="#scenes">scene</a> lasts until its longest clip has played, at the speed of that clip.</td></tr>
 <tr><td>Double copies only the notes.</td><td>It copies the <a href="#steps">locks and step settings</a> too.</td></tr>
@@ -403,13 +430,10 @@ footer{padding-block:26px 40px;font-size:14px;color:var(--soft);border-top:1px s
 <tr><td>A note played just before the end of the loop can make the clip a bar longer.</td><td>It goes on the first step of the loop.</td></tr>
 <tr><td>Link does not start on AbletonOS 3.16.</td><td><a href="#link">Link</a> works there.</td></tr>
 <tr><td>Each screen has a header and hints of its own.</td><td>All of them share one look. The tab at the top left says where you are: the number of the track, <samp>MASTER</samp>, or the name of the menu.</td></tr>
-<tr><td>The chain shows one place at a time.</td><td>While you turn the <b>jog wheel</b>, it is a <a href="#tracks">row of pictures</a>.</td></tr>
 <tr><td>On a module's pages, a click opens the browser and <b>Shift</b> + click lists the sections.</td><td>The <a href="#pages">click lists the sections</a>, and <b>Shift</b> + click opens the browser, as in the chain.</td></tr>
 <tr><td>A page that you open with <b>Shift</b> + <b>step</b> is closed with <b>Back</b>.</td><td>The <a href="#controls">same press</a> closes it too.</td></tr>
 <tr><td>In Session, <b>◀</b> and <b>▶</b> move the steps you cannot see.</td><td>They go through the <a href="#session">master chain</a>.</td></tr>
 <tr><td>A clip that plays pulses white, and what is muted is a little darker.</td><td>What plays is green, what is selected is white, and what is muted is dark grey, on all pads and steps. Ties, slides and locks have <a href="#steps">colours of their own</a>.</td></tr>
-<tr><td>The module browser is a list in small letters.</td><td>It has four <a href="#tracks">large rows</a> beside a picture of the place, and marks the module that is loaded.</td></tr>
-<tr><td>The Clip page has four knobs, and Loop view shows the notes.</td><td>The <a href="#clippage">Clip page</a> also shows the steps of the clip, and <a href="#loop">Loop view</a> has dotted lines for the bars.</td></tr>
 <tr><td>Made for Schwung 1.9.4.</td><td>Made for Schwung 1.12.0. It is a module of its own, with <a href="#movy">its own Sets</a>.</td></tr>
 </tbody></table>
 <p>The <a href="https://github.com/reuteste/schwung-movy-xd/blob/main/CHANGELOG.md">changelog</a> has every detail.</p>

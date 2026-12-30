@@ -36,8 +36,10 @@ first.
 
    It takes the version from `module.json` and draws the screens with the real
    UI. If lights, screens or the list of what is new changed, also draw the
-   README's animation again: `node manual/demo.mjs` (needs ffmpeg; its scenes are
-   in that file), and look at it. Read the chapters the release touches in `manual/index.html` — a changed
+   animations of the README and of the chapter "New since Movy" again:
+   `node manual/gifs.mjs` draws all of them, `node manual/gifs.mjs audio,macro`
+   only these (needs ffmpeg), and look at them. The side-by-side ones (`vs-…`)
+   also need Movy 0.38.1; the top of that file says how. Read the chapters the release touches in `manual/index.html` — a changed
    gesture is a changed page.
    Check every user-visible commit since the last tag against
    `docs/MANUAL-GUIDE.md` → **Checking it**: each one is in the manual, and

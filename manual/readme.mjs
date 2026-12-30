@@ -16,8 +16,7 @@ mkdirSync(OUT, { recursive: true });
 
 /* file name: screen of the manual */
 const SCREENS = {
-    pages: 'page_config_pad', step: 'step page', audio: 'audio loop', macros: 'macro_ranges', types: 'track_menu_type',
-    sounds: 'sound_list', loop: 'note_view_chords', songs: 'scenes', mixer: 'mixer_p1', stems: 'stems_export',
+    pages: 'page_config_pad', step: 'step page', loop: 'note_view_chords', songs: 'scenes',
     generators: 'ai_preview_var8', freeze: 'frozen_view', lfo: 'page_lfo', sets: 'versions_list',
 };
 

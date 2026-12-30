@@ -1,8 +1,6 @@
 /* Pictures for the manual, made by Movy XD itself. Lights come from the real app loop with the test
  * suite's mock engine; screens are the test baselines plus a few taken from the same loop. */
-import { readFileSync } from 'node:fs'; import { deflateSync } from 'node:zlib'; import { createRequire } from 'node:module';
-import { installEnv } from '../browser-test/env.mjs';
-import { installMockEngine } from '../browser-test/mock-engine.mjs';
+import { existsSync, readFileSync } from 'node:fs'; import { deflateSync } from 'node:zlib'; import { createRequire } from 'node:module';
 
 const root = new URL('../', import.meta.url), read = (f) => readFileSync(new URL(f, root));
 const { PNG } = createRequire(new URL('browser-test/screenshot.mjs', root))('pngjs');
@@ -41,8 +39,10 @@ export function dumped(id) {
     return o;
 }
 
-/** Movy XD's own UI with the test suite's mock engine, and the hands to play it. Also demo.mjs. */
-export async function studio() {
+/** Movy XD's own UI with the test suite's mock engine, and the hands to play it. Also gifs.mjs, which gives it the
+ *  folder of the original Movy too: what only Movy XD has is missing there. One of them per process. */
+export async function studio(app = root) {
+    const has = (f) => existsSync(new URL('dist/esm/' + f, app)), { installEnv } = await import(new URL('browser-test/env.mjs', app)), { installMockEngine } = await import(new URL('browser-test/mock-engine.mjs', app));
     const env = installEnv(), engine = installMockEngine(), log = console.log;
     const fb = new Uint8Array(128 * 64), notes = {}, buttons = {};
     globalThis.fill_rect = (x, y, w, h, v) => { for (let b = Math.max(0, y | 0); b < Math.min(64, (y | 0) + (h | 0)); b++) for (let a = Math.max(0, x | 0); a < Math.min(128, (x | 0) + (w | 0)); a++) fb[b * 128 + a] = v ? 1 : 0; };
@@ -53,11 +53,11 @@ export async function studio() {
     globalThis.move_midi_internal_send = (m) => { if ((m[1] & 0xf0) === 0x90) notes[m[2]] = m[3]; };
     console.log = (...a) => { if (!String(a[0]).startsWith('[movy]')) log(...a); };
 
-    const load = (f) => import(new URL('dist/esm/' + f, root));
+    const load = (f) => import(new URL('dist/esm/' + f, app)), own = async (f) => (has(f) ? load(f) : {});
     await load('app/globals.js');
     const { appState } = await load('app/state.js'), { resetSeqState } = await load('seq/state.js'), { resetSeqEngine } = await load('seq/engine.js');
-    const { keyboardState } = await load('keyboard/state.js'), chords = await load('keyboard/chords.js'), types = await load('track/track-type.js'), { seqLedsInvalidate } = await load('seq/leds.js');
-    const { clearHeldSet } = await load('seq/held.js'), build = await load('keyboard/build-chords.js'), line = await load('seq/line.js'), chosen = await load('seq/chosen-step.js');
+    const { keyboardState } = await load('keyboard/state.js'), chords = await own('keyboard/chords.js'), types = await own('track/track-type.js'), { seqLedsInvalidate } = await load('seq/leds.js');
+    const { clearHeldSet } = await load('seq/held.js'), build = await own('keyboard/build-chords.js'), line = await own('seq/line.js'), chosen = await own('seq/chosen-step.js');
 
     const looks = {}, screens = {};
     let now = 1e6; Date.now = () => now;
@@ -70,7 +70,7 @@ export async function studio() {
         screens[name] = fb.slice();
     };
     const start = (params) => {
-        engine.reset(); env.setParams(params); resetSeqState(); resetSeqEngine(); types.resetTrackTypes(); chords.resetChords(); clearHeldSet(0);
+        engine.reset(); env.setParams(params); resetSeqState(); resetSeqEngine(); types.resetTrackTypes?.(); chords.resetChords?.(); clearHeldSet(0);
         globalThis.init(); appState.trackModels[0][2].reload(); run(40); resetKeys(); run(8);
     };
     const zero = () => new Array(16).fill(0);
@@ -84,7 +84,7 @@ export async function studio() {
     const SESSION = '1f.1.-.1,0b.1.-.1,1d.0.-.0,16.2.-.2,03.0.-.0,01.0.-.0,07.1.-.1,01.0.-.0';
 
     const reload = (t) => { appState.trackModels[t][2].reload(); run(40); };
-    return { build, line, chosen, reload, st, voices, CC, hold, let_go, none, SESSION, engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types,
+    return { env, build, line, chosen, reload, st, voices, CC, hold, let_go, none, SESSION, engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types,
         screens, looks, fb, notes, buttons, load, log, wait: (ms) => { now += ms; } };
 }
 

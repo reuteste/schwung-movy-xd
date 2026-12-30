@@ -28,6 +28,10 @@ to help someone use Movy, or it goes.
   (`manual/shots.mjs`) or the test baselines. Use a picture where it saves
   reading (a screen you need to recognise, a pad layout, a gesture), not on
   every heading.
+- **Animations** are only for the chapter "New since Movy" and the README, one
+  for each thing that is new (`manual/gifs.mjs`). `{{gif name | what it shows}}`
+  puts one on the page, with a still picture for readers who want no motion.
+  Beside it stands what Movy does instead, checked in Movy 0.38.1.
 - **What a user can see go wrong**, in the chapter Messages: the
   exact on-screen message, what it means, and what to do.
 - **Limits that change what a user can do** (a 60 s freeze loop, 32 lanes per

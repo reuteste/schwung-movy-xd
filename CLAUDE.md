@@ -427,6 +427,7 @@ falls back to the **test baselines** by name (`{{screen mixer_p1 | …}}`). Then
 npm run build:browser
 node manual/build.mjs    # page.html → index.html; fails on a missing picture or a dead #anchor
 node manual/readme.mjs   # the pictures of README.md (needs Google Chrome)
+node manual/gifs.mjs     # the animations of README.md and "New since Movy" (Chrome, ffmpeg)
 ```
 
 `index.html` is committed and published as it is, so rebuild it after a UI
