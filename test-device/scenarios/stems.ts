@@ -1,0 +1,71 @@
+/* The stems of a Set with their Ableton Live Set (stems.rs, stem_writer.rs,
+ * live_set.rs). The cargo tests pin the files; the box adds the real writer
+ * beside the real audio thread, and the folder as it is copied to a computer.
+ * A copy is left in .test-out/stems, to be opened in Live.
+ *
+ * Covers:
+ *   S1 an export ends by itself, without a dropped block
+ *   S2 the folder holds the Live Set, its project folder, and a WAV a track
+ *   S3 every file the Live Set names is there, at its full length
+ */
+import { execFile } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { gunzipSync } from 'node:zlib';
+import { scenario } from '../runner.js';
+import { Device } from '../device.js';
+import { repoRoot } from '../engine.js';
+import { Probe } from '../probe.js';
+import * as fixture from '../fixture.js';
+import { SSH_OPTS } from '../ssh.js';
+import { until } from '../wait.js';
+
+const run = promisify(execFile);
+const NAME = 'movy-test-stems';
+const DIR = `/data/UserData/movy-xd/exports/${NAME}`;
+
+scenario('stems', async (t) => {
+    fixture.setHost(t.host);
+    const dev = new Device(t.tx);
+    const probe = new Probe(t.tx);
+    const status = () => t.tx.engineGet('status');
+    const field = (s: string, k: string): string => new RegExp(`(?:^| )${k}=(\\S+)`).exec(s)?.[1] ?? '';
+    const ssh = (cmd: string) => run('ssh', [...SSH_OPTS, `ableton@${t.host}`, cmd]);
+
+    await fixture.ensure(t.tx, () => dev.open(probe), () => dev.close(probe));
+    await dev.deployUi();
+    await dev.open(probe);
+    await t.tx.frames(300);
+    await ssh(`rm -rf ${DIR}`);
+    t.need.register(async () => { await t.tx.engineSet('unstems', ''); await ssh(`rm -rf ${DIR}`); });
+    await t.tx.engineSet('cmd', 'stop;clipsel 0 0;tog 0 0 60 100;tog 0 8 67 100;clipsel 1 0;tog 1 4 48 100');
+    await t.tx.frames(60);
+
+    const names = Array.from({ length: 16 }, (_, i) => [`Track ${i + 1}`, String(3 + i)]).concat([['', ''], ['', ''], ['', '']]);
+    const was = field(await status(), 'stme');
+    await t.tx.engineSet('stemsx', ['1', DIR, NAME, ...names.flat()].join('\t'));
+    const end = await until(t.tx, 'the export to end', async () => field(await status(), 'stme'), (v) => v !== was,
+        { within: 12000, every: 100 }).catch(() => '');
+    const [, code, stems, drops] = end.split(':');
+    t.note('export', end);
+    t.check('ends', 'the export ends by itself, without a dropped block',
+        code === 'done' && Number(stems) >= 2 && drops === '0', { expected: '<n>:done:<stems>:0', actual: end || 'nothing' });
+
+    const out = join(repoRoot(), '.test-out/stems');
+    rmSync(out, { recursive: true, force: true });
+    mkdirSync(out, { recursive: true });
+    await run('scp', ['-q', '-r', ...SSH_OPTS, `ableton@${t.host}:${DIR}`, out + '/']);
+    const files = readdirSync(join(out, NAME));
+    const wavs = files.filter((f) => f.endsWith('.wav'));
+    t.check('folder', 'the folder holds the Live Set, its project folder, and a WAV for each track and the mix',
+        files.includes(`${NAME}.als`) && files.includes('Ableton Project Info') && wavs.length === Number(stems) + 1,
+        { expected: `${NAME}.als, Ableton Project Info, ${stems} + 1 WAVs`, actual: files.join(', ') });
+
+    const xml = files.includes(`${NAME}.als`) ? gunzipSync(readFileSync(join(out, NAME, `${NAME}.als`))).toString() : '';
+    const named = [...new Set([...xml.matchAll(/<RelativePath Value="([^"]*\.wav)"/g)].map((m) => m[1]))];
+    const sizes = wavs.map((f) => statSync(join(out, NAME, f)).size);
+    t.check('linked', 'every file the Live Set names is there, and all have one length',
+        named.length === wavs.length && named.every((f) => wavs.includes(f)) && new Set(sizes).size === 1 && sizes[0] > 100000,
+        { expected: wavs.join(', '), actual: `${named.join(', ')}; sizes ${[...new Set(sizes)].join(', ')}` });
+}, { optIn: 'writes an export to the box' });

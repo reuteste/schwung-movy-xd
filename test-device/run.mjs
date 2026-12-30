@@ -35,6 +35,9 @@ import './dist/scenarios/ai.js';
 import './dist/scenarios/midi-out.js';
 import './dist/scenarios/freeze.js';
 import './dist/scenarios/freeze-mem.js';
+import './dist/scenarios/hang.js';
+import './dist/scenarios/audio-load.js';
+import './dist/scenarios/stems.js';
 
 const argv = process.argv.slice(2);
 const flag = (n) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };

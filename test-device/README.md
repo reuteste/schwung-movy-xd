@@ -31,6 +31,11 @@ What is still bash, and why:
 | `test-chains.sh`, `test-cpu.sh`, `test-voice-slot.sh` | never in `MIGRATION.md`'s scope, and not in the sweep either. Migrate on next touch. |
 | `test-fixture-selftest.sh` | it tests `scripts/lib/test-set.sh`, which outlives the suites: fourteen non-test scripts (`measure-*`, `bench-*`, `dev-probe`) still source it. |
 
+Three scenarios run only when they are named, because they load the box or leave something on it for a while:
+`hang` (installs `modules/movy-hang`, a synth that stops answering on request), `audio-load` (sixteen audio
+tracks with filters and short slices, measured) and `stems` (an export with its Live Set; a copy lands in
+`.test-out/stems`). Run them before a release that touches the render pool, audio tracks or the export.
+
 ## What the harness can do
 
 Everything below is in `test-device/`; reach for it before writing anything new.

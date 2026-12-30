@@ -1,0 +1,20 @@
+{
+    "id": "movy-hang",
+    "name": "Movy Hang",
+    "version": "0.1.0",
+    "abbrev": "HANG",
+    "api_version": 2,
+    "description": "Test module: a tone that stops answering for a while when it is told to",
+    "author": "Movy XD tests",
+    "component_type": "sound_generator",
+    "capabilities": {
+        "chainable": true,
+        "midi_in": true,
+        "audio_out": true,
+        "chain_params": [
+            { "key": "level", "name": "Level", "type": "float", "min": 0, "max": 1 }
+        ],
+        "ui_hierarchy": { "levels": { "root": { "knobs": ["level"], "params": [{ "key": "level" }] } } }
+    },
+    "dsp": "dsp.so"
+}
