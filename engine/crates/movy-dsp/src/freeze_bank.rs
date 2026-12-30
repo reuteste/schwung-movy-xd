@@ -61,6 +61,8 @@ pub enum Cancel {
     Asked,
     /// A whole-Set replace took the chain away.
     SetChanged,
+    /// Its module hangs (chain_away.rs): the loop would have a hole.
+    Hung,
 }
 
 impl Cancel {
@@ -69,6 +71,7 @@ impl Cancel {
             Cancel::Stopped => "stopped",
             Cancel::Asked => "asked",
             Cancel::SetChanged => "set",
+            Cancel::Hung => "hung",
         }
     }
 }

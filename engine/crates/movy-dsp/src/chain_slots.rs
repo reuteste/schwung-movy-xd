@@ -34,6 +34,9 @@ use crate::render_plan::{worth_fanning_out, Planner};
 use crate::render_pool::{drain_voices, Pre, RenderPool, Tap, Task, VoiceTask, MAX_TAPS, NO_TAPS};
 use crate::voice_send::{VoiceSends, VOICE_SENDS};
 
+#[path = "chain_away.rs"]
+mod away;
+
 /// Chains movy hosts itself: **one per track, and `ch<N>` IS track N.**
 ///
 /// Twelve used to back tracks 4..15, numbered 0..11. The four that carry
@@ -130,6 +133,13 @@ pub struct ChainSlots {
     /// Host tests render fake chains with no chain host loaded.
     #[cfg(test)]
     render_without_host: bool,
+    /// Chains and buses with a helper still inside a module of theirs, as of
+    /// the last `settle_away` (chain_away.rs).
+    stuck: u32,
+    /// The last chains document read for a save or opened, as its items.
+    known: Vec<String>,
+    /// Params for a chain once its queued loads are through.
+    after_loads: Vec<(usize, Vec<(String, String)>)>,
     /// `None` until something is loaded — this is the "empty costs nothing" rule.
     slots: Vec<Option<ChainInstance>>,
     mixes: Vec<TrackMix>,
@@ -320,6 +330,9 @@ impl ChainSlots {
             host: None,
             #[cfg(test)]
             render_without_host: false,
+            stuck: 0,
+            known: Vec::new(),
+            after_loads: Vec::new(),
             slots,
             mixes: vec![TrackMix::default(); MOVY_CHAINS],
             queue: LoadQueue::new(),
@@ -454,7 +467,8 @@ impl ChainSlots {
     /// frame; nothing in normal use sends it.
     pub fn set_lane_count(&mut self, n: usize) {
         let n = n.clamp(1, MAX_LANES);
-        if n == self.lanes.len() {
+        // Not while a helper hangs: a new pool would not know who is inside.
+        if n == self.lanes.len() || self.pool.as_ref().is_some_and(|p| p.open_lanes() < p.lanes()) {
             return;
         }
         self.planner = Planner::new(MOVY_CHAINS, n);
@@ -555,7 +569,11 @@ impl ChainSlots {
 
     pub fn send_get_param(&mut self, bus: usize, key: &str) -> Option<String> {
         let k = format!("{SEND_COMPONENT}:{key}");
-        self.send_slots.get_mut(bus)?.as_mut()?.get_param(&k)
+        let inst = self.send_slots.get_mut(bus)?.as_mut()?;
+        if inst.is_away() {
+            return self.known_param(send_index(bus), &k);
+        }
+        inst.get_param(&k)
     }
 
     /// The module a bus has loaded.
@@ -928,7 +946,12 @@ impl ChainSlots {
     /// where the blocking dlopen actually happens, and the one-per-callback rule
     /// is what stops a twelve-chain restore stacking into a single block.
     pub fn service_loads(&mut self) {
-        let Some(req) = self.queue.take_one() else { return };
+        self.service_after_loads();
+        self.renew_away();
+        let (slots, sends) = (&self.slots, &self.send_slots);
+        let away = |s: usize| slots.get(s).or_else(|| sends.get(s.wrapping_sub(MOVY_CHAINS)))
+            .and_then(|i| i.as_ref()).is_some_and(|i| i.is_away());
+        let Some(req) = self.queue.take_ready(away) else { return };
         if req.slot == master_index() {
             self.service_master_load(req);
             return;
@@ -1207,7 +1230,11 @@ impl ChainSlots {
                 return Some(v);
             }
         }
-        self.slots.get_mut(slot)?.as_mut()?.get_param(key)
+        let inst = self.slots.get_mut(slot)?.as_mut()?;
+        if inst.is_away() {
+            return self.known_param(slot, key);
+        }
+        inst.get_param(key)
     }
 
     /// Bind (or, with `LaneTarget::None`, release) one automation lane.
@@ -1237,6 +1264,9 @@ impl ChainSlots {
         if t >= MOVY_CHAINS || self.slots[t].is_none() || self.desired[t].is_empty() {
             return Err("nochain");
         }
+        if self.is_away(t) {
+            return Err(Cancel::Hung.code());
+        }
         self.freeze.begin_track(t, heard, clips)?;
         self.freeze_prints[t] = prints;
         self.freeze_events[t] = None;
@@ -1248,14 +1278,7 @@ impl ChainSlots {
     /// into a loop, and so would a pressure or a pedal still held — and a
     /// frozen one has no chain to play.
     pub fn freeze_admits(&self, t: usize, m: &[u8; 3]) -> bool {
-        let lets_go = match m[0] & 0xF0 {
-            0x80 => true,
-            0xA0 => m[2] == 0,
-            0xD0 => m[1] == 0,
-            0xB0 => (64..70).contains(&m[1]) && m[2] == 0,
-            _ => false,
-        };
-        lets_go || self.freeze.windows(t).is_none()
+        crate::chain_host::lets_go(m) || self.freeze.windows(t).is_none()
     }
 
     /// The clip windows track `t` is locked to (freezing, frozen or
@@ -1360,25 +1383,18 @@ impl ChainSlots {
     /// Every preset blob and LFO field of track `t`'s live chain: what a save
     /// writes for it, kept for while the chain is not what the Set holds.
     fn chain_snapshot(&mut self, t: usize) -> Vec<(String, String)> {
-        let comps: Vec<String> = self.desired[t].iter().map(|(c, _)| c.clone()).collect();
-        let mut snap = Vec::new();
-        if let Some(inst) = self.slots[t].as_mut() {
-            for c in &comps {
-                let k = format!("{c}:state");
-                if let Some(v) = inst.get_param(&k) {
-                    snap.push((k, v));
-                }
-            }
-            for i in 1..=2 {
-                for k in crate::chain_state::LFO_KEYS {
-                    let key = format!("lfo{i}:{k}");
-                    if let Some(v) = inst.get_param(&key) {
-                        snap.push((key, v));
-                    }
-                }
-            }
+        if self.slots[t].is_none() {
+            return Vec::new();
         }
-        snap
+        let mut keys: Vec<String> = self.desired[t].iter().map(|(c, _)| format!("{c}:state")).collect();
+        for i in 1..=2 {
+            keys.extend(crate::chain_state::LFO_KEYS.iter().map(|k| format!("lfo{i}:{k}")));
+        }
+        let away = self.is_away(t);
+        keys.into_iter().filter_map(|k| {
+            let v = if away { self.known_param(t, &k) } else { self.slots[t].as_mut()?.get_param(&k) };
+            v.map(|v| (k, v))
+        }).collect()
     }
 
     /// LOAD SOUND's preview (X20): while track `t` is held, a save writes the
@@ -1564,6 +1580,9 @@ impl ChainSlots {
             self.pin.on_load(t, component, "");
         }
         if let Some(inst) = self.slots[t].take() {
+            if inst.is_away() {
+                self.forget_away(t);
+            }
             self.reaper.retire(inst);
             self.generation = self.generation.wrapping_add(1);
             host::log(&format!("chain {}: retired (frozen)", t));
@@ -1858,6 +1877,7 @@ impl ChainSlots {
             return;
         }
         let frames = out.len().min(SCRATCH_SAMPLES);
+        self.settle_away();
         self.cost.begin_block();
         let mut lap = std::time::Instant::now();
 
@@ -1888,7 +1908,7 @@ impl ChainSlots {
         }
         for i in 0..MOVY_CHAINS {
             if self.audio.is_audio(i) {
-                self.work[i] = if self.slots[i].is_none() {
+                self.work[i] = if self.slots[i].is_none() || self.is_away(i) {
                     Work::NONE
                 } else {
                     let mut w = self.idle.plan(i);
@@ -1900,7 +1920,7 @@ impl ChainSlots {
             }
             /* A frozen or thawing track's loop stands in for its chain, which
              * renders nothing: that is the CPU a freeze gives back. */
-            self.work[i] = if self.slots[i].is_none() || self.freeze.silences_chain(i) {
+            self.work[i] = if self.slots[i].is_none() || self.is_away(i) || self.freeze.silences_chain(i) {
                 Work::NONE
             } else if digesting {
                 // The oracle compares renders. A skipped block is not a
@@ -2092,9 +2112,9 @@ impl ChainSlots {
             if !plan[n] {
                 continue;
             }
-            if self.send_slots[n].is_none() {
+            if self.send_slots[n].is_none() || self.is_away(send_index(n)) {
                 // Fed, but with nowhere to go. Dropped rather than left to ring
-                // into the block after its module was removed.
+                // into the block after its module was removed (or is back).
                 self.sends.discard(n);
                 continue;
             }
@@ -2277,11 +2297,11 @@ impl ChainSlots {
     }
 
     /// Serial render is no longer a setting — it is the fallback for a pool
-    /// that has not been spawned yet (nothing hosts chains) or that poisoned
-    /// itself when a helper panicked. Deleting it would turn either into
-    /// silence.
+    /// that has not been spawned yet (nothing hosts chains). Deleting it would
+    /// turn that into silence. A helper that hangs does not lead here: the pool
+    /// goes on with the lanes it has left (chain_away.rs).
     fn parallel_ready(&self) -> bool {
-        self.pool.as_ref().is_some_and(|p| !p.is_poisoned())
+        self.pool.is_some()
     }
 
     fn render_serial(&mut self, frames: usize) -> usize {
@@ -2428,6 +2448,9 @@ impl ChainSlots {
 
         if let Some(pool) = self.pool.as_ref() {
             pool.render_block(&self.lanes);
+        }
+        self.take_misses(false);
+        if let Some(pool) = self.pool.as_ref() {
             // Costs are timed on whichever lane ran the chain — the audio thread
             // cannot bracket a call it did not make.
             //
@@ -2537,6 +2560,9 @@ impl ChainSlots {
         }
         if let Some(pool) = self.pool.as_ref() {
             pool.render_block(&self.send_lanes);
+        }
+        self.take_misses(true);
+        if let Some(pool) = self.pool.as_ref() {
             // Timed on whichever lane ran the bus, for the same reason a chain's
             // cost is: the audio thread cannot bracket a call it did not make.
             for n in 0..SEND_BUSES {
@@ -2594,7 +2620,7 @@ impl ChainSlots {
              * so its cost is zero and the bootstrap rule already refuses it.
              * Whether an INSTANCE exists is `arm_colocated`'s question, asked
              * per block, because that is what has to build a task out of it. */
-            if cost == 0 || feeders[n] == 0 {
+            if cost == 0 || feeders[n] == 0 || self.is_away(slot) {
                 continue;
             }
             if !crate::chain_colo::group_is_free(&self.colo_keys[slot], feeders[n], &self.colo_keys)
@@ -2650,7 +2676,7 @@ impl ChainSlots {
     fn arm_colocated(&mut self) {
         for n in 0..SEND_BUSES {
             self.colo_ran[n] = false;
-            if !self.colo_bus[n] || self.send_slots[n].is_none() {
+            if !self.colo_bus[n] || self.send_slots[n].is_none() || self.is_away(send_index(n)) {
                 continue;
             }
             let fed = (0..MOVY_CHAINS)
@@ -2679,7 +2705,7 @@ impl ChainSlots {
         for (i, s) in self.slots.iter().enumerate() {
             // A deep-asleep chain is not work, and a partition that counts it
             // can put every SOUNDING chain on one lane.
-            self.loaded[i] = s.is_some() && !self.idle.deep_asleep(i);
+            self.loaded[i] = s.as_ref().is_some_and(|s| !s.is_away()) && !self.idle.deep_asleep(i);
         }
         self.plan_with_colocation();
     }

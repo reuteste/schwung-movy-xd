@@ -17,7 +17,7 @@
 use crate::chain_slots::{bus_of_slot, master_index, ChainSlots, SEND_COMPONENT};
 use crate::master_chain::fx_position;
 
-const FIELDS: usize = 6;
+pub(crate) const FIELDS: usize = 6;
 
 /* Every field the chain host accepts under `lfoN:`, minus `active`, which it
  * derives from target+param and refuses to be told. The ORDER is the contract:
@@ -154,7 +154,11 @@ impl SerializeJob {
                 break;
             }
         }
-        (self.next == self.entries.len()).then(|| pack(&self.items))
+        (self.next == self.entries.len()).then(|| {
+            let doc = pack(&self.items);
+            slots.remember(std::mem::take(&mut self.items));
+            doc
+        })
     }
 }
 
@@ -207,7 +211,7 @@ fn read_entry(slots: &mut ChainSlots, e: &crate::chain_doc::Entry, prev_slot: &m
 }
 
 /// A nested LFO document as `(lfoN:key, value)` writes, empty values skipped.
-fn lfo_pairs(doc: &str) -> Vec<(String, String)> {
+pub(crate) fn lfo_pairs(doc: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     if doc.is_empty() {
         return out;
@@ -307,6 +311,7 @@ pub fn restore(slots: &mut ChainSlots, doc: &str) -> bool {
             slots.set_param(slot, &key, &v);
         }
     }
+    slots.remember(items);
     true
 }
 

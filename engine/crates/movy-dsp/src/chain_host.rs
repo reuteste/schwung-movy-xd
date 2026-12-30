@@ -233,7 +233,7 @@ impl ChainHost {
             host::log(&format!("chain create_instance failed for {}", module_dir));
             return None;
         }
-        Some(ChainInstance { inst, api: self.api, fx: self.fx, scratch: vec![0u8; PARAM_BUF], ears: false })
+        Some(ChainInstance { inst, api: self.api, fx: self.fx, scratch: vec![0u8; PARAM_BUF], ears: false, away: None })
     }
 }
 
@@ -267,9 +267,76 @@ pub struct ChainInstance {
     /// Whether an audio FX in this chain hears MIDI (`fx_hears_midi`), so a
     /// sidechain note is worth handing it. Settled at load, never per note.
     ears: bool,
+    /// Set while one of its modules hangs on a render helper (`send_away`).
+    away: Option<Owed>,
+}
+
+/// What a chain is owed for the time nothing could call it.
+struct Owed {
+    since: std::time::Instant,
+    /// The last value of each param written meanwhile.
+    params: Vec<(String, String)>,
+    /// What lets go: note-offs, pedals up, pressure gone, and the last
+    /// transport byte. Without them a note held when it hung sounds for good.
+    midi: Vec<([u8; 3], usize, c_int)>,
+}
+
+/// More than every key and pedal of one track.
+const OWED_MIDI: usize = 256;
+
+/// Whether `m` only ever ends something.
+pub fn lets_go(m: &[u8]) -> bool {
+    match (m.first().map_or(0, |b| b & 0xF0), m.len()) {
+        (0x80, 3) => true,
+        (0x90 | 0xA0, 3) => m[2] == 0,
+        (0xD0, 2 | 3) => m[1] == 0,
+        (0xB0, 3) => (64..70).contains(&m[1]) && m[2] == 0,
+        _ => false,
+    }
 }
 
 impl ChainInstance {
+    /// One of its modules hangs on a render helper: from here every call into
+    /// it is refused, so no two threads are ever inside it, whichever of the
+    /// many paths asks. What it must not miss is kept for `come_back`. The
+    /// block is long lost when this runs, so it may allocate.
+    pub fn send_away(&mut self) {
+        if self.away.is_none() {
+            let since = std::time::Instant::now();
+            self.away = Some(Owed { since, params: Vec::new(), midi: Vec::with_capacity(OWED_MIDI) });
+        }
+    }
+
+    pub fn is_away(&self) -> bool {
+        self.away.is_some()
+    }
+
+    pub fn away_for(&self) -> std::time::Duration {
+        self.away.as_ref().map_or(std::time::Duration::ZERO, |o| o.since.elapsed())
+    }
+
+    /// The helper is out of it again: hand over what it missed.
+    pub fn come_back(&mut self) {
+        let Some(owed) = self.away.take() else { return };
+        for (k, v) in &owed.params {
+            self.set_param(k, v);
+        }
+        for (m, n, source) in &owed.midi {
+            self.on_midi(&m[..*n], *source);
+        }
+    }
+
+    /// The params written while it is away, taken from an instance about to
+    /// be given up.
+    pub fn take_owed(&mut self) -> Vec<(String, String)> {
+        self.away.as_mut().map(|o| std::mem::take(&mut o.params)).unwrap_or_default()
+    }
+
+    /// The value waiting for `key`, newer than anything saved.
+    pub fn owed_param(&self, key: &str) -> Option<String> {
+        self.away.as_ref()?.params.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+    }
+
     /// Re-read which audio FX this chain holds and whether any of them hears
     /// MIDI. Called after every module load into the instance — a load is
     /// the only thing that changes the answer, and it already blocks.
@@ -288,6 +355,11 @@ impl ChainInstance {
     /// `load_file`) do blocking file I/O inside this call** — that is why they
     /// are released one per audio callback (see `load_queue`).
     pub fn set_param(&mut self, key: &str, val: &str) {
+        if let Some(o) = self.away.as_mut() {
+            o.params.retain(|(k, _)| k != key);
+            o.params.push((key.to_string(), val.to_string()));
+            return;
+        }
         let (Ok(k), Ok(v)) = (CString::new(key), CString::new(val)) else { return };
         if let Some(f) = self.api.set_param {
             unsafe { f(self.inst, k.as_ptr(), v.as_ptr()) };
@@ -297,12 +369,18 @@ impl ChainInstance {
     /// `set_param` for strings that are already NUL-terminated — the audio
     /// thread's form, which must not allocate a `CString` per write.
     pub fn set_param_c(&mut self, key: &CStr, val: &CStr) {
+        if self.is_away() {
+            return; // automation: the next step writes it again
+        }
         if let Some(f) = self.api.set_param {
             unsafe { f(self.inst, key.as_ptr(), val.as_ptr()) };
         }
     }
 
     pub fn get_param(&mut self, key: &str) -> Option<String> {
+        if self.is_away() {
+            return None;
+        }
         let k = CString::new(key).ok()?;
         let f = self.api.get_param?;
         let cap = self.scratch.len();
@@ -321,6 +399,20 @@ impl ChainInstance {
     }
 
     pub fn on_midi(&mut self, msg: &[u8], source: c_int) {
+        if let Some(o) = self.away.as_mut() {
+            let transport = matches!(msg, [0xFA..=0xFC]);
+            if transport {
+                o.midi.retain(|(m, n, _)| *n != 1 || !(0xFA..=0xFC).contains(&m[0]));
+            }
+            if (transport || lets_go(msg)) && o.midi.len() < OWED_MIDI {
+                let mut m = [0u8; 3];
+                m[..msg.len()].copy_from_slice(msg);
+                if !o.midi.contains(&(m, msg.len(), source)) {
+                    o.midi.push((m, msg.len(), source));
+                }
+            }
+            return;
+        }
         if let Some(f) = self.api.on_midi {
             unsafe { f(self.inst, msg.as_ptr(), msg.len() as c_int, source) };
         }
@@ -329,6 +421,9 @@ impl ChainInstance {
     /// Render one block. The chain OVERWRITES `out`, so callers render into a
     /// scratch buffer and sum — it is not an accumulate.
     pub fn render_block(&mut self, out: &mut [i16]) {
+        if self.is_away() {
+            return;
+        }
         if let Some(f) = self.api.render_block {
             unsafe { f(self.inst, out.as_mut_ptr(), (out.len() / 2) as c_int) };
         }
@@ -341,6 +436,9 @@ impl ChainInstance {
     /// is about a partition of pointers and nothing else. `&mut self` because
     /// this is still an exclusive claim on the instance for the round.
     pub fn raw_render(&mut self) -> Option<(RenderFn, *mut c_void)> {
+        if self.is_away() {
+            return None;
+        }
         self.api.render_block.map(|f| (f, self.inst))
     }
 
@@ -352,12 +450,18 @@ impl ChainInstance {
     /// In external FX mode `render_block` returns straight after the synth
     /// (`chain_host.c:1960`), and the caller owes `process_fx` a buffer.
     pub fn set_external_fx_mode(&mut self, on: bool) {
+        if self.is_away() {
+            return;
+        }
         if let Some(f) = self.fx.set_external_fx_mode {
             unsafe { f(self.inst, on as c_int) };
         }
     }
 
     pub fn process_fx(&mut self, buf: &mut [i16]) {
+        if self.is_away() {
+            return;
+        }
         if let Some(f) = self.fx.process_fx {
             unsafe { f(self.inst, buf.as_mut_ptr(), (buf.len() / 2) as c_int) };
         }
@@ -366,6 +470,9 @@ impl ChainInstance {
     /// 1 when any FX slot declared `capabilities.requires_continuous_processing`
     /// — loopers and modulated delays, whose state stops advancing if skipped.
     pub fn fx_requires_continuous(&mut self) -> bool {
+        if self.is_away() {
+            return false;
+        }
         match self.fx.requires_continuous {
             Some(f) => (unsafe { f(self.inst) }) != 0,
             None => false,
@@ -397,6 +504,9 @@ impl ChainInstance {
     pub fn mod_tick(&mut self) -> bool {
         const KEY: &[u8] = b"mod:tick\0";
         const VAL: &[u8] = b"128\0";
+        if self.is_away() {
+            return false;
+        }
         if let Some(f) = self.api.set_param {
             unsafe { f(self.inst, KEY.as_ptr() as *const c_char, VAL.as_ptr() as *const c_char) };
         }
@@ -413,6 +523,9 @@ impl ChainInstance {
     /// preallocated scratch.
     pub fn declares_voice_sends(&mut self) -> bool {
         const KEY: &[u8] = b"synth:voice_send_params\0";
+        if self.is_away() {
+            return false;
+        }
         let (Some(f), Some(_)) = (self.api.get_param, self.fx.drain_sends) else { return false };
         let cap = self.scratch.len();
         let n = unsafe {
@@ -429,8 +542,12 @@ impl ChainInstance {
 
     /// Instance pointer and both entry points, for the pool to call from a
     /// helper thread. The instance comes back even when the synth is asleep:
-    /// the lane still owes it a zeroed buffer and possibly an FX pass.
+    /// the lane still owes it a zeroed buffer and possibly an FX pass. A chain
+    /// that is away has no entry points, so no task can be built from it.
     pub fn raw_parts(&mut self) -> (*mut c_void, Option<RenderFn>, Option<FxFn>) {
+        if self.is_away() {
+            return (self.inst, None, None);
+        }
         (self.inst, self.api.render_block, self.fx.process_fx)
     }
 }
@@ -451,7 +568,12 @@ pub type DrainFn = unsafe extern "C" fn(*mut c_void, *const *mut i16, c_int, c_i
 type TickWakeFn = unsafe extern "C" fn(*mut c_void) -> c_int;
 
 impl Drop for ChainInstance {
+    /// An instance a helper is still inside stays where it is: freeing it under
+    /// a running module is a crash, and its memory is the smaller loss.
     fn drop(&mut self) {
+        if self.is_away() {
+            return;
+        }
         if let Some(f) = self.api.destroy_instance {
             unsafe { f(self.inst) };
         }
@@ -465,12 +587,26 @@ impl ChainInstance {
     /// for — the thing `lfo_report`'s bug actually was — without a device or a
     /// real `.so`. `inst` stays null: the fake `get_param` never dereferences it.
     pub(crate) fn for_test(api: &'static plugin_api_v2_t) -> Self {
-        Self { inst: core::ptr::null_mut(), api, fx: ChainFxApi::default(), scratch: vec![0u8; 256], ears: false }
+        Self { inst: core::ptr::null_mut(), api, fx: ChainFxApi::default(), scratch: vec![0u8; 256], ears: false, away: None }
     }
 
     /// A tag the fake vtable can tell instances apart by; never dereferenced.
     pub(crate) fn set_inst_for_test(&mut self, inst: *mut core::ffi::c_void) {
         self.inst = inst;
+    }
+
+    pub(crate) fn set_fx_for_test(&mut self, process_fx: FxFn) {
+        self.fx.process_fx = Some(process_fx);
+    }
+
+    pub(crate) fn api_for_test(&self) -> &'static plugin_api_v2_t {
+        self.api
+    }
+
+    pub(crate) fn away_since_for_test(&mut self, ago: std::time::Duration) {
+        if let Some(o) = self.away.as_mut() {
+            o.since -= ago;
+        }
     }
 
     pub(crate) fn set_ears_for_test(&mut self, ears: bool) {

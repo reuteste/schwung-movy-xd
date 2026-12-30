@@ -127,6 +127,11 @@ impl VoiceSends {
         core::array::from_fn(|k| s[k].as_mut_ptr())
     }
 
+    /// Chain `c`'s two buffers, for clean ones (see `SendBuses::take_buf`).
+    pub fn take_bufs(&mut self, c: usize) -> [Vec<i16>; VOICE_SENDS] {
+        std::mem::replace(&mut self.scratch[c], core::array::from_fn(|_| vec![0i16; VOICE_SAMPLES]))
+    }
+
     pub fn buf(&self, c: usize, k: usize) -> &[i16] {
         &self.scratch[c][k]
     }

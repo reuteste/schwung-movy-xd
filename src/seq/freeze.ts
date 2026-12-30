@@ -53,6 +53,7 @@ const MESSAGES: Record<string, (t: string) => string> = {
     speed:      (t) => `${t}: SPEED CANNOT FREEZE`,
     long:       (t) => `${t}: LOOP OVER 60 S`,
     mem:        () => 'FREEZE: MEMORY FULL',
+    hung:       (t) => `${t}: ITS MODULE HANGS`,
     /* `set`: a Set change took the capture with it; the new Set is the news. */
 };
 

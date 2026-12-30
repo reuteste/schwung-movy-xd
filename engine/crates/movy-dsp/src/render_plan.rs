@@ -35,6 +35,9 @@ pub struct Planner {
     lane_load: Vec<u64>,
     /// Chain indices per lane. `lanes[0]` runs on the audio thread.
     pub lanes: Vec<Vec<usize>>,
+    /// Lanes a plan may use, counted from the front: fewer than there are while
+    /// a helper is away (render_pool.rs).
+    open: usize,
 }
 
 impl Planner {
@@ -45,7 +48,14 @@ impl Planner {
             order: Vec::with_capacity(chains),
             lane_load: vec![0; lane_count.max(1)],
             lanes: (0..lane_count.max(1)).map(|_| Vec::with_capacity(chains)).collect(),
+            open: lane_count.max(1),
         }
+    }
+
+    /// Answers whether that changes anything, so the caller replans.
+    pub fn set_open(&mut self, n: usize) -> bool {
+        let n = n.clamp(1, self.lanes.len());
+        std::mem::replace(&mut self.open, n) != n
     }
 
     pub fn lane_count(&self) -> usize {
@@ -106,7 +116,7 @@ impl Planner {
             // set onto lane 0 — which is the state the first parallel block
             // after a load runs in.
             let mut pick = 0;
-            for l in 1..self.lane_load.len() {
+            for l in 1..self.open {
                 let better = (self.lane_load[l], self.lanes[l].len())
                     < (self.lane_load[pick], self.lanes[pick].len());
                 if better {
@@ -327,6 +337,21 @@ mod tests {
 
     /// Replanning must be idempotent — the scratch is reused, so a stale entry
     /// would show up as a chain scheduled twice.
+    #[test]
+    fn a_plan_keeps_to_the_open_lanes() {
+        let mut p = Planner::new(6, 4);
+        let keys = vec![String::new(); 6];
+        assert!(p.set_open(3) && !p.set_open(3));
+        p.plan(&keys, &[100; 6], &[true; 6]);
+        assert!(p.lanes[..3].iter().all(|l| l.len() == 2) && p.lanes[3].is_empty(), "{:?}", p.lanes);
+        assert!(p.set_open(9), "all of them again");
+        p.plan(&keys, &[100; 6], &[true; 6]);
+        assert!(p.lanes.iter().all(|l| !l.is_empty()), "{:?}", p.lanes);
+        p.set_open(0);
+        p.plan(&keys, &[100; 6], &[true; 6]);
+        assert_eq!(p.lanes[0].len(), 6, "the audio thread's own lane is always open");
+    }
+
     #[test]
     fn replanning_reuses_scratch_without_accumulating() {
         let m: Vec<String> = ["a", "b", "c"].iter().map(|s| s.to_string()).collect();

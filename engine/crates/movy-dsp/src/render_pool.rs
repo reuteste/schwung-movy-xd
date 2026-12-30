@@ -16,8 +16,9 @@
 //!   `docs/REALTIME_SAFETY.md` and enforced there by commits that removed
 //!   exactly this mistake (`8592be5c`, `25b72907`).
 
-use std::cell::UnsafeCell;
+use std::cell::{Cell, UnsafeCell};
 use std::ffi::c_void;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -103,25 +104,40 @@ pub enum Pre {
     Keep,
 }
 
+/// Where a helper is in its round (`Lane::at`): not begun, in task `n - 1`, or
+/// told to touch nothing more of it.
+const NOT_BEGUN: u32 = 0;
+const GIVEN_UP: u32 = u32::MAX;
+
+/// One helper's side of the rendezvous. Per helper, not one counter for all:
+/// a helper that comes back late must find its own round closed, and must not
+/// be taken for one of the round now running.
 struct Lane {
-    /// Written by the audio thread only while every helper is idle (`pending ==
-    /// 0`), published by the release on `generation`, and read by exactly one
+    /// Written by the audio thread only while this helper is idle (`done ==
+    /// generation`), published by the release on `generation`, and read by the
     /// helper after its acquire. That pair is the whole synchronisation.
     tasks: UnsafeCell<Vec<Task>>,
+    generation: AtomicU32,
+    done: AtomicU32,
+    /// The helper claims each task here before it touches it; the audio thread
+    /// swaps in `GIVEN_UP`. So exactly one of them has the tasks not yet
+    /// begun, and what the swap returns names the one still being run.
+    at: AtomicU32,
+    /// The buffers of a task that hangs, out of the mixer's hands: its module
+    /// may write into them whenever it wakes. In here because this outlives
+    /// the pool for as long as the helper does. Audio thread only.
+    kept: UnsafeCell<Vec<Vec<i16>>>,
 }
 
 struct Shared {
-    generation: AtomicU32,
-    pending: AtomicU32,
     stop: AtomicBool,
     /// Helpers that have taken their first `generation` snapshot.
     ///
     /// Without this handshake a helper that is still starting up when the first
     /// round is published snapshots the ALREADY-BUMPED generation, concludes it
     /// has nothing to do, and parks — permanently, since it will never see that
-    /// round's bump again. `pending` then never reaches zero and the pool
-    /// poisons itself on its very first block. Startup is the only moment this
-    /// can happen, and waiting for it once is the whole fix.
+    /// round's bump again. Startup is the only moment this can happen, and
+    /// waiting for it once is the whole fix.
     ready: AtomicU32,
     lanes: Vec<Lane>,
     cost_ns: Vec<AtomicU64>,
@@ -139,45 +155,79 @@ struct Shared {
  * sound here because the audio thread hands each chain instance and each output
  * buffer to exactly ONE lane per round (`render_plan::plan` returns a partition,
  * asserted by `every_chain_lands_in_exactly_one_lane`), and the
- * release/acquire on `generation` plus the release/acquire on `pending` give
- * happens-before in both directions. No two threads ever hold the same
- * `inst` or `buf`. */
+ * release/acquire on a lane's `generation` plus the release/acquire on its
+ * `done` give happens-before in both directions. No two threads ever hold the
+ * same `inst` or `buf`: a task that hangs keeps both until its helper is back
+ * (`stuck`, `keep`). */
 unsafe impl Send for Shared {}
 unsafe impl Sync for Shared {}
 
-/// How long the audio thread will wait for a wedged helper before giving up on
-/// the pool entirely. Far past the point where the frame is lost — the choice is
-/// only between a glitch and hanging MoveOriginal, and a hang needs a reboot.
+/// How long the audio thread waits for a helper before it goes on without it.
+/// Far past the point where the frame is lost — the choice is only between a
+/// glitch and hanging movy, and a hang needs a reboot.
 const JOIN_BAIL: Duration = Duration::from_millis(250);
+
+/// How long a closing pool waits for a helper that hangs. Then the thread is
+/// left to itself: it holds its own share of everything it can reach.
+const CLOSE_WAIT: Duration = Duration::from_millis(500);
+
+struct Helper {
+    handle: Option<JoinHandle<()>>,
+    thread: thread::Thread,
+    /// The generation of its last round.
+    round: Cell<u32>,
+    /// The lane it was given in the round now running.
+    lane: Cell<Option<usize>>,
+    /// Missed its deadline and has not come back.
+    away: Cell<bool>,
+    /// The chain (or bus) whose module it is still inside.
+    stuck: Cell<Option<usize>>,
+    /// Where the round now running broke off: the first task without a result.
+    broke_at: Cell<Option<usize>>,
+}
+
+/// A lane whose helper missed its deadline in the round just run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Miss {
+    pub helper: usize,
+    pub lane: usize,
+    /// The first task without a result. Everything before it is complete.
+    pub task: usize,
+    /// Whether that task's module is still running. If not, the helper never
+    /// got as far as beginning it, and never will.
+    pub running: bool,
+}
 
 pub struct RenderPool {
     shared: Arc<Shared>,
-    handles: Vec<JoinHandle<()>>,
-    threads: Vec<thread::Thread>,
-    /// Set after a bail-out. The pool is never used again — a helper that missed
-    /// its deadline may still be writing into a buffer we no longer wait for.
-    poisoned: AtomicBool,
+    helpers: Vec<Helper>,
+    /// Rounds given to at least one helper: the wake itself, not a proxy.
+    rounds: Cell<u32>,
     joins_yielded: AtomicU32,
+    bail: Duration,
 }
 
 impl RenderPool {
     /// `helpers` threads beside the audio thread, so `helpers + 1` lanes.
     pub fn new(helpers: usize, chains: usize) -> Self {
         let shared = Arc::new(Shared {
-            generation: AtomicU32::new(0),
-            pending: AtomicU32::new(0),
             stop: AtomicBool::new(false),
             ready: AtomicU32::new(0),
             lanes: (0..helpers)
-                .map(|_| Lane { tasks: UnsafeCell::new(Vec::with_capacity(chains)) })
+                .map(|_| Lane {
+                    tasks: UnsafeCell::new(Vec::with_capacity(chains)),
+                    generation: AtomicU32::new(0),
+                    done: AtomicU32::new(0),
+                    at: AtomicU32::new(NOT_BEGUN),
+                    kept: UnsafeCell::new(Vec::new()),
+                })
                 .collect(),
             cost_ns: (0..chains).map(|_| AtomicU64::new(0)).collect(),
             synth_ns: (0..chains).map(|_| AtomicU64::new(0)).collect(),
             synth_peak: (0..chains).map(|_| AtomicI32::new(0)).collect(),
         });
 
-        let mut handles = Vec::with_capacity(helpers);
-        let mut threads = Vec::with_capacity(helpers);
+        let mut staff = Vec::with_capacity(helpers);
         for lane in 0..helpers {
             let s = Arc::clone(&shared);
             let h = thread::Builder::new()
@@ -185,8 +235,15 @@ impl RenderPool {
                 .stack_size(512 * 1024)
                 .spawn(move || worker(s, lane))
                 .expect("render worker");
-            threads.push(h.thread().clone());
-            handles.push(h);
+            staff.push(Helper {
+                thread: h.thread().clone(),
+                handle: Some(h),
+                round: Cell::new(0),
+                lane: Cell::new(None),
+                away: Cell::new(false),
+                stuck: Cell::new(None),
+                broke_at: Cell::new(None),
+            });
         }
         // Block until every helper is armed. This is a one-time cost paid where
         // the caller asked for the pool — never on a render — and it is what
@@ -195,60 +252,116 @@ impl RenderPool {
             thread::yield_now();
         }
         host::log(&format!("render pool: {helpers} helper(s)"));
-        Self { shared, handles, threads, poisoned: AtomicBool::new(false), joins_yielded: AtomicU32::new(0) }
+        Self { shared, helpers: staff, rounds: Cell::new(0), joins_yielded: AtomicU32::new(0), bail: JOIN_BAIL }
     }
 
-    pub fn helpers(&self) -> usize {
-        self.handles.len()
+    #[cfg(test)]
+    pub fn with_bail(helpers: usize, chains: usize, bail: Duration) -> Self {
+        let mut p = Self::new(helpers, chains);
+        p.bail = bail;
+        p
     }
 
-    pub fn is_poisoned(&self) -> bool {
-        self.poisoned.load(Ordering::Relaxed)
+    /// Every lane there is, a helper's that is away included.
+    pub fn lanes(&self) -> usize {
+        1 + self.helpers.len()
+    }
+
+    /// Lanes a round can use now: the audio thread's and one per helper that is
+    /// not away.
+    pub fn open_lanes(&self) -> usize {
+        1 + self.helpers.iter().filter(|h| !h.away.get()).count()
+    }
+
+    /// Chains and buses (bit = `Task::chain`) whose module a helper is still
+    /// inside. Nothing may call into them, and nothing may touch what they
+    /// were given. Also where a helper that has come back is noticed: once a
+    /// block, before anything is planned.
+    pub fn stuck(&self) -> u32 {
+        let mut m = 0;
+        for (h, l) in self.helpers.iter().zip(&self.shared.lanes) {
+            if !h.away.get() {
+                continue;
+            }
+            // Acquire: whatever the module still wrote is visible from here.
+            if l.done.load(Ordering::Acquire) == h.round.get() {
+                h.away.set(false);
+                h.stuck.set(None);
+                // Safe: the helper has let go of its round.
+                unsafe { (*l.kept.get()).clear() };
+            } else if let Some(c) = h.stuck.get() {
+                m |= 1 << c;
+            }
+        }
+        m
+    }
+
+    /// The lanes the last `render_block` got no complete result for.
+    pub fn missed(&self) -> impl Iterator<Item = Miss> + '_ {
+        self.helpers.iter().enumerate().filter_map(|(helper, h)| {
+            Some(Miss { helper, lane: h.lane.get()?, task: h.broke_at.get()?, running: h.stuck.get().is_some() })
+        })
+    }
+
+    /// Take over a buffer a hanging task was given.
+    pub fn keep(&self, helper: usize, buf: Vec<i16>) {
+        // Safe: `kept` is the audio thread's alone, as is the pool.
+        unsafe { (*self.shared.lanes[helper].kept.get()).push(buf) };
+    }
+
+    /// Chain `c`'s instance has been given up for a new one: its helper is
+    /// still away, but nothing reachable is inside it any more.
+    pub fn forget(&self, c: usize) {
+        for h in self.helpers.iter().filter(|h| h.stuck.get() == Some(c)) {
+            h.stuck.set(None);
+        }
     }
 
     /// Render one block. `lanes[0]` runs on the calling (audio) thread;
-    /// `lanes[1..]` go to the helpers. Returns when every task is complete.
+    /// `lanes[1..]` go to the helpers. Returns when every task is complete, or
+    /// when a helper has missed its deadline: `missed` then says which tasks
+    /// have no result.
     ///
     /// Callers must not read any task's `buf` before this returns.
     pub fn render_block(&self, lanes: &[Vec<Task>]) {
-        let helpers = self.handles.len();
-        // Nothing for a helper to do: run what there is inline and skip the
-        // rendezvous. The unpark/join pair is pure scheduler wake, so paying it
-        // for zero tasks is the whole cost of the pool and none of the benefit —
-        // which is exactly a set the idle gate has put to sleep. Identical
-        // output either way: `run` is the same call on the same tasks, and lane
-        // 0 already runs first.
-        if self.is_poisoned() || lanes.is_empty() || lanes[1..].iter().all(|l| l.is_empty()) {
-            for l in lanes {
-                run(l, &self.shared);
-            }
-            return;
+        for h in &self.helpers {
+            h.lane.set(None);
+            h.broke_at.set(None);
         }
-
-        for i in 0..helpers {
-            let src: &[Task] = lanes.get(i + 1).map(|v| v.as_slice()).unwrap_or(&[]);
-            // Safe: every helper is idle — `pending` is 0 on entry, because the
-            // previous round's join is what let this call happen.
-            let dst = unsafe { &mut *self.shared.lanes[i].tasks.get() };
+        let Some((own, others)) = lanes.split_first() else { return };
+        // A lane without tasks wakes nobody: the unpark/join pair is pure
+        // scheduler wake, and a set the idle gate has put to sleep must not pay
+        // it for nothing.
+        let mut free = self.helpers.iter().zip(&self.shared.lanes).filter(|(h, _)| !h.away.get());
+        let mut given = false;
+        for (n, src) in others.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
+            let Some((h, l)) = free.next() else { break };
+            // Safe: this helper is idle — `done` was its last round's
+            // generation when the join, or `stuck`, let it go.
+            let dst = unsafe { &mut *l.tasks.get() };
             dst.clear();
             dst.extend_from_slice(src);
-        }
-        self.shared.pending.store(helpers as u32, Ordering::Relaxed);
-        // Release: publishes the task lists and `pending` to every acquiring helper.
-        self.shared.generation.fetch_add(1, Ordering::Release);
-        for t in &self.threads {
-            t.unpark();
+            l.at.store(NOT_BEGUN, Ordering::Relaxed);
+            // Release: publishes the task list and `at` to the helper.
+            h.round.set(l.generation.fetch_add(1, Ordering::Release).wrapping_add(1));
+            h.lane.set(Some(n + 1));
+            h.thread.unpark();
+            given = true;
         }
 
-        // Lane 0 plus anything the pool has no helper for. A plan is built for a
-        // lane count the pool may not have (the helper count is fixed at first
-        // enable), and dropping the surplus would silence chains rather than
-        // slow them down.
-        run(&lanes[0], &self.shared);
-        for l in lanes.iter().skip(helpers + 1) {
-            run(l, &self.shared);
+        // Lane 0 plus anything there is no helper for. A plan is built for a
+        // lane count the pool may not have, and dropping the surplus would
+        // silence chains rather than slow them down.
+        run(own, &self.shared);
+        for (n, l) in others.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
+            if !self.helpers.iter().any(|h| h.lane.get() == Some(n + 1)) {
+                run(l, &self.shared);
+            }
         }
-        self.join();
+        if given {
+            self.rounds.set(self.rounds.get().wrapping_add(1));
+            self.join();
+        }
     }
 
     fn join(&self) {
@@ -258,22 +371,43 @@ impl RenderPool {
         // one of them may need.
         let mut spins = 0u32;
         let start = Instant::now();
-        while self.shared.pending.load(Ordering::Acquire) != 0 {
-            spins += 1;
-            if spins < 4096 {
-                std::hint::spin_loop();
-            } else {
-                if start.elapsed() > JOIN_BAIL {
-                    self.poisoned.store(true, Ordering::Relaxed);
-                    host::log("render pool: helper missed its deadline — serial from here");
-                    return;
+        for (h, l) in self.helpers.iter().zip(&self.shared.lanes) {
+            if h.lane.get().is_none() {
+                continue;
+            }
+            while l.done.load(Ordering::Acquire) != h.round.get() {
+                spins += 1;
+                if spins < 4096 {
+                    std::hint::spin_loop();
+                } else {
+                    if start.elapsed() > self.bail {
+                        self.give_up(h, l);
+                        break;
+                    }
+                    thread::yield_now();
                 }
-                thread::yield_now();
             }
         }
         if spins >= 4096 {
             self.joins_yielded.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    /// Go on without a helper. The swap settles who has what: the tasks before
+    /// the one it names are complete, those after it will never be begun.
+    fn give_up(&self, h: &Helper, l: &Lane) {
+        // Acquire: with the helper's release on each claim, the finished tasks'
+        // buffers are readable. Release: `GIVEN_UP` goes out.
+        let at = l.at.swap(GIVEN_UP, Ordering::AcqRel);
+        h.away.set(true);
+        if at == NOT_BEGUN {
+            h.broke_at.set(Some(0));
+            return;
+        }
+        let n = at as usize - 1;
+        // Safe: shared reads only, and the list is not rewritten while away.
+        h.stuck.set(unsafe { (&*l.tasks.get()).get(n) }.map(|t| t.chain));
+        h.broke_at.set(Some(n));
     }
 
     /// What each chain's `render_block` cost in the last block, nanoseconds.
@@ -306,91 +440,120 @@ impl RenderPool {
 impl Drop for RenderPool {
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Release);
-        for t in &self.threads {
-            t.unpark();
+        let start = Instant::now();
+        for h in &mut self.helpers {
+            h.thread.unpark();
         }
-        for h in self.handles.drain(..) {
-            let _ = h.join();
+        for h in &mut self.helpers {
+            let Some(handle) = h.handle.take() else { continue };
+            // A module that hangs must not hang the exit as well.
+            while h.away.get() && !handle.is_finished() && start.elapsed() < CLOSE_WAIT {
+                thread::sleep(Duration::from_millis(5));
+            }
+            if !h.away.get() || handle.is_finished() {
+                let _ = handle.join();
+            }
         }
     }
 }
 
 fn run(tasks: &[Task], shared: &Shared) {
     for t in tasks {
-        let t0 = Instant::now();
-        // Anything the module sends from inside this call is parked against
-        // `t.chain` and replayed on the audio thread after the join — schwung's
-        // MIDI-out senders are single-producer. See `midi_out`.
-        let _scope = crate::midi_out::Scope::enter(t.chain);
-        let samples = (t.frames as usize) * 2;
-        // Safe by the partition argument on `Shared`: this lane owns `inst` and
-        // `buf` for the duration of the round.
-        unsafe {
-            match t.pre {
-                Pre::Render(f) => f(t.inst, t.buf, t.frames),
-                // A sleeping synth still owes its FX a block of SILENCE. Handing
-                // it the previous block is a stuck buzz, not a decaying tail.
-                Pre::Silence => core::ptr::write_bytes(t.buf, 0, samples),
-                // A send bus's input is already there. See `Pre::Keep`.
-                Pre::Keep => {}
+        run_one(t, shared);
+    }
+}
+
+/// A helper's round: each task is claimed before it is touched, so a round the
+/// audio thread has given up ends at the task it is in.
+fn run_claimed(l: &Lane, shared: &Shared) {
+    // Safe: the acquire on `generation` made the list visible, and it is not
+    // rewritten before this round is `done`.
+    let tasks = unsafe { &*l.tasks.get() };
+    for (i, t) in tasks.iter().enumerate() {
+        let i = i as u32;
+        // Release: the task before is complete, and the audio thread may read
+        // it even if this one never ends.
+        if l.at.compare_exchange(i, i + 1, Ordering::AcqRel, Ordering::Relaxed).is_err() {
+            return;
+        }
+        run_one(t, shared);
+    }
+}
+
+fn run_one(t: &Task, shared: &Shared) {
+    let t0 = Instant::now();
+    // Anything the module sends from inside this call is parked against
+    // `t.chain` and replayed on the audio thread after the join — schwung's
+    // MIDI-out senders are single-producer. See `midi_out`.
+    let _scope = crate::midi_out::Scope::enter(t.chain);
+    let samples = (t.frames as usize) * 2;
+    // Safe by the partition argument on `Shared`: this lane owns `inst` and
+    // `buf` for the duration of the round.
+    unsafe {
+        match t.pre {
+            Pre::Render(f) => f(t.inst, t.buf, t.frames),
+            // A sleeping synth still owes its FX a block of SILENCE. Handing
+            // it the previous block is a stuck buzz, not a decaying tail.
+            Pre::Silence => core::ptr::write_bytes(t.buf, 0, samples),
+            // A send bus's input is already there. See `Pre::Keep`.
+            Pre::Keep => {}
+        }
+    }
+    // Split HERE, not after the peak scan: the scan is movy's own
+    // bookkeeping, and a module must not be charged for it. A sleeping
+    // synth rendered nothing, so it cost nothing — the zero-fill above is
+    // ours.
+    let rendered = matches!(t.pre, Pre::Render(_));
+    let synth_ns = if rendered { t0.elapsed().as_nanos() as u64 } else { 0 };
+    if let Some(s) = shared.synth_ns.get(t.chain) {
+        s.store(synth_ns, Ordering::Relaxed);
+    }
+    // Measured HERE, between the two stages: an FX that never settles must
+    // not be able to hold a silent synth awake.
+    //
+    // Only scanned for a synth that ran: `Silence` just zeroed the buffer,
+    // and a `Keep` task has no synth stage to gate — scanning either would
+    // charge 256 samples of movy's bookkeeping for an answer already known.
+    // A `Keep` task is scanned too, and the number means something else for
+    // it: the peak of what the lanes SUMMED IN, taken at the only moment it
+    // still exists. A co-located bus's FX is about to overwrite this buffer,
+    // and the audio thread never sees the input at all — without this,
+    // `sndlog in=` would go blind on exactly the path most likely to have a
+    // bug in it, and a silent bus would be indistinguishable from one
+    // nothing fed. 256 reads against an FX pass that costs hundreds of
+    // microseconds.
+    if let Some(p) = shared.synth_peak.get(t.chain) {
+        let mut peak = 0i32;
+        if rendered || matches!(t.pre, Pre::Keep) {
+            for k in 0..samples {
+                let s = unsafe { *t.buf.add(k) } as i32;
+                peak = peak.max(s.abs());
             }
         }
-        // Split HERE, not after the peak scan: the scan is movy's own
-        // bookkeeping, and a module must not be charged for it. A sleeping
-        // synth rendered nothing, so it cost nothing — the zero-fill above is
-        // ours.
-        let rendered = matches!(t.pre, Pre::Render(_));
-        let synth_ns = if rendered { t0.elapsed().as_nanos() as u64 } else { 0 };
-        if let Some(s) = shared.synth_ns.get(t.chain) {
-            s.store(synth_ns, Ordering::Relaxed);
-        }
-        // Measured HERE, between the two stages: an FX that never settles must
-        // not be able to hold a silent synth awake.
-        //
-        // Only scanned for a synth that ran: `Silence` just zeroed the buffer,
-        // and a `Keep` task has no synth stage to gate — scanning either would
-        // charge 256 samples of movy's bookkeeping for an answer already known.
-        // A `Keep` task is scanned too, and the number means something else for
-        // it: the peak of what the lanes SUMMED IN, taken at the only moment it
-        // still exists. A co-located bus's FX is about to overwrite this buffer,
-        // and the audio thread never sees the input at all — without this,
-        // `sndlog in=` would go blind on exactly the path most likely to have a
-        // bug in it, and a silent bus would be indistinguishable from one
-        // nothing fed. 256 reads against an FX pass that costs hundreds of
-        // microseconds.
-        if let Some(p) = shared.synth_peak.get(t.chain) {
-            let mut peak = 0i32;
-            if rendered || matches!(t.pre, Pre::Keep) {
-                for k in 0..samples {
-                    let s = unsafe { *t.buf.add(k) } as i32;
-                    peak = peak.max(s.abs());
-                }
-            }
-            p.store(peak, Ordering::Relaxed);
-        }
-        if let Some(f) = t.process_fx {
-            unsafe { f(t.inst, t.buf, t.frames) };
-        }
-        /* Tapped AFTER the FX, so a send is post-insert exactly as it is on the
-         * audio-thread path — a track's send carries what the track sounds
-         * like, not what its synth produced before its own effects.
-         *
-         * Charged to this task's cost, deliberately: the sum is work the lane
-         * did for this chain, and hiding it would make a co-located plan look
-         * cheaper than it is to the very planner that decides to build one. */
-        for tap in t.taps.iter().flatten() {
-            // Safe by the same partition argument as `buf`: a tap is only built
-            // for a bus assigned to THIS lane, so no other thread holds it.
-            let dst = unsafe { core::slice::from_raw_parts_mut(tap.buf, samples) };
-            let src = unsafe { core::slice::from_raw_parts(t.buf, samples) };
-            crate::mixer::mix_into_gains(dst, src, tap.gl, tap.gr);
-        }
-        if let (Some(v), true) = (t.voice, rendered) {
-            unsafe { drain_voices(&v, t.inst, t.frames) };
-        }
-        if let Some(c) = shared.cost_ns.get(t.chain) {
-            c.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
-        }
+        p.store(peak, Ordering::Relaxed);
+    }
+    if let Some(f) = t.process_fx {
+        unsafe { f(t.inst, t.buf, t.frames) };
+    }
+    /* Tapped AFTER the FX, so a send is post-insert exactly as it is on the
+     * audio-thread path — a track's send carries what the track sounds
+     * like, not what its synth produced before its own effects.
+     *
+     * Charged to this task's cost, deliberately: the sum is work the lane
+     * did for this chain, and hiding it would make a co-located plan look
+     * cheaper than it is to the very planner that decides to build one. */
+    for tap in t.taps.iter().flatten() {
+        // Safe by the same partition argument as `buf`: a tap is only built
+        // for a bus assigned to THIS lane, so no other thread holds it.
+        let dst = unsafe { core::slice::from_raw_parts_mut(tap.buf, samples) };
+        let src = unsafe { core::slice::from_raw_parts(t.buf, samples) };
+        crate::mixer::mix_into_gains(dst, src, tap.gl, tap.gr);
+    }
+    if let (Some(v), true) = (t.voice, rendered) {
+        unsafe { drain_voices(&v, t.inst, t.frames) };
+    }
+    if let Some(c) = shared.cost_ns.get(t.chain) {
+        c.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
     }
 }
 
@@ -423,7 +586,8 @@ pub unsafe fn drain_voices(v: &VoiceTask, inst: *mut c_void, frames: i32) {
 
 fn worker(shared: Arc<Shared>, lane: usize) {
     configure_thread(lane);
-    let mut last = shared.generation.load(Ordering::Acquire);
+    let l = &shared.lanes[lane];
+    let mut last = l.generation.load(Ordering::Acquire);
     // Release: the snapshot above is taken before anyone can publish a round.
     shared.ready.fetch_add(1, Ordering::Release);
     loop {
@@ -432,13 +596,17 @@ fn worker(shared: Arc<Shared>, lane: usize) {
         }
         // Acquire: pairs with the audio thread's release, so the task list this
         // reads is the one just published.
-        let g = shared.generation.load(Ordering::Acquire);
+        let g = l.generation.load(Ordering::Acquire);
         if g != last {
             last = g;
-            let tasks = unsafe { &*shared.lanes[lane].tasks.get() };
-            run(tasks, &shared);
+            /* A panic is movy's own (a module's cannot cross its C ABI). The
+             * hook logs it; the round still ends, or this helper would be
+             * waited for in vain. */
+            if catch_unwind(AssertUnwindSafe(|| run_claimed(l, &shared))).is_err() {
+                crate::faults::note(crate::faults::Kind::Engine);
+            }
             // Release: everything written into `buf` is visible to the joiner.
-            shared.pending.fetch_sub(1, Ordering::Release);
+            l.done.store(g, Ordering::Release);
         } else {
             // A wake that lands before the park is not lost — `unpark` leaves a
             // token and `park` returns immediately. Spurious returns re-check.
@@ -511,7 +679,14 @@ mod tests {
     /// the instance it was given, so a lane that rendered into the wrong buffer
     /// — or twice into one — shows up in the output rather than being merely
     /// suspected.
+    ///
+    /// Takes at least one tick of the clock: some tests ask that it cost
+    /// something, and a Mac's clock steps in 42 ns.
     unsafe extern "C" fn fill(inst: *mut c_void, out: *mut i16, frames: i32) {
+        let t0 = Instant::now();
+        while t0.elapsed().is_zero() {
+            std::hint::spin_loop();
+        }
         let tag = inst as i16;
         for i in 0..frames as usize * 2 {
             *out.add(i) = tag + i as i16;
@@ -556,13 +731,13 @@ mod tests {
     /* The idle gate puts a silent set to sleep, which empties every helper lane while
      * leaving parallel render on — now the default. The rendezvous costs the
      * same whether the helpers have twelve tasks or none, so a sleeping set must
-     * not pay it. Asserted on `generation`, the counter that publishes work to
-     * the helpers: it is the wake itself, not a proxy for it. */
+     * not pay it. Asserted on `rounds`: it counts the wake itself, not a proxy
+     * for it. */
     #[test]
     fn empty_helper_lanes_do_not_wake_the_helpers() {
         let _lock = crate::midi_out::test_guard();
         let pool = RenderPool::new(2, CHAINS);
-        let before = pool.shared.generation.load(Ordering::Acquire);
+        let before = pool.rounds.get();
 
         let mut buf = vec![0i16; BLOCK * 2];
         pool.render_block(&[
@@ -581,7 +756,7 @@ mod tests {
         ]);
 
         assert_eq!(
-            pool.shared.generation.load(Ordering::Acquire),
+            pool.rounds.get(),
             before,
             "helpers were woken for two empty lanes"
         );
@@ -710,6 +885,10 @@ mod tests {
     #[test]
     fn a_keep_task_publishes_the_peak_of_what_it_was_handed() {
         unsafe extern "C" fn loud(_i: *mut c_void, buf: *mut i16, _f: i32) {
+            let t0 = Instant::now();
+            while t0.elapsed().is_zero() {
+                std::hint::spin_loop();
+            }
             unsafe { *buf = 30000 };
         }
         let pool = RenderPool::new(0, CHAINS);
@@ -911,7 +1090,7 @@ mod tests {
             pool.render_block(&lanes);
             expect(&b);
         }
-        assert!(!pool.is_poisoned());
+        assert_eq!((pool.missed().count(), pool.open_lanes()), (0, 4));
     }
 
     #[test]
@@ -936,6 +1115,92 @@ mod tests {
         assert!(pool.cost_ns(0) > 0);
         pool.render_block(&[]);
         RenderPool::new(2, CHAINS).render_block(&[Vec::new(), Vec::new(), Vec::new()]);
+    }
+
+    /// A module that stays in its render until it is let go, and says how often
+    /// it was entered: a second time while it is still inside is the crash.
+    struct Hangs {
+        go: AtomicBool,
+        entered: AtomicU32,
+    }
+
+    unsafe extern "C" fn hang(inst: *mut c_void, out: *mut i16, frames: i32) {
+        let h = unsafe { &*(inst as *const Hangs) };
+        h.entered.fetch_add(1, Ordering::SeqCst);
+        while !h.go.load(Ordering::SeqCst) {
+            thread::sleep(Duration::from_micros(200));
+        }
+        for i in 0..frames as usize * 2 {
+            unsafe { *out.add(i) = -9 };
+        }
+    }
+
+    const SOON: Duration = Duration::from_millis(100);
+
+    fn wait_for(what: impl Fn() -> bool) {
+        let t0 = Instant::now();
+        while !what() {
+            assert!(t0.elapsed() < Duration::from_secs(5), "it never came");
+            thread::sleep(Duration::from_micros(200));
+        }
+    }
+
+    #[test]
+    fn a_module_that_hangs_costs_its_own_task_and_the_rest_of_its_lane_once() {
+        let h = Hangs { go: AtomicBool::new(false), entered: AtomicU32::new(0) };
+        let pool = RenderPool::with_bail(2, CHAINS, SOON);
+        let mut b = bufs();
+        let mut held = vec![0i16; BLOCK];
+        let mut own = tasks(&mut b, 1..4);
+        own[1].pre = Pre::Render(hang);
+        own[1].inst = &h as *const Hangs as *mut c_void;
+        own[1].buf = held.as_mut_ptr();
+        let lanes = vec![tasks(&mut b, 0..1), own, tasks(&mut b, 4..6)];
+        pool.render_block(&lanes);
+
+        let miss: Vec<Miss> = pool.missed().collect();
+        assert_eq!(miss, [Miss { helper: 0, lane: 1, task: 1, running: true }]);
+        pool.keep(0, held);
+        assert_eq!((pool.stuck(), pool.open_lanes()), (1 << 2, 2));
+        assert_eq!((b[1][0], b[3][0]), (2, 0), "the task before is complete, the one after not begun");
+        assert_eq!((b[0][0], b[4][0], b[5][0]), (1, 5, 6), "the other lanes are whole");
+
+        // The rounds after it use the helper that is left, and wait for nobody.
+        for _ in 0..50 {
+            b.iter_mut().for_each(|x| *x = [0; BLOCK]);
+            pool.render_block(&[tasks(&mut b, 0..2), tasks(&mut b, 3..4), tasks(&mut b, 4..6)]);
+            assert_eq!(pool.missed().count(), 0, "it waited for the one that hangs");
+            assert_eq!([0, 1, 3, 4, 5].map(|c| b[c][0]), [1, 2, 4, 5, 6]);
+        }
+        assert_eq!(h.entered.load(Ordering::SeqCst), 1, "nobody else goes in");
+
+        b.iter_mut().for_each(|x| *x = [0; BLOCK]);
+        h.go.store(true, Ordering::SeqCst);
+        wait_for(|| pool.stuck() == 0);
+        assert_eq!(pool.open_lanes(), 3, "its helper is back");
+        assert_eq!(b[3][0], 0, "and left what came after alone");
+        let lanes = vec![tasks(&mut b, 0..2), tasks(&mut b, 2..4), tasks(&mut b, 4..6)];
+        pool.render_block(&lanes);
+        expect(&b);
+    }
+
+    #[test]
+    fn a_pool_with_a_hanging_module_still_closes() {
+        // Leaked: the thread outlives the test, as it would the engine.
+        let h: &'static Hangs = Box::leak(Box::new(Hangs { go: AtomicBool::new(false), entered: AtomicU32::new(0) }));
+        let pool = RenderPool::with_bail(1, CHAINS, SOON);
+        let mut b = bufs();
+        let mut held = vec![0i16; BLOCK];
+        let mut t = tasks(&mut b, 1..2);
+        t[0].pre = Pre::Render(hang);
+        t[0].inst = h as *const Hangs as *mut c_void;
+        t[0].buf = held.as_mut_ptr();
+        pool.render_block(&[tasks(&mut b, 0..1), t]);
+        pool.keep(0, held);
+        let t0 = Instant::now();
+        drop(pool);
+        assert!(t0.elapsed() < CLOSE_WAIT * 4, "closing waited for a module that hangs");
+        h.go.store(true, Ordering::SeqCst);
     }
 
     /// More lanes than the pool has helpers must not drop the surplus silently —

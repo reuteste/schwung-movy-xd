@@ -69,12 +69,18 @@ impl LoadQueue {
     }
 
     /// Take at most one request. Called once per audio callback — this single
-    /// return value is the whole serialisation guarantee.
+    /// return value is the whole serialisation guarantee. A slot that is `away`
+    /// (its module hangs, chain_away.rs) cannot load: its requests wait, and
+    /// hold up nobody else's.
+    pub fn take_ready(&mut self, away: impl Fn(usize) -> bool) -> Option<LoadRequest> {
+        let i = self.pending.iter().position(|r| !away(r.slot))?;
+        Some(self.pending.remove(i))
+    }
+
+    /// The next one, with nobody away.
+    #[cfg(test)]
     pub fn take_one(&mut self) -> Option<LoadRequest> {
-        if self.pending.is_empty() {
-            return None;
-        }
-        Some(self.pending.remove(0))
+        self.take_ready(|_| false)
     }
 
     pub fn len(&self) -> usize {

@@ -73,7 +73,7 @@ const EMPTY: Msg = Msg { bytes: [0; 4], len: 0, external: false };
 pub struct MidiOut {
     /// Written only by the lane rendering that chain, read only by the audio
     /// thread after the join. That is the same ownership argument the scratch
-    /// buffers rely on, and the pool's release/acquire pair on `pending`
+    /// buffers rely on, and the pool's release/acquire pair on `done`
     /// publishes both.
     /// Indexed over `RENDER_SLOTS`, not just the chains: a send bus's FX runs on
     /// a lane too, and a module that emits MIDI from `process_fx` needs a queue
@@ -81,6 +81,9 @@ pub struct MidiOut {
     q: [UnsafeCell<[Msg; CAP]>; RENDER_SLOTS],
     n: [AtomicUsize; RENDER_SLOTS],
     dropped: AtomicU32,
+    /// Chains whose module hangs on a helper (chain_away.rs), one bit each:
+    /// whatever it still sends would be written while the audio thread reads.
+    shut: AtomicU32,
 }
 
 // Safe by the per-chain ownership above: no two threads ever touch the same
@@ -121,6 +124,16 @@ impl MidiOut {
             q: [const { UnsafeCell::new([EMPTY; CAP]) }; RENDER_SLOTS],
             n: [const { AtomicUsize::new(0) }; RENDER_SLOTS],
             dropped: AtomicU32::new(0),
+            shut: AtomicU32::new(0),
+        }
+    }
+
+    /// Refuse, or take again, what `chain` sends.
+    pub fn shut(&self, chain: usize, on: bool) {
+        if on {
+            self.shut.fetch_or(1 << chain, Ordering::Relaxed);
+        } else {
+            self.shut.fetch_and(!(1 << chain), Ordering::Relaxed);
         }
     }
 
@@ -137,7 +150,7 @@ impl MidiOut {
         // A packet longer than the 4-byte USB-MIDI shape the API documents is
         // dropped rather than forwarded: forwarding is precisely the race this
         // exists to remove, and there is no such caller to accommodate.
-        if msg.is_empty() || msg.len() > 4 {
+        if msg.is_empty() || msg.len() > 4 || self.shut.load(Ordering::Relaxed) & (1 << chain) != 0 {
             self.dropped.fetch_add(1, Ordering::Relaxed);
             return Some(0);
         }

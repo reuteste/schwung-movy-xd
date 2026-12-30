@@ -1502,7 +1502,7 @@ mod tests {
         let st = s.status();
         assert!(st.contains("phase=failed"), "got {st}");
         assert!(st.contains("reason="), "got {st}");
-        let Handoff { loaded: loaded, failed: failed, .. } = s.take_handoff();
+        let Handoff { loaded, failed, .. } = s.take_handoff();
         assert!(loaded.is_none(), "an unreadable Set hands the engine nothing to apply");
         assert_eq!(failed.as_deref(), Some("u1"), "and names itself to the audio thread");
         assert_eq!(s.take_handoff().failed, None, "once");

@@ -46,7 +46,9 @@ fn an_export_plays_the_active_clips_silently_for_two_passes_then_stops() {
         if stme(&mut inst).contains(":done:") {
             break;
         }
-        if !inst.engine.playing && played {
+        /* Far faster than real time, in a release build faster than the disk:
+         * the writer gets its turn, or blocks are dropped (seen: every run). */
+        if (!inst.engine.playing && played) || blocks % 32 == 31 {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }

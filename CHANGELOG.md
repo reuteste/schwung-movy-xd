@@ -59,6 +59,13 @@ far. Earlier work is summarised in the timeline below for context.
 - **A fault while saving no longer takes the sound or the saving with it.** Only
   that one job is lost, the open Set is saved again, and the sound never waits
   for the disk.
+- **A module that hangs silences its own track, not the Set.** Until now all
+  sound ran on one core from then on, until the next start. The other tracks play
+  on, the track comes back when its module does, with the values you turned
+  meanwhile, and a save in between keeps its sound. If the module never comes back,
+  load another one on that track. Two limits: the block it hangs in is lost (a
+  quarter of a second), and a module that hangs on the core that also plays the
+  audio still stops everything.
 
 ## [0.41.0] — 2026-12-30
 

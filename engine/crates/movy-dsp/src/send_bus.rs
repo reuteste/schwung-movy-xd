@@ -359,6 +359,15 @@ impl SendBuses {
         self.buses.iter().any(|b| b.dirty)
     }
 
+    /// Bus `n`'s buffer, for a clean one: a render helper that hangs may still
+    /// write into it (chain_away.rs). The tail is left alone, it is the FX's.
+    pub fn take_buf(&mut self, n: usize) -> Vec<i16> {
+        let bus = &mut self.buses[n];
+        bus.dirty = false;
+        let len = bus.buf.len();
+        std::mem::replace(&mut bus.buf, vec![0; len])
+    }
+
     /// Drop what a bus holds without processing it — the block a send module is
     /// removed, where the buffer and the tail would otherwise ring on into
     /// whatever is loaded next.
