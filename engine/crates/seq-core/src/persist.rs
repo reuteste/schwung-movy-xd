@@ -131,15 +131,18 @@ fn write_clip(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Resul
     if !c.trigs.is_empty() {
         write!(s, "tg {ti} {ci} ")?;
         for (i, tr) in c.trigs.iter().enumerate() {
-            // step:lane:prob:a:b:inv[:leg]  (lane = pitch or -1 for
-            // melodic). `leg` is written only when set, so a Set with
-            // no ties or slides reads back in an older engine as is.
+            // step:lane:prob:a:b:inv[:leg[:roll]]  (lane = pitch or -1 for
+            // melodic). `leg` and `roll` are written only when set, so a Set
+            // without them reads back in an older engine as is.
             let sep = if i > 0 { ";" } else { "" };
             let lane = tr.lane.map_or(-1i16, |p| p as i16);
             let p = tr.props;
             write!(s, "{sep}{}:{}:{}:{}:{}:{}", tr.step, lane, p.prob, p.cond_a, p.cond_b, p.invert as u8)?;
-            if p.leg != 0 {
+            if p.leg != 0 || p.roll > 1 {
                 write!(s, ":{}", p.leg)?;
+            }
+            if p.roll > 1 {
+                write!(s, ":{}", p.roll)?;
             }
         }
         s.push('\n');
@@ -409,7 +412,7 @@ fn load_trigs<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) {
     if let Some(list) = it.next() {
         for tok in list.split(';') {
             let p: Vec<&str> = tok.split(':').collect();
-            if p.len() != 6 && p.len() != 7 {
+            if !(6..=8).contains(&p.len()) {
                 continue;
             }
             if let (Some(step), Some(lane_raw), Some(prob), Some(a), Some(b), Some(inv)) = (
@@ -427,6 +430,9 @@ fn load_trigs<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) {
                 c.set_trig_invert(step, step, lane, inv != 0);
                 if let Some(leg) = p.get(6).and_then(|x| x.parse::<u8>().ok()) {
                     c.set_trig_leg(step, step, lane, leg);
+                }
+                if let Some(roll) = p.get(7).and_then(|x| x.parse::<u8>().ok()) {
+                    c.set_trig_roll(step, step, lane, roll);
                 }
             }
         }

@@ -64,7 +64,8 @@ pub fn clip_edit_verb(verb: &str) -> bool {
     matches!(
         verb,
         "tog" | "addp" | "del" | "evel" | "elen" | "enudge" | "etrn" | "slen"
-        | "eprob" | "econd" | "einv" | "eleg" | "ltog"
+        | "eprob" | "econd" | "einv" | "eleg" | "eroll" | "ltog"
+        | "ltie" | "lturn" | "ldice"
         | "clen" | "cscl" | "ctr" | "cq" | "dbl" | "loop" | "aclip"
         | "pst" | "cap"
         | "clipdel" | "clipdelat" | "clipdup" | "clippaste"
@@ -289,6 +290,10 @@ impl Engine {
             let p = g.props;
             eat(((g.step as u64) << 48) | ((g.lane.map_or(255, u64::from)) << 40)
                 | ((p.prob as u64) << 24) | ((p.cond_a as u64) << 16) | ((p.cond_b as u64) << 8) | p.invert as u64 | ((p.leg as u64) << 1));
+            // Only when there is one, for the same reason.
+            if p.roll > 1 {
+                eat(p.roll as u64);
+            }
         }
         Some(h)
     }

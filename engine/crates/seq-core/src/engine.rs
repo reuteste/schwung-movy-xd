@@ -20,10 +20,13 @@ mod paste;
 #[cfg(test)]
 mod paste_tests;
 mod phase;
+mod roll;
 mod freeze_lock;
 mod bounce;
 mod audio;
 mod audio_hits;
+#[cfg(test)]
+mod line_tests;
 #[cfg(test)]
 mod mono_tests;
 #[cfg(test)]
@@ -41,6 +44,7 @@ mod audio_quant;
 mod audio_steps;
 mod bend;
 mod lights;
+mod line;
 #[cfg(test)]
 mod bend_tests;
 pub use audio_steps::{SLICES, SLICE_PITCH};
@@ -105,6 +109,8 @@ struct Gate {
     /// "the next note" and must not end it.
     fresh: bool,
     press: Option<press::Play>,
+    /// The strikes still to come of a rolled note (engine/roll.rs).
+    roll: Option<roll::Roll>,
 }
 
 /// How long a slid note keeps sounding after the next note starts, in ticks:
@@ -1134,10 +1140,7 @@ impl Engine {
     /// Release every note still sounding (all open gates → NoteOff).
     fn flush_gates(&mut self, out: &mut Vec<OutEvent>) {
         for g in self.gates.drain(..) {
-            out.push(OutEvent::NoteOff {
-                track: g.track,
-                pitch: g.pitch,
-            });
+            g.end(out);
         }
     }
 
@@ -1148,11 +1151,7 @@ impl Engine {
         let mut gi = 0;
         while gi < self.gates.len() {
             if self.gates[gi].track as usize == track {
-                let g = self.gates.swap_remove(gi);
-                out.push(OutEvent::NoteOff {
-                    track: g.track,
-                    pitch: g.pitch,
-                });
+                self.gates.swap_remove(gi).end(out);
                 continue; // re-examine the element swapped into this slot
             }
             gi += 1;
@@ -1172,11 +1171,7 @@ impl Engine {
             // mutably.
             let (g_track, g_pitch) = (self.gates[gi].track, self.gates[gi].pitch);
             if g_track as usize == track && self.tracks[track].pad_voice_silent(g_pitch) {
-                let g = self.gates.swap_remove(gi);
-                out.push(OutEvent::NoteOff {
-                    track: g.track,
-                    pitch: g.pitch,
-                });
+                self.gates.swap_remove(gi).end(out);
                 continue; // re-examine the element swapped into this slot
             }
             gi += 1;
@@ -2255,8 +2250,7 @@ impl Engine {
             if serviced {
                 gi += 1;
             } else {
-                let g = self.gates.swap_remove(gi);
-                out.push(OutEvent::NoteOff { track: g.track, pitch: g.pitch });
+                self.gates.swap_remove(gi).end(out);
             }
         }
         self.master_tick += 1;
@@ -2320,12 +2314,13 @@ impl Engine {
                 self.gates[gi].fresh = false;
                 self.gates[gi].ticks_left -= 1;
                 if self.gates[gi].ticks_left == 0 {
-                    let g = self.gates.swap_remove(gi);
-                    out.push(OutEvent::NoteOff { track: g.track, pitch: g.pitch });
+                    self.gates.swap_remove(gi).end(out);
                     continue; // re-examine the element swapped into this slot
                 }
                 let g = &mut self.gates[gi];
-                if let Some(val) = g.press.as_mut().and_then(|p| p.tick()) {
+                g.roll_tick(out);
+                let sounds = g.sounds();
+                if let Some(val) = g.press.as_mut().and_then(|p| p.tick()).filter(|_| sounds) {
                     out.push(OutEvent::Pressure { track: g.track, pitch: g.pitch, val });
                 }
             }
@@ -2334,6 +2329,9 @@ impl Engine {
         {
             let muted = self.tracks[ti].muted;
             let pos = self.tracks[ti].pos_tick;
+            if self.audio.is_audio(ti) {
+                self.audio_roll_tick(ti);
+            }
             if !muted {
                     let len = self.tracks[ti].clips[slot].notes.len();
                     let cycle = self.tracks[ti].cycle;
@@ -2451,7 +2449,7 @@ impl Engine {
                         if self.audio.is_audio(ti) {
                             let a = self.tracks[ti].clips[slot].audio;
                             if a.steps || a.oneshot {
-                                self.audio_step_note(ti, slot, n.step, n.pitch, n.vel, n.gate);
+                                self.audio_step_roll(ti, slot, &n);
                             } else {
                                 self.audio_jump_note(ti, slot, n.pitch, n.vel, n.gate);
                             }
@@ -2477,7 +2475,7 @@ impl Engine {
                          * Compared on the EMITTED pitch: that is the note the
                          * synth holds. */
                         started = true;
-                        let leg = self.tracks[ti].clips[slot].governing_trig(n.step, n.pitch).leg;
+                        let crate::clip::TrigProps { leg, roll, .. } = self.tracks[ti].clips[slot].governing_trig(n.step, n.pitch);
                         let room = clip_end.saturating_sub(pos).max(1);
                         /* A tie or slide is ended by the next note that
                          * plays, which on the last note of the loop is the
@@ -2486,7 +2484,9 @@ impl Engine {
                          * note tied into ITSELF is still sounding when it
                          * comes round, and carries on): a clip whose notes
                          * all stop playing cannot leave it hanging. */
-                        let ticks_left = if leg != crate::clip::LEG_NONE { clip_span + 1 } else { n.gate.min(room).max(1) };
+                        let ticks_left = if leg != crate::clip::LEG_NONE { clip_span + 1 } else { roll::Roll::length(roll, n.gate).min(room).max(1) };
+                        // A held note rolls through its step and stays.
+                        let roll = roll::Roll::new(roll, if leg != crate::clip::LEG_NONE { TICKS_PER_STEP } else { n.gate }, n.vel);
                         let curve = self.tracks[ti].clips[slot].curve(&n);
                         if let Some(gi) = self.gates.iter()
                             .position(|g| g.track == ti as u8 && g.pitch == emit_pitch)
@@ -2496,11 +2496,10 @@ impl Engine {
                                 /* Tied (or slid) into the same pitch: no new
                                  * attack — the sounding note becomes this one. */
                                 let press = press::Play::new(curve, g.press);
-                                self.gates[gi] = Gate { ticks_left, leg, fresh: true, press, ..g };
+                                self.gates[gi] = Gate { ticks_left, leg, fresh: true, press, roll, ..g };
                                 continue;
                             }
-                            self.gates.swap_remove(gi);
-                            notes_out.push(OutEvent::NoteOff { track: ti as u8, pitch: emit_pitch });
+                            self.gates.swap_remove(gi).end(&mut notes_out);
                         }
                         notes_out.push(OutEvent::NoteOn { track: ti as u8, pitch: emit_pitch, vel: n.vel });
                         self.gates.push(Gate {
@@ -2510,6 +2509,7 @@ impl Engine {
                             leg,
                             fresh: true,
                             press: press::Play::new(curve, None),
+                            roll,
                         });
                     }
                     let mono = self.track_mono[ti];
@@ -2531,12 +2531,12 @@ impl Engine {
                                 continue;
                             }
                             if g.leg == crate::clip::LEG_TIE || g.leg == crate::clip::LEG_NONE {
-                                self.gates.swap_remove(gi);
-                                out.push(OutEvent::NoteOff { track: g.track, pitch: g.pitch });
+                                self.gates.swap_remove(gi).end(out);
                                 continue;
                             }
                             self.gates[gi].ticks_left = g.ticks_left.min(SLIDE_OVERLAP_TICKS);
                             self.gates[gi].leg = crate::clip::LEG_NONE;
+                            self.gates[gi].roll = None;
                             gi += 1;
                         }
                     }
@@ -2956,7 +2956,7 @@ impl Engine {
             self.capture_gen,
             self.song_state(),
             self.note_view_hash(),
-        ) + &self.light_status() + &self.audio_clip_status()
+        ) + &self.light_status() + &self.line_status() + &self.audio_clip_status()
     }
 
     /// `mute=` payload: one '0'/'1' per track (track 0 first).
@@ -4325,7 +4325,7 @@ mod tests {
         assert_eq!(n.len(), 1);
         assert_eq!((n[0].pitch, n[0].vel, n[0].gate), (60, 77, 30));
         assert_eq!(c.governing_trig(5, 60),
-            TrigProps { prob: 40, cond_a: 2, cond_b: 4, invert: true, leg: 0 });
+            TrigProps { prob: 40, cond_a: 2, cond_b: 4, invert: true, leg: 0, roll: 1 });
         assert_eq!(c.trigs.iter().filter(|t| t.step == 5).count(), 1, "the dest row is replaced");
         assert_eq!(c.lock_at(3, 5), Some(64), "automation still travels");
     }
@@ -4358,7 +4358,7 @@ mod tests {
         assert_eq!((c.governing_trig(4, 36).cond_a, c.governing_trig(4, 36).cond_b), (1, 1),
             "the dest whole-step condition does not leak onto the pasted kick");
         assert_eq!(c.governing_trig(4, 38),
-            TrigProps { prob: 100, cond_a: 1, cond_b: 2, invert: false, leg: 0 }, "the snare keeps its row");
+            TrigProps { prob: 100, cond_a: 1, cond_b: 2, invert: false, leg: 0, roll: 1 }, "the snare keeps its row");
     }
 
     #[test]

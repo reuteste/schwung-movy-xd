@@ -152,6 +152,11 @@ impl Play {
         self.sent = v;
         Some(v)
     }
+
+    /// The note was struck again (ROLL): its pressure has to be said anew.
+    pub fn struck(&mut self) {
+        self.sent = 0;
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

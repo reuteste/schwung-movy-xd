@@ -92,7 +92,12 @@ pub struct TrigProps {
     pub invert: bool,
     /// How the note leaves for the next one: LEG_NONE, LEG_TIE or LEG_SLIDE.
     pub leg: u8,
+    /// How often the note is struck within its step, 1..=MAX_ROLL
+    /// (engine/roll.rs).
+    pub roll: u8,
 }
+
+pub const MAX_ROLL: u8 = 4;
 
 /// `TrigProps::leg`: play the note for its own length (the default).
 pub const LEG_NONE: u8 = 0;
@@ -104,7 +109,7 @@ pub const LEG_TIE: u8 = 1;
 pub const LEG_SLIDE: u8 = 2;
 
 impl TrigProps {
-    pub const DEFAULT: TrigProps = TrigProps { prob: 100, cond_a: 1, cond_b: 1, invert: false, leg: LEG_NONE };
+    pub const DEFAULT: TrigProps = TrigProps { prob: 100, cond_a: 1, cond_b: 1, invert: false, leg: LEG_NONE, roll: 1 };
     fn is_default(&self) -> bool { *self == TrigProps::DEFAULT }
 }
 
@@ -413,6 +418,9 @@ impl Clip {
     }
     pub fn set_trig_leg(&mut self, s0: u16, s1: u16, lane: Option<u8>, leg: u8) {
         self.edit_trig(s0, s1, lane, |p| p.leg = if leg <= LEG_SLIDE { leg } else { LEG_NONE });
+    }
+    pub fn set_trig_roll(&mut self, s0: u16, s1: u16, lane: Option<u8>, roll: u8) {
+        self.edit_trig(s0, s1, lane, |p| p.roll = roll.clamp(1, MAX_ROLL));
     }
 
     /// The trig rows of [s0, s1] for the step clipboard, steps relative to s0.

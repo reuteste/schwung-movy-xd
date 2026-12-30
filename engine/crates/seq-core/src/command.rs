@@ -93,7 +93,9 @@ fn clears_capture(verb: &str) -> bool {
         "rec"
         // step entry and note editing
         | "tog" | "addp" | "del" | "evel" | "elen" | "enudge" | "etrn" | "slen"
-        | "eprob" | "econd" | "einv" | "eleg"
+        | "eprob" | "econd" | "einv" | "eleg" | "eroll"
+        // the line of a MONO track (engine/line.rs)
+        | "ltie" | "lturn" | "ldice"
         // clip shape and clip-level edits
         | "clen" | "cscl" | "ctr" | "cq" | "dbl" | "loop" | "ltog"
         | "cpy" | "cpyclr" | "pst"
@@ -133,7 +135,9 @@ pub fn is_undoable_edit(verb: &str) -> bool {
         verb,
         // step entry and note editing
         "tog" | "addp" | "del" | "evel" | "elen" | "enudge" | "etrn" | "slen"
-        | "eprob" | "econd" | "einv" | "eleg"
+        | "eprob" | "econd" | "einv" | "eleg" | "eroll"
+        // the line of a MONO track (engine/line.rs)
+        | "ltie" | "lturn" | "ldice"
         // clip shape and clip-level edits
         | "clen" | "cscl" | "ctr" | "cq" | "dbl" | "loop" | "ltog" | "pst" | "aclip"
         // whole-clip gestures
@@ -512,6 +516,44 @@ fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
                     let lane = if (0..128).contains(&p) { Some(p as u8) } else { None };
                     engine.tracks[t as usize].active_mut().set_trig_leg(
                         s0.clamp(0, 255) as u16, s1.clamp(0, 255) as u16, lane, v.clamp(0, 2) as u8);
+                }
+            }
+        }
+        // eroll <t> <s0> <s1> <p> <1..4> — strikes within the step.
+        "eroll" => {
+            if let (Some(t), Some(s0), Some(s1), Some(p), Some(v)) =
+                (next(), next(), next(), next(), next())
+            {
+                if (0..NUM_TRACKS as i64).contains(&t) {
+                    let lane = if (0..128).contains(&p) { Some(p as u8) } else { None };
+                    engine.tracks[t as usize].active_mut().set_trig_roll(
+                        s0.clamp(0, 255) as u16, s1.clamp(0, 255) as u16, lane, v.clamp(1, 4) as u8);
+                }
+            }
+        }
+        // ltie <t> <step> <0|1> — the note before reaches this step, or not.
+        "ltie" => {
+            if let (Some(t), Some(s), Some(v)) = (next(), next(), next()) {
+                if (0..NUM_TRACKS as i64).contains(&t) {
+                    engine.tracks[t as usize].active_mut().tie_from_before(s.clamp(0, 255) as u16, v != 0);
+                }
+            }
+        }
+        // lturn <t> <by> — everything in the loop `by` steps on, around it.
+        "lturn" => {
+            if let (Some(t), Some(by)) = (next(), next()) {
+                if (0..NUM_TRACKS as i64).contains(&t) {
+                    engine.tracks[t as usize].active_mut().turn(by.clamp(-256, 256) as i32);
+                }
+            }
+        }
+        // ldice <t> <base> <scale> <seed> — new notes, same rhythm. `base` is
+        // the key's note as heard, `scale` its notes as bits from there up.
+        "ldice" => {
+            if let (Some(t), Some(base), Some(scale), Some(seed)) = (next(), next(), next(), next()) {
+                if (0..NUM_TRACKS as i64).contains(&t) {
+                    let base = untranspose(engine, t as usize, base.clamp(0, 127) as u8);
+                    engine.tracks[t as usize].active_mut().dice(base, (scale & 0xFFF) as u16, seed as u64);
                 }
             }
         }

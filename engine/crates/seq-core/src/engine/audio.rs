@@ -85,6 +85,8 @@ pub struct AudioTracks {
     pub(super) waiting: super::audio_quant::Waiting,
     /// STEPS clips' hits and note repeats (audio_steps.rs).
     pub(super) steps: super::audio_steps::Steps,
+    /// The strikes still to come of each track's rolled hit (engine/roll.rs).
+    pub(super) rolls: [Option<super::roll::AudioRoll>; NUM_TRACKS],
     /// Per track: a HITS clip's slices (audio_hits.rs).
     pub(super) hit_slices: [super::audio_hits::HitSlices; NUM_TRACKS],
     /// Per track: a LOOP clip's jump (audio_jump.rs).

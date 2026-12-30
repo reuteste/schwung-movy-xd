@@ -26,8 +26,20 @@ far. Earlier work is summarised in the timeline below for context.
   folder of the export: a track for each file with its name and colour, from bar 1
   and at the tempo of the Set. The track with the whole mix is switched off.
 
+- **`MONO` tracks have pads of their own.** The two lower rows play, the two upper
+  ones shape the line: `ACCENT`, `TIE`, `SHORT`, `ROLL`, one note or one octave up
+  and down, `TURN` (everything one step on, with Shift back) and `DICE` (new notes
+  of the key, same rhythm). They work on the steps you hold, or on the one you
+  touched last, which `<` and `>` move. Held while you play, the four in the third
+  row count for the notes you play.
+- **`ROLL`: a note struck two, three or four times within its step.** It is saved,
+  copied and doubled with the step. An older version opens such a Set without the
+  rolls, and without the chance and condition of those steps.
+
 ### Changed
 
+- **A `MONO` track has two rows of keys, not four.** `LAYOUT` and the chord pads do
+  not count for it. `INSTR` has the whole keyboard as before.
 - **A fault inside is said and written down.** `SOUND ENGINE FAULT` or `A MODULE
   HANGS` on the screen, and its place in `movy-glitch.log`. That log also keeps
   errors of the screen part.

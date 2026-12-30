@@ -1,0 +1,36 @@
+/* mono-colors.ts — what the upper pads of a MONO track look like
+ * (keyboard/mono-pads.ts). TIE has the colour a tied step has on the step row,
+ * and shows a slide in the slide's; the others keep off those two.
+ *
+ * Chosen from the palette by eye on paper, not yet on the device. */
+
+import { C_BLACK, C_DARKGREY, C_LIGHTGREY, C_SLIDE, C_TIE, C_WHITE } from './colors.js';
+import { monoPadAt, type MonoLight } from '../keyboard/mono-pads.js';
+
+/* [on, off] */
+const COLORS: Record<MonoLight, readonly [number, number]> = {
+    off:     [C_BLACK, C_BLACK],
+    pressed: [C_WHITE, C_WHITE],
+    accent:  [3, 69],                  // Bright Orange, dim
+    tie:     [C_TIE, 73],              // Light Amber, a dark amber
+    slide:   [C_SLIDE, 73],
+    short:   [9, 81],                  // Bright Lime, dim
+    roll:    [46, 95],                 // Pale Cyan, a dark blue
+    moves:   [17, 97],                 // Royal Blue, dim
+    moves12: [16, 97],                 // Azure Blue, dim
+    go:      [C_LIGHTGREY, C_LIGHTGREY],
+    line:    [7, C_DARKGREY],          // Vivid Yellow
+};
+
+export function monoColor(light: MonoLight, on: boolean): number { return COLORS[light][on ? 0 : 1]; }
+
+const PREVIEW: Record<string, MonoLight> = { down12: 'moves12', up12: 'moves12', down1: 'moves', up1: 'moves', back: 'go', on: 'go' };
+
+/** The dim one, for the pads while SELECT TYPE is open. */
+export function monoPreviewColor(i: number): number {
+    const pad = monoPadAt(i);
+    if (pad === null) return C_BLACK;
+    if (pad === 'turn' || pad === 'dice') return 77;
+    const l = PREVIEW[pad] ?? pad as MonoLight;
+    return l === 'go' ? C_DARKGREY : COLORS[l][1];
+}

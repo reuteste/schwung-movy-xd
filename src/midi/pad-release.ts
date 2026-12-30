@@ -9,6 +9,7 @@ import { appState } from '../app/state.js';
 import { chordPadRelease } from '../keyboard/chord-pads.js';
 import { drumPadOff } from '../keyboard/drum-handler.js';
 import { noteOff } from '../keyboard/handler.js';
+import { monoPadRelease } from '../keyboard/mono-pads.js';
 import { isSounding, soundingTrack } from '../keyboard/held-notes.js';
 import { audioPadOwed, audioPadRelease } from '../seq/audio-pads.js';
 import { PAD_MAX, PAD_MIN } from '../seq/constants.js';
@@ -26,7 +27,7 @@ export function padReleased(data: number[]): boolean {
         appState.dirty = true;
         return true;
     }
-    if (chordPadRelease(pad)) { appState.dirty = true; return true; }
+    if (chordPadRelease(pad) || monoPadRelease(pad)) { appState.dirty = true; return true; }
     if (!isSounding(pad) && !heldPads.has(pad) && !stepRecHoldsPad(pad)) return false;
     const track = soundingTrack(pad);
     if (track !== undefined && drumConfigFor(track)) drumPadOff(pad);

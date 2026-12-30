@@ -34,6 +34,7 @@ import { chordSlotAt, layoutOf, padMapFor } from '../keyboard/state.js';
 import { LAYOUT_CHORDS } from '../keyboard/layouts.js';
 import { chordNotes } from '../keyboard/chords.js';
 import { chordRecActive, chordRecFollow } from '../keyboard/chord-pads.js';
+import { accentHeld } from '../seq/line-lent.js';
 import { padsTaken } from '../seq/pads-taken.js';
 import { resetPressureSync, syncPressure } from './pad-pressure.js';
 
@@ -124,7 +125,7 @@ export function engineOwnsPads(track: number): boolean {
 /** Push the map and Full Velocity if either changed. Called once per tick;
  *  cheap when nothing moved.
  *
- *  Full Velocity travels with the map because it belongs to the note the ENGINE
+ *  Full Velocity (and ACCENT held on a MONO track) travels with the map because it belongs to the note the ENGINE
  *  builds: for a movy track the UI sends no pad notes at all, so applying it
  *  only where the UI sends (midi/router.ts) left the toggle working on host
  *  tracks and doing nothing anywhere else. Pushed by comparison for the same
@@ -147,7 +148,7 @@ export function syncPadRoute(send: (key: string, value: string) => void): void {
             send('padmap', next);
         }
     }
-    const vel = seqState.fullVelocity ? '1' : '0';
+    const vel = seqState.fullVelocity || accentHeld() ? '1' : '0';
     if (vel !== pushedVel) {
         pushedVel = vel;
         send('padvel', vel);

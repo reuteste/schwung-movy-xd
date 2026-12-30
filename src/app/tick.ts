@@ -16,7 +16,9 @@ import { textEntry, textEntryActive } from '../renderer/text-entry-lib.js';
 import { renderCpuView, barPixels } from '../renderer/cpu-view.js';
 import { buildCpuPageVM } from '../seq/cpu-page-vm.js';
 import { cpuPageActive } from '../seq/cpu-page.js';
-import { keyboardState, baseNoteFor, layoutOf, padMapFor } from '../keyboard/state.js';
+import { keyboardState, baseNoteFor, keysLayoutOf, layoutOf, padMapFor } from '../keyboard/state.js';
+import { LAYOUT_LINE } from '../keyboard/layouts.js';
+import { monoTick } from '../keyboard/mono-pads.js';
 import { isSounding } from '../keyboard/held-notes.js';
 import { buildBrowseVM, buildFileBrowseVM } from '../browser/browse-vm.js';
 import { buildClipMapVM, clipMapSig } from '../seq/clip-map-vm.js';
@@ -366,7 +368,7 @@ function mainSig(): string {
     const t = appState.activeTrack.index;
     return [mainPageActive(), seqState.bpmX100, seqState.swingPct,
         keyboardState.rootPc, keyboardState.scale,
-        keyboardState.mode, layoutOf(t),
+        keyboardState.mode, keysLayoutOf(t),
         keyboardState.chordRows[t], keyboardState.chordSource[t], keyboardState.voicing[t],
         keyboardState.octave[t]].join(',');
 }
@@ -636,6 +638,9 @@ function tickBody(): void {
         if (!seqState.sessionMode) { appState.initLedsDone = false; appState.initLedIndex = 0; chromaticCache.fill(0); }
         appState.dirty = true;
     }
+    /* The line of a MONO track, for its upper pads and their screen. */
+    if (!seqState.sessionMode && layoutOf(appState.activeTrack.index) === LAYOUT_LINE
+        && monoTick(appState.activeTrack.index)) appState.dirty = true;
     const paintLights = lightsTouched || appState.dirty;
     if (paintLights) seqLedsTick(appState.shiftHeld, appState.currentView, seqState.barOffset, maxBarOffset());
     /* SELECT TYPE's pads preview (X3) owns the pads while it is up; when it

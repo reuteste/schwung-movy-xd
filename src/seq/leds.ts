@@ -25,6 +25,9 @@ import { muteHeld } from './router-buttons.js';
 import { loopEndBar, loopStartBar, seqState } from './state.js';
 import { stepColor } from './step-row.js';
 import { padsHaveOctave } from './pads.js';
+import { layoutOf } from '../keyboard/state.js';
+import { LAYOUT_LINE } from '../keyboard/layouts.js';
+import { monoPointsAt } from '../keyboard/mono-pads.js';
 import { stepRecActive, stepRecCanGoLeft, stepRecHead } from './step-rec.js';
 import { cachedSetLED, cachedSetButtonLED, cachedSetAnimLED, ledFrameReset, seqLedsInvalidate } from './led-cache.js';
 import { watchedTrack } from './watch.js';
@@ -347,10 +350,13 @@ export function seqLedsTick(
     // on a step the clip has not reached yet.
     const recHead = stepRecActive() ? stepRecHead() : -1;
     const watched = watchedTrack();
+    /* The step a MONO track's upper pads are about, while one is touched. */
+    const chosen = layoutOf(watched) === LAYOUT_LINE ? monoPointsAt() : -1;
     for (let i = 0; i < NUM_STEP_BUTTONS; i++) {
         const step = seqState.barOffset * NUM_STEP_BUTTONS + i;
-        cachedSetLED(STEP_NOTE_BASE + i, step !== recHead ? stepColor(step, watched)
-            : blinkPhase() ? C_REC_RED : C_BLACK);
+        cachedSetLED(STEP_NOTE_BASE + i, step === recHead ? (blinkPhase() ? C_REC_RED : C_BLACK)
+            : step === chosen ? (blinkPhase() ? C_WHITE : C_BLACK)
+            : stepColor(step, watched));
     }
 
     paintTransport();

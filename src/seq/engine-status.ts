@@ -77,7 +77,7 @@ let lastEnginePlay: boolean | null = null;
  * occToggleStep, and it forgets the texts). */
 export const READ_ON_CHANGE: Readonly<Record<string, string>> = {
     tick: 'engineTick', pos: 'posTick', step: 'curStep', ext: 'extSync', rec: 'recording', cin: 'countingIn',
-    metro: 'metro', dirty: 'dirty', sess: 'session', act: 'activeNotes', occ: 'occ', legs: 'legs', nh: 'noteHash',
+    metro: 'metro', dirty: 'dirty', sess: 'session', act: 'activeNotes', occ: 'occ', legs: 'legs', nh: 'noteHash', lh: 'lineHash',
     alanes: 'autoAssigned', aauto: 'autoActive', hvel: 'holdVel', hlmax: 'holdMaxGate', chpend: 'chainPending', sbad: 'setBad',
     plk: 'clip-lights.ts', vox: 'clip-lights.ts', hpit: 'clip-lights.ts',
 };
@@ -222,6 +222,7 @@ export function parseStatus(s: string, served = Infinity): void {
         else if (key === 'legs') legsFromStr(val);
         else if (key === 'plk' || key === 'vox' || key === 'hpit') clipLightsField(key, val);
         else if (key === 'nh') seqState.noteHash = val;
+        else if (key === 'lh') seqState.lineHash = val;
         /* Reported on every status until the next no-op replaces it (the
          * snapshot is read every block, so the engine no longer drains it):
          * acted on once, when it changes. */

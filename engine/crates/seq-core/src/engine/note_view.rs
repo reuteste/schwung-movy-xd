@@ -10,10 +10,10 @@
 
 use super::{Engine, RecPending};
 
-const FNV_OFFSET: u32 = 0x811c_9dc5;
+pub(super) const FNV_OFFSET: u32 = 0x811c_9dc5;
 const FNV_PRIME: u32 = 0x0100_0193;
 
-fn mix(h: u32, v: u32) -> u32 {
+pub(super) fn mix(h: u32, v: u32) -> u32 {
     v.to_le_bytes().iter().fold(h, |h, &b| (h ^ b as u32).wrapping_mul(FNV_PRIME))
 }
 

@@ -13,6 +13,8 @@
  * (the Leave-Movy modal), where releases provably cannot come back. */
 
 import { resetChordPads } from '../keyboard/chord-pads.js';
+import { resetMonoPads } from '../keyboard/mono-pads.js';
+import { resetLent } from '../seq/line-lent.js';
 import { resetHold } from '../ai/hold.js';
 import { seqState } from '../seq/state.js';
 import { resetSong } from '../seq/song.js';
@@ -53,6 +55,8 @@ export function resetHeldInput(notifyEngine: boolean): void {
     resetLoopMode();      // Loop held
     resetSeqChord(notifyEngine);   // pads held for chord step entry
     resetChordPads();     // chord pads held (R9)
+    resetMonoPads();      // a MONO track's upper pads, and what they were held for
+    resetLent();
     resetStepRec();       // Rec held for step recording
     resetTrackSelect();   // Session held + step-row track selection
     resetTrackVolume();   // track-button + volume-knob gesture

@@ -11,7 +11,9 @@
 import { NUM_STEP_BUTTONS } from './constants.js';
 import { beginGesture, undoableEdit } from '../undo/edit.js';
 import { trackLabel } from '../undo/label.js';
+import { chooseStep } from './chosen-step.js';
 import { seqCmd } from './engine.js';
+import { lentTo } from './line-lent.js';
 import { seqToast } from './render.js';
 import { seqState } from './state.js';
 import { onSessionStart, onSessionEnd } from './step-page.js';
@@ -79,6 +81,7 @@ export function editStepDown(button: number): void {
     } else {
         const step = seqState.barOffset * NUM_STEP_BUTTONS + button;
         range = { s0: step, s1: step };
+        chooseStep(step);
     }
     heldRanges.set(button, range);
     pressMs.set(button, Date.now());
@@ -213,6 +216,7 @@ export function editPad(pitch: number, vel: number): boolean {
             } else {
                 seqCmd(`addp ${t} ${r.s0} ${r.s1} ${pitch} ${vel}`);
             }
+            lentTo(t, r.s0, r.s1);
         });
     });
     return true;

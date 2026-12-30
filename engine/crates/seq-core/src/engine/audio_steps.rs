@@ -70,6 +70,14 @@ pub struct Steps {
     clock_end: f64,
 }
 
+#[cfg(test)]
+impl Steps {
+    /// When track `t`'s last hit began, on the hit clock.
+    pub(super) fn hit_at(&self, t: usize) -> Option<f64> {
+        self.hits[t].map(|h| h.at)
+    }
+}
+
 /// Velocity as a level.
 fn vel_gain(vel: u8) -> f32 {
     vel.clamp(1, 127) as f32 / 127.0

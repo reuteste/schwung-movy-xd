@@ -1,4 +1,6 @@
 import { chordPadSlot, chordPadPress, chordPadJog, chordRecCancel } from '../keyboard/chord-pads.js';
+import { isMonoPad, monoPadPress } from '../keyboard/mono-pads.js';
+import { accentHeld } from '../seq/line-lent.js';
 import { trackRef } from '../track/ref.js';
 import { pageOwnerOf, pageRefOf } from '../app/page-owner.js';
 import { schwungGridDrop } from '../renderer/schwung-grid.js';
@@ -623,7 +625,7 @@ export function onMidiMessageInternal(data: number[]): void {
             }
         }
         if ((status & 0xF0) === 0x90 && d2 > 0) {
-            const vel = seqState.fullVelocity ? 127 : d2;
+            const vel = seqState.fullVelocity || accentHeld() ? 127 : d2;
             /* "A finger did that." Move turns a pad press into an ordinary note
              * BEFORE playing it, so by the time it reaches the module's on_midi
              * a hit and a sequenced note are the same bytes — same status,
@@ -693,6 +695,7 @@ export function onMidiMessageInternal(data: number[]): void {
                 /* The Chords layout's top row (R9): a chord pad, not a key. */
                 const slot = chordPadSlot(track, d1, PAD_MIN);
                 if (slot >= 0) { chordPadPress(d1, slot, track, vel, appState.shiftHeld); appState.dirty = true; return; }
+                if (isMonoPad(track, d1 - PAD_MIN)) { monoPadPress(d1, d1 - PAD_MIN, track, appState.shiftHeld); appState.dirty = true; return; }
                 noteOn(d1, PAD_MIN, track, vel);
             }
             /* The pitch this pad actually sounded, from the ledger — not

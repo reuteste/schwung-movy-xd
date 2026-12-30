@@ -8,6 +8,7 @@ import { deleteActive, deletePad } from './edit-ops.js';
 import { engineReady, seqCmd } from './engine.js';
 import { setHeldSet } from './held.js';
 import { heldPads, noteStillHeld } from './held-pads.js';
+import { lentPlayed } from './line-lent.js';
 import { seqState } from './state.js';
 import { anyStepHeld, editPad } from './step-edit.js';
 import { stepRecPad, stepRecPadRelease } from './step-rec.js';
@@ -65,6 +66,7 @@ export function seqNotePadPlayed(track: number, padNote: number, midiNote: numbe
         editPad(midiNote, vel);
         return;
     }
+    lentPlayed();
     heldPads.set(padNote, { track, pitch: midiNote });
     setHeldSet(track, heldChordPitches());
     /* Forward to the engine for recording capture. The UI already sounded the

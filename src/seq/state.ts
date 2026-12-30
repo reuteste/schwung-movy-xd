@@ -40,6 +40,7 @@ export interface SeqUiState {
     defaultQuant: number;    // set-level quantization default % (from `dquant=`)
     occ: Uint8Array;         // 256-bit step occupancy bitmap
     legs: Map<number, number>; // steps that tie or slide into the next note → LEG_* (from `legs=`)
+    lineHash: string;        // digest of a MONO track's line (`lh=`, seq/line.ts); '' = not told
     noteHash: string;        // digest of the watched clip's notes (`nh=`); '' = old engine
 
     /* loop mode */
@@ -180,6 +181,7 @@ function defaults(): SeqUiState {
         occ: new Uint8Array(32),
         legs: new Map<number, number>(),
         loopMode: false,
+        lineHash: '',
         noteHash: '',
         trackSelectHold: false,
         recording: false,

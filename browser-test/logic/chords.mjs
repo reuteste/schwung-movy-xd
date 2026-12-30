@@ -79,7 +79,7 @@ _log('\nTest: the engine plays chord pads');
         tt.setTrackType(t, 'mono');
         sent.length = 0;
         pr.syncPadRoute((k, v) => { if (k === 'padmap') sent.push(v); });
-        eq('MONO plays the lowest note', sent[0].split(',')[1 + 24], '60');
+        eq('MONO has pads of its own there', sent[0].split(',')[1 + 24], '-1');
         tt.resetTrackTypes();
         appState.shiftHeld = true;
         sent.length = 0;

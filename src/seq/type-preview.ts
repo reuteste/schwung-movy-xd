@@ -8,7 +8,9 @@
 import type { TrackType } from '../track/track-type.js';
 import { resolveType } from './type-picker-vm.js';
 import { C_BLACK, C_DARKGREY, trackColorDim } from './colors.js';
-import { padMapFor, keyboardState, chordSlotAt } from '../keyboard/state.js';
+import { padMapFor, keyboardState, chordSlotAt, keysLayoutOf } from '../keyboard/state.js';
+import { COLS, LAYOUT_LINE } from '../keyboard/layouts.js';
+import { monoPreviewColor } from './mono-colors.js';
 import { inScaleFor } from './scales.js';
 import { modeOf, sliceOf } from './audio-pad-grid.js';
 import { PAD } from './audio-pads.js';
@@ -27,8 +29,10 @@ export function typePreviewColor(i: number, track: number, ty: TrackType, autoDr
     }
     /* A chord pad has no single pitch (padMapFor gives -1), but it is a
      * playing pad: shown dim, not black, so a Chords layout still reads. */
-    if (chordSlotAt(track, i) >= 0) return C_DARKGREY;
-    const pitch = padMapFor(track)[i] ?? -1;
+    const layout = shown === 'mono' ? LAYOUT_LINE : keysLayoutOf(track);
+    if (chordSlotAt(track, i, layout) >= 0) return C_DARKGREY;
+    if (shown === 'mono' && i >= 2 * COLS) return monoPreviewColor(i);
+    const pitch = padMapFor(track, layout)[i] ?? -1;
     if (pitch < 0) return C_BLACK;
     if ((((pitch - keyboardState.rootPc) % 12) + 12) % 12 === 0) return trackColorDim(track);
     return inScaleFor(pitch, keyboardState.rootPc, keyboardState.scale) ? C_DARKGREY : C_BLACK;

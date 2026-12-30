@@ -4,7 +4,8 @@
  * mean both the musical root and the layout origin. */
 
 import { TRACK_COUNT } from '../track/ref.js';
-import { buildPadMap, chordRowCount, chordSlotOfPad, LAYOUT_CHORDS } from './layouts.js';
+import { trackIsMono } from '../track/track-type.js';
+import { buildPadMap, chordRowCount, chordSlotOfPad, LAYOUT_CHORDS, LAYOUT_LINE } from './layouts.js';
 
 export const OCT_MIN = 0;
 export const OCT_MAX = 8;   // base 96 + the tallest layout's reach stays < 127
@@ -47,16 +48,22 @@ export function resetChordSettings(): void {
     keyboardState.voicing = perTrack(0);
 }
 
-/** The layout of a track's pads: Chords is its own, the others are the Set's. */
-export function layoutOf(track: number): number {
+/** What LAYOUT says for a track: Chords is its own, the others are the Set's. */
+export function keysLayoutOf(track: number): number {
     return keyboardState.chordPads[track] ? LAYOUT_CHORDS : keyboardState.layout;
+}
+
+/** The layout of a track's pads: that one, but a MONO track has its own. */
+export function layoutOf(track: number): number {
+    return trackIsMono(track) ? LAYOUT_LINE : keysLayoutOf(track);
 }
 
 export function baseNoteFor(track: number): number {
     return keyboardState.octave[track & (TRACK_COUNT - 1)] * 12 + keyboardState.rootPc;
 }
 
-/* One-entry cache keyed by everything buildPadMap reads. Only the active
+/* One entry per layout (the SELECT TYPE preview asks for another than the pads
+ * have), keyed by everything else buildPadMap reads. Only the active
  * track's pads are ever drawn or played, and the LED loop asks for the map on
  * every tick (~205 Hz) — rebuilding 32 entries each time would be waste. The
  * key is what the map depends on rather than the track, so two tracks alike in it
@@ -64,32 +71,30 @@ export function baseNoteFor(track: number): number {
  * tick, and building a string to compare cost more than the rest of the pads.
  * The map is never written after it is built, so the same array is the same
  * mapping (track/pad-route.ts relies on it). */
-const cacheKey = { mode: -1, layout: -1, scale: -1, base: -1, rows: -1 };
-let cacheMap: Int16Array | null = null;
+interface Cached { mode: number; scale: number; base: number; rows: number; map: Int16Array; }
+const cache: (Cached | null)[] = [null, null, null, null];
 let builds = 0;
 
-export function padMapFor(track: number): Int16Array {
+export function padMapFor(track: number, layout = layoutOf(track)): Int16Array {
     const { mode, scale } = keyboardState;
     const base = baseNoteFor(track);
-    const layout = layoutOf(track);
     const rows = chordRowCount(keyboardState.chordRows[track]);
-    const k = cacheKey;
-    if (cacheMap === null || k.base !== base || k.layout !== layout || k.scale !== scale
-        || k.mode !== mode || k.rows !== rows) {
-        k.mode = mode; k.layout = layout; k.scale = scale; k.base = base; k.rows = rows;
-        cacheMap = buildPadMap(mode, layout, scale, base, rows);
+    let k = cache[layout] ?? null;
+    if (k === null || k.base !== base || k.scale !== scale || k.mode !== mode || k.rows !== rows) {
+        k = { mode, scale, base, rows, map: buildPadMap(mode, layout, scale, base, rows) };
+        cache[layout] = k;
         builds++;
     }
-    return cacheMap;
+    return k.map;
 }
 
 /** The chord slot pad `i` (0-31) is on in `track`'s layout and ROWS, or -1. */
-export function chordSlotAt(track: number, i: number): number {
-    return chordSlotOfPad(layoutOf(track), i, chordRowCount(keyboardState.chordRows[track]));
+export function chordSlotAt(track: number, i: number, layout = layoutOf(track)): number {
+    return chordSlotOfPad(layout, i, chordRowCount(keyboardState.chordRows[track]));
 }
 
 /** Test hook: how many times the map has actually been rebuilt. */
 export function padMapBuildCount(): number { return builds; }
 
 /** Test hook: drop the cache so a following build is guaranteed. */
-export function resetPadMapCache(): void { cacheMap = null; }
+export function resetPadMapCache(): void { cache.fill(null); }

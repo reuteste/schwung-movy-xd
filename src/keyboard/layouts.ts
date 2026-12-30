@@ -30,6 +30,10 @@ export const LAYOUT_INLINE = 1;
  * ALL (32, no keyboard). Slot 0 is the top row's left pad, so the first eight
  * stay where they were whatever ROWS is. */
 export const LAYOUT_CHORDS = 2;
+/* A MONO track's pads, in both modes: two rows of keys, as Piano or Inline has
+ * them, under two that shape the line (keyboard/mono-pads.ts), dead here. The
+ * TYPE decides it; LAYOUT does not offer it. */
+export const LAYOUT_LINE = 3;
 export const CHORD_ROWS_NAMES = ['1', '2', 'ALL'];
 const CHORD_ROWS = [1, 2, 4];
 /** Chord rows for a ROWS index. */
@@ -61,11 +65,14 @@ export function buildPadMap(mode: number, layout: number, scaleIdx: number, base
     const map = new Int16Array(PAD_COUNT);
     const degrees = (SCALES[scaleIdx] ?? SCALES[0]).degrees;
     const chords = layout === LAYOUT_CHORDS;
+    const line = layout === LAYOUT_LINE;
     if (chords) layout = LAYOUT_FOURTHS;
+    if (line) layout = LAYOUT_PIANO;     // = LAYOUT_INLINE
     for (let i = 0; i < PAD_COUNT; i++) {
         const row = (i / COLS) | 0;
         const col = i % COLS;
         if (chords && row >= ROWS - chordRows) { map[i] = -1; continue; }
+        if (line && row >= 2) { map[i] = -1; continue; }
         let pitch: number;
         if (mode === MODE_IN_KEY) {
             const step = layout === LAYOUT_INLINE ? degrees.length : KEY_ROW_STEP;
@@ -95,5 +102,5 @@ export function chordSlotOfPad(layout: number, padIdx: number, chordRows = 1): n
 
 /** True when the grid is the piano keyboard (its colouring rules differ). */
 export function isPianoLayout(mode: number, layout: number): boolean {
-    return mode === MODE_CHROMATIC && layout === LAYOUT_PIANO;
+    return mode === MODE_CHROMATIC && (layout === LAYOUT_PIANO || layout === LAYOUT_LINE);
 }

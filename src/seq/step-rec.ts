@@ -18,6 +18,7 @@ import {
     headReset, headStep, growModeOn, previewWanted, requestPreview, setHead,
     headWritten,
 } from './step-rec-head.js';
+import { lentTo } from './line-lent.js';
 import { flushPreview } from './step-rec-preview.js';
 import { occHasStep, occToggleStep, seqState } from './state.js';
 import { watchedTrack } from './watch.js';
@@ -33,9 +34,13 @@ let touched = false;         // anything at all happened during this hold
 let pressMs = 0;
 let chord: OpenChord | null = null;
 const heldPads = new Map<number, number>();   // padNote → pitch
+/* The step written last, until the head is moved by hand. */
+let written = -1;
 
 export function stepRecActive(): boolean { return active; }
 export function stepRecHead(): number { return headStep(); }
+/** The step the MONO pads are about: the one just written, else the head. */
+export function stepRecLast(): number { return !active ? -1 : written >= 0 ? written : headStep(); }
 export function stepRecGrowMode(): boolean { return growModeOn(); }
 export function stepRecPreviewPending(): boolean { return previewWanted(); }
 
@@ -57,6 +62,7 @@ export function stepRecDownAt(nowMs: number): boolean {
     touched = false;
     pressMs = nowMs;
     chord = null;
+    written = -1;
     heldPads.clear();
     headBegin();
     return true;
@@ -131,6 +137,8 @@ export function stepRecPad(padNote: number, pitch: number, vel: number): boolean
     // it, not on the later advance — otherwise the clip reads a full bar for as
     // long as the pad is held and the step row flashes under the finger.
     growTo(step);
+    lentTo(t, step, step);             // ACCENT, TIE, SHORT, ROLL held (MONO)
+    written = step;
     // Joining an already-tied chord means matching its length.
     if (chord.tieSteps > 0) {
         seqCmd(`slen ${t} ${step} ${step} ${pitch} ${(chord.tieSteps + 1) * TICKS_PER_STEP}`);
@@ -152,6 +160,26 @@ export function stepRecPadRelease(padNote: number): boolean {
     chord = null;
     advanceHead();
     return true;
+}
+
+/** The note before sounds on over the step the head is on, which moves on
+ *  (TIE on a MONO track). With the pad still down it is the arrow's tie. */
+export function stepRecHold(): void {
+    if (!active) return;
+    if (chord) { stepRecArrow(1); return; }
+    touched = true;
+    const t = watchedTrack(), step = headStep(), was = written;
+    beginEdit({
+        key: 'steprec:hold:' + t + ':' + step,
+        verb: 'TIE',
+        target: trackLabel(t) + ' STEP ' + (step + 1),
+        close: CLOSE.IMMEDIATE, seq: true,
+    });
+    seqCmd(`ltie ${t} ${step} 1`);
+    growTo(step);
+    endEdit();
+    advanceHead();
+    written = was;
 }
 
 /* Left/Right. With the chord still under the fingers they tie and untie it —
@@ -188,6 +216,7 @@ export function stepRecArrow(dir: number): boolean {
         chord = open;
         return true;
     }
+    written = -1;
     if (dir > 0) {
         advanceHead();
     } else {
@@ -221,6 +250,7 @@ export function stepRecStepTap(button: number): boolean {
     growTo(step);
     endEdit();
     setHead(step);
+    written = -1;
     return true;
 }
 

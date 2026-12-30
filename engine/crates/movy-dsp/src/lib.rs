@@ -1028,6 +1028,8 @@ impl Instance {
             "cblanes:step" => Some(self.engine.clipboard_lanes(false)),
             /* Fetched only when status `nh=` moves (engine/note_view.rs). */
             "notes" => Some(self.engine.note_view_list()),
+            /* A MONO track's steps, fetched when `lh=` moves (engine/line.rs). */
+            "line" => Some(self.engine.line_list()),
             /* AI MIDI: one track's clips, read once per AI request
              * (engine/ai_clip.rs). Per track so a full Set never nears
              * PQ_VALUE_CAP. */

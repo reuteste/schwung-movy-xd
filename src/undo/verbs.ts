@@ -12,7 +12,9 @@
 export const UNDOABLE_VERBS: string[] = [
     // step entry and note editing
     'tog', 'addp', 'del', 'evel', 'elen', 'enudge', 'etrn', 'slen',
-    'eprob', 'econd', 'einv', 'eleg',
+    'eprob', 'econd', 'einv', 'eleg', 'eroll',
+    // the line of a MONO track (engine/line.rs)
+    'ltie', 'lturn', 'ldice',
     // clip shape and clip-level edits
     'clen', 'cscl', 'ctr', 'cq', 'dbl', 'loop', 'ltog',
     'pst', 'aclip',

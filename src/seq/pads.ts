@@ -17,6 +17,8 @@ import { inScaleFor } from './scales.js';
 import { keyboardState, layoutOf, padMapFor, chordSlotAt } from '../keyboard/state.js';
 import { isPianoLayout } from '../keyboard/layouts.js';
 import { chordFilled } from '../keyboard/chords.js';
+import { isMonoPad, monoLight } from '../keyboard/mono-pads.js';
+import { monoColor } from './mono-colors.js';
 import { chordPadHeld, chordPadsSounding, chordRecActive } from '../keyboard/chord-pads.js';
 
 /** The pads have an octave for + and − to move: a melodic track's, and the keys
@@ -49,6 +51,7 @@ export function padColor(
         if (chordRecActive()) return C_WHITE;
         return chordFilled(track, slot) ? trackColor(track) : C_DARKGREY;
     }
+    if (isMonoPad(track, idx)) { const l = monoLight(idx, padNote); return monoColor(l.light, l.on); }
     const pitch = padMapFor(track)[idx] ?? -1;
     if (pitch < 0) return C_BLACK;
     if (isPlaying) return C_GREEN;

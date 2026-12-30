@@ -18,7 +18,7 @@
 
 import { seqState } from './state.js';
 import { appState } from '../app/state.js';
-import { keyboardState, layoutOf } from '../keyboard/state.js';
+import { keyboardState, keysLayoutOf } from '../keyboard/state.js';
 import { SCALE_NAMES } from './scales.js';
 import { MODE_NAMES, layoutNames, CHORD_ROWS_NAMES } from '../keyboard/layouts.js';
 import { VOICING_NAMES } from '../keyboard/key-chords.js';
@@ -103,7 +103,7 @@ const cells: VirtualCellSpec[] = [
     {
         key: 'layout', name: 'Pad Layout', shortName: 'LAYOUT', type: 'enum',
         options: () => layoutNames(keyboardState.mode),
-        get: () => String(layoutOf(activeTrack())),
+        get: () => String(keysLayoutOf(activeTrack())),
         set: (v) => applyLayoutIdx(asIndex(v)),
     },
     {

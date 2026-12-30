@@ -31,6 +31,14 @@ export function flushPreview(): void {
     watchingSince = -1;
 }
 
+/** One note heard for a moment: a step the MONO pads chose or changed. */
+export function pluck(track: number, pitch: number, vel: number, nowMs: number = Date.now()): void {
+    flushPreview();
+    portFor(noteDest(track)).sendMidi(MidiNoteOn, pitch, vel);
+    sounding.push({ track, pitch });
+    untilMs = nowMs + PREVIEW_MS;
+}
+
 export function previewTickAt(nowMs: number): void {
     if (sounding.length > 0 && nowMs >= untilMs) flushPreview();
     if (!previewWanted()) { watchingSince = -1; return; }
