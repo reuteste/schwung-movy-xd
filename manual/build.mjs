@@ -1,9 +1,9 @@
 // Writes manual/index.html from manual/page.html. Screens, lights and the picture of Move are drawn by Movy XD's own code (shots.mjs).
-//   {{screen NAME | what it shows}}   {{pads NAME | caption}}   {{panel NAME | what it shows}}   {{steps NAME | what it shows}}   {{do ... }}   {{controls}}
+//   {{screen NAME | what it shows}}   {{pads NAME | caption}}   {{panel NAME | what it shows}}   {{steps NAME | what it shows}}   {{light NAME}}   {{do ... }}   {{controls}}
 // NAME is a picture of shots.mjs or, for screens, a picture of the test suite (browser-test/screenshots/baseline).
 // Inside the text **bold** is a control and `X` is a word on the screen. A line in {{do}} is: control it belongs to | what to press | what happens.
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
-import { panel } from '../scripts/site/panel.mjs'; import { shoot, png, baseline, HERO } from './shots.mjs';
+import { panel } from '../scripts/site/panel.mjs'; import { shoot, png, baseline, led, HERO } from './shots.mjs';
 const here = (f) => new URL(f, import.meta.url), { screens, looks } = await shoot(), tmp = mkdtempSync(join(tmpdir(), 'manual-')), used = new Set();
 const esc = (t) => t.replace(/&(?!\w+;)/g, '&amp;').replace(/"/g, '&quot;'), plain = (t) => esc(t.replace(/[*`]/g, '')), rich = (t) => t.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`(.+?)`/g, '<samp>$1</samp>'), cut = (t) => t.split('|').map((x) => x.trim());
 const look = (n) => { if (!looks[n]) throw new Error('no picture called ' + n); used.add(n); return looks[n]; };
@@ -24,6 +24,7 @@ const LABELS = {
     'audio steps': rows((r, c) => c < 4 ? KIT(r, c) : [TRIPLETS, RIGHT, CUTS, MODES][r][c - 4]),
 };
 const SIDE = { session: ['Track 1', 'Track 2', 'Track 3', 'Track 4'], mixer: ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4'], chords: ['Chords', 'Keys', 'Keys', 'Keys'] };
+const { C_TIE, C_SLIDE, C_LOCK } = await import('../dist/esm/seq/colors.js'), LIGHTS = { tie: C_TIE, slide: C_SLIDE, lock: C_LOCK };
 const dark = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return r * .3 + g * .59 + b * .11 < 120; };
 function pads(n, caption) {
     const l = look(n).pads, t = LABELS[n], side = SIDE[n]; if (!t) throw new Error('no words for the pads of ' + n);
@@ -48,7 +49,7 @@ function controls() {
 }
 const make = (_, kind, rest) => {
     if (kind === 'do') return table(rest); if (kind === 'controls') return controls();
-    const [n, t = ''] = cut(rest); if (kind === 'screen') return screen(n, t); if (kind === 'pads') return pads(n, t); if (kind === 'panel') return move(n, t); if (kind === 'steps') return steps(n, t);
+    const [n, t = ''] = cut(rest); if (kind === 'screen') return screen(n, t); if (kind === 'pads') return pads(n, t); if (kind === 'panel') return move(n, t); if (kind === 'steps') return steps(n, t); if (kind === 'light') return `<i style="background:${led(LIGHTS[n])}"></i>`;
     throw new Error('what is ' + kind);
 };
 if (import.meta.url === `file://${encodeURI(process.argv[1])}`) {

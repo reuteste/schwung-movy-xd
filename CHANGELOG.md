@@ -33,6 +33,14 @@ far. Earlier work is summarised in the timeline below for context.
   channel aftertouch is not. While you press a note yourself, your finger wins
   over the clip. Steps you enter have no pressure, and there is no screen to edit
   it. A note longer than a bar is kept in coarser steps.
+- **The count-in is on the screen**, as a large number with a box for each beat. A
+  first take while the Set plays shows `NEXT BAR` until it starts. Touch a knob or
+  turn the jog wheel to have your page back.
+- **The chain as a row of pictures** while you turn the jog wheel, or rest a finger on
+  it, with the name of the chosen place in large letters. The master chain has the
+  same row. The module browser shows the picture of the module under the cursor.
+- **An audio track shows all its knobs** with their values under the recording. Hold a
+  step, and its locks are marked. Before, you had to touch a knob to see its value.
 - **More from a USB keyboard**: poly aftertouch, channel pressure and every
   controller now reach the selected track's MIDI effects and synth. Before, only
   notes, pitch bend and the mod wheel did. A controller that moves a macro does
@@ -47,6 +55,29 @@ far. Earlier work is summarised in the timeline below for context.
   from 12 ms to 0.2 ms in a Set with all 128 clips filled. When older steps had
   to go, the screen says `NO OLDER STEPS`.
 - Saving no longer turns the whole Set into text on the audio thread.
+- **One meaning for each colour of the lights.** What plays is green, what is selected
+  is white, what is muted is dark grey, on the pads, the steps, in Session and in the
+  mixer. A clip that waits for the next bar still flashes.
+  - Steps: a tie is amber, a slide magenta, and a step with locks and no note purple.
+    The playhead is dark green on an empty step. Hold a pad, and the steps with other
+    notes turn light grey.
+  - Drum pads: a voice without a note in the clip is light grey, and the selected pad
+    stays white while the clip plays it.
+  - **+** and **−** are dark on an audio track where the pads have no octave.
+- **Every list works the same way**: Sets, sounds, modules, files, backups, settings,
+  the track menu and the targets of a macro. The position is at the top right, a small
+  square marks what is loaded, and the bottom row says what a click does. **Shift** +
+  jog wheel jumps eight rows everywhere, knob 1 changes a value everywhere, and
+  **Capture** renames a Set and a sound.
+- A question before something is deleted, restored or unloaded has one form: click is
+  yes, Back or a turn of the jog wheel is no. Changing a track with a synth to `AUDIO`
+  now asks, because it unloads the synth and the MIDI effects.
+- **On the pages of a module a click lists its sections, and Shift + click swaps the
+  module**, as in the chain. It was the other way round.
+- **Shift + step closes the page it opened.**
+- **◀ and ▶ in Session go through the master chain** and are lit where they lead.
+- The page of an LFO or of `MIX` is named at the top left, where every other page has
+  its name.
 - **Screen, lights and knobs answer faster.** Movy XD no longer works everything out
   again while nothing changes. On the Move a pass of the screen and lights takes 1.8 ms
   instead of 2.7, and with the mixer open 2.9 ms instead of 4.9.
@@ -108,9 +139,10 @@ far. Earlier work is summarised in the timeline below for context.
   Restoring a backup waits up to 2.5 s for the scale, mutes and macros, and undoing a
   module swap waits longer for the module. Both gave up early.
 - Undo after restoring a backup no longer puts the notes from before over it.
+- **Shift** + click on `MIX` opened an empty list of modules.
 
 A Set with recorded pressure opens in 0.40.0 without it, and saving it there
-loses the pressure. Engine 0.157.0.
+loses the pressure. Engine 0.158.0.
 
 ## [0.40.0] — 2026-12-29
 

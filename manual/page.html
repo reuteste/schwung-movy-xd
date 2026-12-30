@@ -104,9 +104,9 @@ Power button | The **power button** | Asks `Power off?`. Click the **jog wheel**
 
 <section id="start"><div class="in"><h2>Quick start</h2>
 <ol class="first">
-<li><div><h3>Load a synth</h3><p>Movy XD opens on track 1 of a new Set. The screen shows one place of the track's chain at a time. Turn the **jog wheel** to `SYNTH`, click it, choose a synth from the list and click again. Click once more to open its pages, then play the pads and turn the knobs.</p></div>{{screen browse_view | The list of installed synths}}</li>
+<li><div><h3>Load a synth</h3><p>Movy XD opens on track 1 of a new Set. Turn the **jog wheel**, and the screen shows the places of the track in a row. Go to `SYNTH`, click it, choose a synth from the list and click again. Click once more to open its pages, then play the pads and turn the knobs.</p></div>{{screen browse_view | The list of installed synths}}</li>
 <li><div><h3>Choose a key</h3><p>**Shift** + **step 5** opens the Set page. Turn knob 4, `ROOT`, and knob 5, `KEY`, for example to A and Minor. The root now has the track's colour, the other notes of the key are grey. **Back** closes the page.</p></div>{{screen page_setparams | The Set page with tempo, swing, root and key}}</li>
-<li><div><h3>Record a part</h3><p>Press **Rec**. Movy XD counts in one bar, then records what you play. The clip grows a bar at a time. Press **Rec** again, and the clip goes on playing. **Play** stops it.</p></div>{{screen note_view_bass | A bass line in Loop view}}</li>
+<li><div><h3>Record a part</h3><p>Press **Rec**. The screen counts down four beats, then Movy XD records what you play. The clip grows a bar at a time. Press **Rec** again, and the clip goes on playing. **Play** stops it.</p></div>{{screen note_view_bass | A bass line in Loop view}}</li>
 <li><div><h3>Add drums</h3><p>Press the second **track button** and load a drum module, such as 8W8. Tap the pads until you find the bass drum. The last pad you pressed is white. Tap **steps** 1, 5, 9 and 13, then choose another pad and give it other steps.</p></div>{{screen drums | 8W8 with the page of the high tom}}</li>
 <li><div><h3>Lock a knob</h3><p>Go back to track 1. Hold a **step** that has a note and turn a **knob**. The value is for this step only, and you hear it when the step plays.</p></div>{{screen lock | Step 7 is held, and the cutoff is locked at 57}}</li>
 <li><div><h3>Leave something to chance</h3><p>Hold the step again and turn the **jog wheel** to the left until the screen says `STEP`. Turn knob 3, `PROB`, to `60%`. The step now plays about three times in five.</p></div>{{screen step page | The page of the held step, with a chance of 60 percent}}</li>
@@ -118,15 +118,16 @@ Power button | The **power button** | Asks `Power off?`. Click the **jog wheel**
 <section id="tracks"><div class="in"><h2>Tracks and sounds</h2>
 <div class="two"><div>
 <p>There are 16 tracks in four groups of four. The **track buttons** reach the four tracks of one group. For the others, see <a href="#session">Session</a>.</p>
-<p>Each track is a chain of seven places: `MIDI FX 1`, `MIDI FX 2`, `SYNTH`, `FX 1`, `FX 2`, `LFO` and `MIX`. The first five hold Schwung modules. Notes run through the places in this order, so an arpeggiator in `MIDI FX 2` plays the chords that `MIDI FX 1` makes. The bar below the header shows where you are.</p>
+<p>Each track is a chain of seven places: `MIDI FX 1`, `MIDI FX 2`, `SYNTH`, `FX 1`, `FX 2`, `LFO` and `MIX`. The first five hold Schwung modules. Notes run through the places in this order, so an arpeggiator in `MIDI FX 2` plays the chords that `MIDI FX 1` makes.</p>
 {{do
 Track buttons | A **track button** | Selects the track. Hold it to look at a track, and let go to come back.
-Jog wheel | In the chain, turn the **jog wheel** | Goes from place to place.
+Jog wheel | In the chain, turn the **jog wheel** | Goes from place to place. The screen shows all of them in a row, until you let go of the wheel or touch a knob. Resting a finger on the wheel for a second does the same.
 Jog wheel | In the chain, click the **jog wheel** | Opens the pages of the module, or the browser if the place is empty.
-Shift | In the chain, **Shift** + click | Opens the browser to replace the module. `NONE` empties the place.
+Shift | In the chain or on a module's pages, **Shift** + click | Opens the browser to replace the module. `NONE` empties the place.
 Jog wheel | In the browser, turn and click the **jog wheel** | Chooses and loads. The small square marks the module that is loaded. **Back** cancels. **Undo** brings the old module back, with its settings.
+Shift | In any list, **Shift** + turn the **jog wheel** | Jumps eight rows.
 }}
-</div><div class="stackd">{{screen chain_empty | An empty place of the chain}}<p class="small">An empty place. Click to add a module.</p>{{screen chain | The synth's place in the chain, with its first page of knobs}}{{screen browse_view | The browser: Forge is loaded, Hera is under the cursor}}</div></div>
+</div><div class="stackd">{{screen chain_row | The places of a chain in a row, with the synth Plaits chosen}}<p class="small">The chain while you turn the jog wheel. A `+` is an empty place.</p>{{screen chain | The synth's place in the chain, with its first page of knobs}}{{screen browse_view | The browser: Forge is loaded, Hera is under the cursor}}</div></div>
 <h3 id="pages">Pages of knobs</h3>
 <div class="two"><div>
 <p>Every module shows its parameters eight at a time, one for each knob. Envelopes, filters and samples are drawn as pictures.</p>
@@ -134,12 +135,12 @@ Jog wheel | In the browser, turn and click the **jog wheel** | Chooses and loads
 Knobs | Touch a **knob** | Shows its full name and value.
 Knobs | Turn a **knob** | Changes the value. With **Shift** in fine steps.
 Jog wheel | In the pages, turn the **jog wheel** | Next or previous page.
-Shift | In the pages, **Shift** + click | Lists the sections of the module. Turn and click to jump to one.
+Jog wheel | In the pages, click the **jog wheel** | Lists the sections of the module. Turn and click to jump to one.
 Knobs | On a page of presets, turn **knob 1** | Loads one preset after the other. With **Shift** a whole bank at once, if the module has banks. **Undo** brings back what you had.
 Jog wheel | Touch a **knob** with a list, click the **jog wheel** | Shows the whole list.
 Jog wheel | Hold a **knob** with a file, click the **jog wheel** | Opens the file browser, for samples, wavetables and SoundFonts. Many modules play the file under the cursor. Folders have an icon, and `..` goes up.
 Jog wheel | Hold a **knob** that says `CLK OPEN`, click the **jog wheel** | Opens a screen of the module's own, such as the slice editor of Breakbeat. **Back** goes one level out, **Shift** + the **jog wheel** leaves at once.
-Jog wheel | Rest a finger on the **jog wheel** | After a second the screen says what a click does here.
+Jog wheel | In the pages, rest a finger on the **jog wheel** | After a second the screen says what a click does here.
 }}
 </div><div class="stackd">{{screen page_config_filter | A page with an envelope and a filter curve}}{{screen page_enum_list | The options of a parameter as a list}}{{screen file_browse | The file browser}}</div></div>
 <h3 id="drums">Drum modules</h3>
@@ -150,20 +151,21 @@ Pads | On a drum track, press a **pad** | Plays the voice and selects it, for th
 Shift | On a drum track, **Shift** + **pad** | Selects the voice without playing it.
 Mute | On a drum track, **Mute** + **pad** | Mutes the voice in all clips of the track. You can still play it by hand. With **Shift** it is solo.
 }}
-</div><div class="stackd">{{pads drums | A kit with up to 16 voices. White: the selected voice. A pad is green while it sounds and grey while it is muted.}}</div></div>
+</div><div class="stackd">{{pads drums | A kit with up to 16 voices. White: the selected voice. Light grey: a voice without a note in the clip. A pad is green while it sounds and dark grey while it is muted.}}</div></div>
 <h3 id="type">Track menu</h3>
 <div class="two"><div>
 {{do
 Shift | **Shift** + **track button** | Opens the menu of this track. Turn and click the **jog wheel**, **Back** closes it.
+Knobs | In the track menu, turn **knob 1** | Changes the row that is chosen, without a click.
 }}
 <dl class="knobs"><dt>TYPE</dt><dd>What the track is, see below.</dd><dt>NOTES TO</dt><dd>Plays the synth of another track instead of its own, so several tracks can share one synth or one drum kit. The clips, the speed and the mute stay with each track. `OWN` goes back.</dd><dt>SAVE SOUND</dt><dd>Saves the whole chain with all settings and both LFOs, a drum kit with its samples. Type a name, or take the one you are offered.</dd><dt>LOAD SOUND</dt><dd>Your saved sounds, see below.</dd><dt>FREEZE</dt><dd>Records the track to save processing power, see <a href="#freeze">Freeze</a>.</dd><dt>PRESSURE</dt><dd>What the synth hears when you press a pad harder while you hold it. `POLY` sends it for the note under your finger, `CHANNEL` for all notes of the track, `OFF` not at all. The synth decides what it does with it, and some do nothing. Try `CHANNEL` if `POLY` has no effect.</dd><dt>INPUT</dt><dd>On <a href="#audio">audio tracks</a>, with `IN GAIN` and `MONITOR`.</dd></dl>
 <h3>Track types</h3>
 <p>While you turn through the types, the pads show dimly what they would become.</p>
-<dl class="knobs"><dt>AUTO</dt><dd>A drum track if the synth has drum voices, otherwise a keyboard.</dd><dt>INSTR</dt><dd>Always a keyboard.</dd><dt>DRUM</dt><dd>Always drums. A synth without drum voices gets 16 pads, and pad 1 plays C1.</dd><dt>MONO</dt><dd>One note at a time, for basses and leads. A chord plays its lowest note.</dd><dt>AUDIO</dt><dd>Records and plays audio. The synth and the MIDI effect are unloaded.</dd></dl>
+<dl class="knobs"><dt>AUTO</dt><dd>A drum track if the synth has drum voices, otherwise a keyboard.</dd><dt>INSTR</dt><dd>Always a keyboard.</dd><dt>DRUM</dt><dd>Always drums. A synth without drum voices gets 16 pads, and pad 1 plays C1.</dd><dt>MONO</dt><dd>One note at a time, for basses and leads. A chord plays its lowest note.</dd><dt>AUDIO</dt><dd>Records and plays audio. The synth and the MIDI effects are unloaded, but Movy XD asks you first.</dd></dl>
 <h3 id="sounds">Loading a sound</h3>
 {{do
 Jog wheel | In `LOAD SOUND`, rest on a sound | Loads it for you to try, with the pads or a running clip. Click keeps it, **Back** gives you the old sound back.
-Shift | In `LOAD SOUND`, **Shift** + click | Renames the sound.
+Capture | In `LOAD SOUND`, **Capture** | Renames the sound.
 Delete | In `LOAD SOUND`, **Delete**, then click | Deletes the sound. **Undo** cannot bring it back. Tracks that use it keep their own copy.
 }}
 <p>A new sound replaces the chain. Clips, automation, level, pan and sends stay.</p>
@@ -200,12 +202,13 @@ Delete | **Delete** + **chord pad** | Clears the pad.
 <dl class="knobs"><dt>ROWS</dt><dd>`1`, `2` or `ALL` rows of chords, for 8, 16 or 32 chords</dd><dt>SOURCE</dt><dd>`USER`: your own chords. `KEY`: one chord on each note of the key, made for you. They move with `ROOT` and `KEY` and cannot be edited.</dd><dt>VOICING</dt><dd>For `KEY`: `TRIAD`, `7TH`, `SUS2`, `SUS4`, `9TH` or `POWER`. With more rows, each row has the next one.</dd></dl>
 </div><div class="stackd">{{pads chords | Five chords of a track in A minor. The first is held (green), and its notes are white on the keys below. Dim pads are free.}}</div></div>
 <h3 id="keyboard">MIDI keyboard</h3>
-<p>Connect a keyboard to Move's USB-A port. It plays the selected track on any MIDI channel, and you can record with it. On a drum track, C1 plays pad 1, C#1 pad 2 and so on. The pitch wheel is recorded, but not on a drum track. The mod wheel, pedals, aftertouch and the other controls of the keyboard only play. They reach the MIDI effects and the synth of the track, but a control that moves a <a href="#macros">macro</a> does only that. MIDI clock is ignored.</p>
+<p>Connect a keyboard to Move's USB-A port. It plays the selected track on any MIDI channel, and you can record with it. On a drum track, C1 plays pad 1, C#1 pad 2 and so on. The pitch wheel is recorded, but not on a drum track, and so is poly aftertouch. The mod wheel, pedals, channel aftertouch and the other controls of the keyboard only play. They reach the MIDI effects and the synth of the track, but a control that moves a <a href="#macros">macro</a> does only that. MIDI clock is ignored.</p>
 </div></section>
 
 <section id="steps"><div class="in"><h2>Steps and clips</h2>
 {{steps playing | The sixteen step lights while a clip plays}}
-<ul class="lights"><li><i style="background:#fff"></i>White: a note</li><li><i style="background:#ff3f32"></i>Track colour: a note that ties or slides into the next</li><li><i style="background:#43ff1f"></i>Green: playing now, red while recording</li><li><i style="background:#742619"></i>Dim track colour: no note</li><li><i style="background:#262626"></i>Dark: outside the loop</li></ul>
+<ul class="lights"><li><i style="background:#fff"></i>White: a note</li><li>{{light tie}}Amber: a note that ties into the next</li><li>{{light slide}}Magenta: a note that slides into the next</li><li>{{light lock}}Purple: no note, but locks</li><li><i style="background:#43ff1f"></i>Green: playing now, dark green on an empty step, red while recording</li><li><i style="background:#742619"></i>Dim track colour: no note</li><li><i style="background:#262626"></i>Dark: outside the loop</li></ul>
+<p class="small">Hold a **pad**, and the steps with other notes turn light grey. What stays white has the note of this pad.</p>
 <p>The 16 steps are one bar of the clip, and each step is a sixteenth note. On a drum track they show only the selected voice.</p>
 <div class="two"><div>
 {{do
@@ -321,13 +324,14 @@ Knobs | On `MACRO`, hold a **knob**, move a knob of your MIDI controller | The c
 <section id="recording"><div class="in"><h2>Recording</h2>
 <div class="two"><div>
 {{do
-Rec | **Rec** | Records what you play and the knobs you turn. If nothing plays yet, one bar is counted in. If the Set plays, a new clip starts with the next bar, and a clip with notes records at once. Press it again to stop recording.
+Rec | **Rec** | Records what you play, how hard you press the pads, and the knobs you turn. If nothing plays yet, one bar is counted in. If the Set plays, a new clip starts with the next bar, and a clip with notes records at once. Press it again to stop recording.
 Capture | **Capture** | Keeps what you just played without recording. The button is lit when there is something to keep. Only notes, not knobs.
 Delete | Hold **Delete**, press **Capture** | Forgets what you just played.
 }}
+<p>The screen shows the beats that are left before a recording starts. Touch a knob or turn the **jog wheel** to see your page instead.</p>
 <p>A recording into an empty clip grows bar by bar. Set `REC LEN` on the <a href="#setpage">Set page</a> to 1, 2, 4, 8 or 16 bars, and the clip has this length from the start. It loops, and each pass adds to the last.</p>
 <p>If you use **Capture** on an empty clip while nothing plays, Movy XD guesses the tempo. Turn the **jog wheel** to choose between three of them, and press any other button to go on.</p>
-</div><div class="stackd">{{screen capture_select | Three tempos after Capture}}</div></div>
+</div><div class="stackd">{{screen count_in_4 | Four beats before the recording starts}}{{screen capture_select | Three tempos after Capture}}</div></div>
 <h3 id="steprec">Step recording</h3>
 <div class="two"><div>
 <p>Enter notes one after the other, without playing in time. Playback has to be stopped.</p>
@@ -354,11 +358,11 @@ Jog wheel | On the waveform, click the **jog wheel** | Opens the file browser to
 </div><div class="stackd">{{screen audio loop | A recorded loop of two bars}}</div></div>
 <h3>Settings of the clip</h3>
 <div class="two"><div>
-<p>The knobs stand on two pages. The **jog wheel** turns from one to the other.</p>
-<dl class="knobs"><dt>GAIN</dt><dd>&minus;24 to +12 dB</dd><dt>PITCH</dt><dd>Half steps, with **Shift** in cents. Without `WARP` a higher pitch is also faster.</dd><dt>REVERSE</dt><dd>Plays backwards</dd><dt>START, LENGTH</dt><dd>Which part of the recording plays, in sixteenths, with **Shift** in bars</dd><dt>MODE</dt><dd>What the notes of the clip do, see below</dd><dt>WARP</dt><dd>`OFF`: the tempo changes the pitch, as on tape. `BEATS` keeps the pitch and suits drums. `TEXTURE` keeps it too and suits chords and voices.</dd><dt>GRAIN</dt><dd>For `TEXTURE`: the size of the grains, with **Shift** how much they are scattered, `FLUX`</dd><dt>SENS</dt><dd>For `HITS`: 1 finds only the loudest hits, 9 the quiet ones too</dd></dl>
+<p>The knobs stand on two pages, `PLAY` and `SETUP`, below the picture of the recording. The **jog wheel** turns from one to the other. A knob that shows `-` does nothing in this mode.</p>
+<dl class="knobs"><dt>GAIN</dt><dd>&minus;24 to +12 dB</dd><dt>PITCH</dt><dd>Half steps, with **Shift** in cents. Without `WARP` a higher pitch is also faster.</dd><dt>REV</dt><dd>Plays backwards</dd><dt>START, LEN</dt><dd>Which part of the recording plays, in sixteenths, with **Shift** in bars</dd><dt>MODE</dt><dd>What the notes of the clip do, see below. `SHOT` is `ONE-SHOT`.</dd><dt>WARP</dt><dd>`OFF`: the tempo changes the pitch, as on tape. `BEATS` keeps the pitch and suits drums. `TEXT`, for texture, keeps it too and suits chords and voices.</dd><dt>GRAIN</dt><dd>For `TEXT`: the size of the grains, with **Shift** how much they are scattered, `FLUX`</dd><dt>SENS</dt><dd>For `HITS`: 1 finds only the loudest hits, 9 the quiet ones too</dd></dl>
 <h3>Modes</h3>
 <dl class="knobs"><dt>LOOP</dt><dd>Repeats the part. A note makes it jump to another place for as long as the note lasts.</dd><dt>ONE-SHOT</dt><dd>Plays the part once, or as a keyboard if the clip has notes. C3 is the original pitch.</dd><dt>STEPS</dt><dd>Cuts the part into 16 equal slices, one on each pad, and sequences them like drums.</dd><dt>HITS</dt><dd>The same, but cut where the hits are.</dd></dl>
-</div><div class="stackd">{{screen audio_clip_view | A clip that plays only a part of its recording}}<p class="small">The solid part plays.</p>{{screen audio steps | A recording cut into 16 slices}}</div></div>
+</div><div class="stackd">{{screen audio_clip_view | A clip that plays only a part of its recording}}<p class="small">The solid part plays. The knob you touch is on white.</p>{{screen audio_steps_view | A recording cut into slices, with the locks of the sixth}}<p class="small">A step is held: the dots mark its locks.</p></div></div>
 <h3>The pads of an audio track</h3>
 <div class="two"><div>
 {{do
@@ -369,7 +373,7 @@ Pads | In the other modes, hold a lower **pad** on the right and one on the left
 Pads | On an audio track, press a **pad** in the top row on the right | Changes the mode.
 Pads | On an audio track, press a **pad** in the second row on the right | Halves or doubles the part, with **Shift** by four. `ALL` is the whole recording, `REV` plays it backwards.
 Rec | On an audio track with a recording, **Rec** | Records notes: slices, keys or jumps.
-Knobs | On an audio track, hold a **step**, turn `GAIN`, `PITCH` or `REVERSE` | Locks it on this step. The other knobs cannot be locked here.
+Knobs | On an audio track, hold a **step**, turn `GAIN`, `PITCH` or `REV` | Locks it on this step. The other knobs cannot be locked here.
 }}
 </div><div class="stackd">{{pads audio loop | `LOOP`: 16 slices on the left, the first one plays. On the right the modes, the length, and the eighths of the part.}}{{pads audio steps | `STEPS`: slice 5 plays, slice 1 is selected. On the right the speeds for repeating.}}</div></div>
 </div></section>
@@ -381,17 +385,18 @@ Note/Session | **Note/Session** | Changes between the track and Session. Hold it
 Pads | In Session, press a **pad** | Launches the clip at the next bar, or at once if nothing plays. An empty pad stops the track and selects this place for a new clip.
 Steps | In Session, press a **step** | Goes to one of the 16 tracks. Hold it for a quick look.
 Steps | Hold **Note/Session**, press a **step** | The same from anywhere. You can go on to other tracks while you hold it.
+Arrows | In Session, **◀** / **▶** | Goes through the places of the master chain.
 + and − | In Session, **+** / **−** | The next four tracks: **−** towards 13 to 16, **+** back towards 1 to 4.
 Copy | In Session, hold **Copy**, press a **pad**, then others | Copies the clip. On another track its automation goes to the same knobs. What that track does not have is left out.
 Delete | In Session, hold **Delete**, press a **pad** | Deletes the clip.
 }}
-<p>The screen shows the <a href="#master">master chain</a>.</p>
-</div><div class="stackd">{{pads session | One row for each of the four tracks. A clip that plays pulses white.}}</div></div>
+<p>The screen shows the <a href="#master">master chain</a>. A pad in the colour of its track has a clip, and a dark grey one is muted.</p>
+</div><div class="stackd">{{pads session | One row for each of the four tracks. A clip that plays pulses green, the selected one is white, and one that waits for the next bar flashes.}}</div></div>
 <h3 id="mute">Mute and solo</h3>
 {{do
 Mute | **Mute** | Mutes the track, or lets it play again.
 Mute | Hold **Mute**, press a **track button** | Mutes this track.
-Mute | Hold **Mute**, press a **step** | Mutes one of the 16 tracks, from any view. Muted tracks are dim.
+Mute | Hold **Mute**, press a **step** | Mutes one of the 16 tracks, from any view. Muted tracks are dark grey.
 Shift | **Shift** with **Mute** | Solo instead of mute, in all three cases. Only one track can be solo. After it, your mutes are as before.
 }}
 {{steps mute map | While Mute is held, the steps are the 16 tracks. Tracks 3 and 9 are muted.}}
@@ -481,7 +486,6 @@ Track buttons | With versions on the screen, hold a **track button** | Shows the
 <p>A Set holds everything: tracks, clips, songs, the mixer and all effects. Movy XD has its own list of Sets and saves by itself.</p>
 {{do
 Shift | **Shift** + **step 1** | Opens the list of Sets. Turn and click to open one, or `NEW SET`. **Back** closes the list.
-Shift | In the list of Sets, **Shift** + turn the **jog wheel** | Jumps eight rows.
 Capture | In the list of Sets, **Capture** | Renames the Set.
 Copy | In the list of Sets, **Copy** | Makes a copy of the Set.
 Delete | In the list of Sets, **Delete**, then click | Deletes the Set. It goes to a Trash folder on Move.
@@ -522,7 +526,8 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td><a href="#chords">Chord pads</a></td><td>Save your own chords on the pads, or let Movy XD make them from the key.</td></tr>
 <tr><td><a href="#steppage">More for each step</a></td><td>Pitch, tie, slide and pitch bend for melodic tracks, next to the velocity, length, chance and condition that Movy has. The pitch wheel of a MIDI keyboard is recorded.</td></tr>
 <tr><td><a href="#tracks">Second MIDI effect</a></td><td>A track has two places for MIDI effects, one after the other.</td></tr>
-<tr><td><a href="#type">Pressure</a></td><td>Pressing a pad harder reaches the synth, and so do the aftertouch, the pedals and the controls of a MIDI keyboard.</td></tr>
+<tr><td><a href="#type">Pressure</a></td><td>Pressing a pad harder reaches the synth and is recorded with the note. The aftertouch, the pedals and the controls of a MIDI keyboard reach the synth too.</td></tr>
+<tr><td><a href="#recording">Count-in on the screen</a></td><td>The beats before a recording, in large numbers.</td></tr>
 <tr><td><a href="#macros">Macros</a></td><td>Eight knobs that each move up to eight parameters on any tracks, also from a MIDI controller.</td></tr>
 <tr><td><a href="#sounds">Saved sounds</a></td><td>Save the chain of a track under a name, and load it on any track in any Set. You hear a sound before you choose it.</td></tr>
 <tr><td><a href="#stems">Stems</a></td><td>Record every track to a WAV file of its own.</td></tr>
@@ -538,6 +543,11 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td>A note played just before the end of the loop can make the clip a bar longer.</td><td>It goes on the first step of the loop.</td></tr>
 <tr><td>Link does not start on AbletonOS 3.16.</td><td><a href="#link">Link</a> works there.</td></tr>
 <tr><td>Each screen has a header and hints of its own.</td><td>All of them share one look. The tab at the top left says where you are: the number of the track, `MASTER`, or the name of the menu.</td></tr>
+<tr><td>The chain shows one place at a time.</td><td>While you turn the **jog wheel**, it is a <a href="#tracks">row of pictures</a>.</td></tr>
+<tr><td>On a module's pages, a click opens the browser and **Shift** + click lists the sections.</td><td>The <a href="#pages">click lists the sections</a>, and **Shift** + click opens the browser, as in the chain.</td></tr>
+<tr><td>A page that you open with **Shift** + **step** is closed with **Back**.</td><td>The <a href="#controls">same press</a> closes it too.</td></tr>
+<tr><td>In Session, **◀** and **▶** move the steps you cannot see.</td><td>They go through the <a href="#session">master chain</a>.</td></tr>
+<tr><td>A clip that plays pulses white, and what is muted is a little darker.</td><td>What plays is green, what is selected is white, and what is muted is dark grey, on all pads and steps. Ties, slides and locks have <a href="#steps">colours of their own</a>.</td></tr>
 <tr><td>The module browser is a list in small letters.</td><td>It has four <a href="#tracks">large rows</a> beside a picture of the place, and marks the module that is loaded.</td></tr>
 <tr><td>The Clip page has four knobs, and Loop view shows the notes.</td><td>The <a href="#clippage">Clip page</a> also shows the steps of the clip, and <a href="#loop">Loop view</a> has dotted lines for the bars.</td></tr>
 <tr><td>Made for Schwung 1.9.4.</td><td>Made for Schwung 1.12.0. It is a module of its own, with <a href="#movy">its own Sets</a>.</td></tr>
@@ -548,6 +558,7 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <section id="controls"><div class="in"><h2>All controls</h2>
 <h3 style="margin-top:0">Shift + step</h3>
 <ol class="fn"><li><b>1</b><a href="#sets">Sets</a></li><li><b>2</b><a href="#settings">Settings</a></li><li><b>3</b><a href="#clippage">Clip page</a></li><li><b>4</b><a href="#mixer">Mixer</a></li><li><b>5</b><a href="#setpage">Set page</a></li><li><b>6</b><a href="#steps">Metronome on, off</a></li><li><b>7</b><a href="#setpage">Set page</a></li><li class="no"><b>8</b></li><li><b>9</b><a href="#setpage">Set page</a></li><li><b>10</b><a href="#pads">Full velocity</a></li><li class="no"><b>11</b></li><li><b>12</b><a href="#cpu">Processing power</a></li><li><b>13</b><a href="#stems">Stems</a></li><li><b>14</b>Hold: <a href="#generators">Variation, New Clip</a></li><li><b>15</b><a href="#steps">Double the clip</a>, hold: <a href="#generators">Smart Double</a></li><li><b>16</b><a href="#quantize">Quantize</a>, hold: <a href="#generators">Smart Quantize</a></li></ol>
+<p>The same press closes the page again, and so does **Back**.</p>
 <h3>By button</h3>
 <div class="find"><label for="find">Find</label><input id="find" type="search" placeholder="copy, mute, chord" autocomplete="off"><span id="hits" class="small" role="status" style="margin:0"></span></div>
 <div class="cols" id="list">{{controls}}</div>
@@ -568,6 +579,7 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td>`STEMS: NO CLIP TO EXPORT`</td><td>Select a clip on the tracks you want, then try again.</td></tr>
 <tr><td>`STEMS: NOT ENOUGH SPACE`<br>`DISK FULL`</td><td>Stems need at least 1 GB free on Move. Copy old ones to the computer and delete them on Move.</td></tr>
 <tr><td>`STEMS: 12 BLOCKS LOST`</td><td>Move could not write fast enough. The files have short silences there, but still fit together. Record again with fewer tracks.</td></tr>
+<tr><td>`SET NOT SAVED`</td><td>Move could not write the Set, for example because it is full. Movy XD keeps your changes and tries again every few seconds. Make some space, and the message goes.</td></tr>
 <tr><td>`NOT ENOUGH MEMORY TO RECORD`</td><td>Freeze or empty a track with a big synth, then record again.</td></tr>
 <tr><td>`NOT A WAV OR AIFF FILE`<br>`CAN'T READ THIS FILE`</td><td>Convert the file to a normal WAV file on the computer.</td></tr>
 <tr><td>`CANNOT LOAD THIS SET`</td><td>The file of the Set is damaged. Click the **jog wheel** to start with an empty one, then look for an older version in the <a href="#backups">backups</a>. The damaged file is kept.</td></tr>
@@ -589,7 +601,7 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <li>Stems end when you stop, so a reverb that rings on is cut off.</li>
 <li>The count-in is always one bar.</li>
 <li>From a MIDI keyboard: notes, pitch bend, aftertouch and controls, but no clock. All channels play as one, so an MPE keyboard cannot bend each note on its own.</li>
-<li>The pressure of pads and keys is not recorded.</li>
+<li>There is no screen to edit recorded pressure. Steps you enter have none.</li>
 <li>Note repeat works only on audio tracks.</li>
 <li>The tracks play only while Movy XD is open.</li></ul>
 </div></section>

@@ -23,7 +23,7 @@ export const baseline = (name) => { const p = PNG.sync.read(read(`browser-test/s
  * colour is shown at full value; the dim partners movy pairs with them are shown dim. */
 const HEX = {}, constants = new URL('src/shared/constants.mjs', process.env.SCHWUNG ? `file://${process.env.SCHWUNG}/` : new URL('../schwung/', root));
 for (const m of readFileSync(constants, 'utf8').matchAll(/(\d+)(?: :)? +#([0-9A-F]{6})/g)) HEX[m[1]] ??= m[2];
-const DIM = new Set([6, 8, 26, 66, 71, 77, 80, 81, 86, 96, 103, 109]);
+const DIM = new Set([6, 71, 77, 81, 85, 103, 109]);
 export function led(i) {
     if (!i) return '#262626';
     if (i === 124) return '#4a4a4a';
@@ -75,6 +75,7 @@ export async function shoot() {
     const zero = () => new Array(16).fill(0);
     const resetKeys = () => Object.assign(keyboardState, { rootPc: 9, scale: 1, mode: 0, layout: 0, chordPads: zero(), chordRows: zero(), chordSource: zero(), voicing: zero() });
     const occ = (...steps) => { const b = new Uint8Array(32); steps.forEach((s) => { b[s >> 3] |= 0x80 >> (s & 7); }); return Buffer.from(b).toString('hex'); };
+    const voices = (...p) => p.reduce((m, n) => m | 1n << BigInt(n), 0n).toString(16).padStart(32, '0');
     const st = (o) => { engine.status = { ...engine.status, ...o }; run(12); };
     const CC = { JOG: 14, CLICK: 3, BACK: 51, SESSION: 50, LOOP: 58, MUTE: 88, SHIFT: 49, KNOB: 71, REC: 86 }, hold = (i) => midi(0x90, 16 + i, 127), let_go = (i) => midi(0x80, 16 + i, 0);
     const none = { hlen: 0, hnotes: '', hvel: 0, hgate: 0, hprob: 100, hcond: '1:1', hinv: 0 };
@@ -82,12 +83,12 @@ export async function shoot() {
     const SESSION = '1f.1.-.1,0b.1.-.1,1d.0.-.0,16.2.-.2,03.0.-.0,01.0.-.0,07.1.-.1,01.0.-.0';
 
     const reload = (t) => { appState.trackModels[t][2].reload(); run(40); };
-    stage({ reload, st, CC, hold, let_go, none, SESSION, ...{ engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types } });
+    stage({ reload, st, voices, CC, hold, let_go, none, SESSION, ...{ engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types } });
     return { screens, looks };
 }
 
 function stage(s) {
-    const { reload, st, CC, hold, let_go, none, midi, press, release, tap, keep, run, start, occ, keyboardState, chords, types, engine, SESSION } = s;
+    const { reload, st, voices, CC, hold, let_go, none, midi, press, release, tap, keep, run, start, occ, keyboardState, chords, types, engine, SESSION } = s;
     /* the picture on top: step 7 is held and knob 1 turned, on the first page of OB-Xd */
     start(dumped('obxd')); st({ len: 16, occ: occ(0, 3, 6, 10, 12) });
     tap(CC.CLICK); run(20); keep('synth');
@@ -109,12 +110,12 @@ function stage(s) {
     start(dumped('obxd')); keep('keys');
     keyboardState.layout = 1; keep('piano'); keyboardState.mode = 1; keyboardState.layout = 0; keep('in key'); keyboardState.layout = 1; keep('inline');
     keyboardState.chordPads[0] = 1; [[57, 60, 64], [53, 57, 60], [48, 52, 55, 59], [55, 59, 62], [50, 53, 57, 60]].forEach((c, i) => chords.setChord(0, i, c)); midi(0x90, 92, 110); keep('chords'); midi(0x80, 92, 0); run(6);
-    start(dumped('8w8')); tap(42); reload(1); run(300); midi(0x90, 76, 100); midi(0x80, 76, 0); run(8); st({ len: 16, occ: occ(0, 4, 8, 12) }); keep('drums');
+    start(dumped('8w8')); tap(42); reload(1); run(300); midi(0x90, 76, 100); midi(0x80, 76, 0); run(8); st({ len: 16, occ: occ(0, 4, 8, 12), vox: voices(36, 38, 40, 42, 43) }); keep('drums');
     start(dumped('dr32')); midi(0x90, 68, 100); midi(0x80, 68, 0); run(8); keep('drums 32');
 
     /* the step row */
-    start(dumped('obxd')); st({ len: 32, lstart: 0, play: 1, step: 4, occ: occ(0, 3, 6, 7, 10, 14), legs: '6.7' }); keep('playing');
-    st({ len: 48, lstart: 16, step: 36, legs: '' }); tap(CC.LOOP); midi(0x90, 17, 127); midi(0x80, 17, 0); keep('loop'); tap(CC.LOOP);
+    start(dumped('obxd')); st({ len: 32, lstart: 0, play: 1, step: 4, occ: occ(0, 3, 6, 7, 10, 14), legs: '6.10s', plk: occ(3, 12) }); keep('playing');
+    st({ len: 48, lstart: 16, step: 36, legs: '', plk: '' }); tap(CC.LOOP); midi(0x90, 17, 127); midi(0x80, 17, 0); keep('loop'); tap(CC.LOOP);
     st({ play: 0, mute: '0010000010000000' }); press(CC.MUTE); hold(2); let_go(2); run(300); keep('mute map'); release(CC.MUTE); run(4);
     st({ mute: '0000000000000000', play: 1, sess: SESSION }); tap(CC.SESSION); run(300); keep('session');
     press(CC.LOOP); midi(0x90, 16, 127); midi(0x80, 16, 0); midi(0x90, 18, 127); midi(0x80, 18, 0); st({ song: '0:0,1,1,2' }); keep('scenes'); release(CC.LOOP); run(5); st({ song: '-' });
@@ -123,7 +124,7 @@ function stage(s) {
     /* an audio track: a drum loop of two bars, as a LOOP clip and cut into sixteen STEPS */
     start(dumped('obxd')); types.setTrackType(0, 'audio');
     engine.params['audpk_0_0'] = '32:' + Array.from({ length: 128 }, (_, i) => { const d = i % 16, h = [1, .35, .8, .5, 1, .3, .9, .6][i >> 4]; return Math.round(255 * Math.max(.05, h * Math.exp(-d / 5))).toString(16).padStart(2, '0'); }).join('');
-    st({ sess: '01.0.-.0' + ',00.-.-.0'.repeat(15), len: 32, occ: occ(), play: 1, step: 5, acl: '0,0,0,0,0,0,60,20,0,32,-1,16,5', audp: 5 }); run(40); keep('audio loop');
+    st({ sess: '01.0.-.0' + ',00.-.-.0'.repeat(15), len: 32, occ: occ(), play: 1, step: 5, pos: 130, acl: '0,0,0,0,0,0,60,20,0,32,-1,16,5', audp: 5 }); run(40); keep('audio loop');
     st({ len: 16, step: 6, occ: occ(0, 4, 7, 10, 12), acl: '0,0,0,2,0,0,60,20,0,32,4,16,5' }); run(40); keep('audio steps');
 }
 
