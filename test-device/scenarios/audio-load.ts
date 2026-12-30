@@ -8,6 +8,8 @@
  *   A2 with every filter on, resonant and moving, the work stays inside a block
  *      and no block comes late
  *   A3 so it does with the shortest slices and the tracks played by hand
+ *   A4 a short slice with LOOP on sounds for as long as its pad is held, on all
+ *      sixteen at once, inside a block, and ends when it is let go
  */
 import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -118,4 +120,23 @@ scenario('audio-load', async (t) => {
     t.note('work', `short slices repeated ${say(short)}`);
     t.check('slices', 'so do short slices on all sixteen',
         short.avg < CEILING_US && short.late <= off.late, { expected: `< ${CEILING_US} us`, actual: say(short) });
+
+    // ── A4 ───────────────────────────────────────────────────────────────────
+    const peaks = async (): Promise<number[]> => {
+        await t.tx.engineGet('chpeak');         // what sounded before is not asked
+        await t.tx.frames(60);
+        return (await t.tx.engineGet('chpeak')).split(',').map((v) => Number(v) || 0);
+    };
+    await cmd(['stop', ...all((n) => `aclip ${n} 17 1`)]);
+    await cmd(all((n) => `ahit ${n} 0 100`));
+    const looped = await work();
+    const held = await peaks();
+    await cmd(all((n) => `ahit ${n} 0 0`));
+    await t.tx.frames(200);
+    const after = await peaks();
+    t.note('work', `8 ms slices going round ${say(looped)}`);
+    t.check('loop', 'sixteen held slices go round inside a block, and end when let go',
+        looped.avg < CEILING_US && looped.late <= off.late && held.length >= 16
+        && held.slice(0, 16).every((v) => v > 100) && after.slice(0, 16).every((v) => v < 30),
+        { expected: `< ${CEILING_US} us, held > 100, after < 30`, actual: `${say(looped)}; held ${held.join(',')}; after ${after.join(',')}` });
 }, { needs: 'testbus', optIn: 'a measurement: fills all sixteen tracks' });
