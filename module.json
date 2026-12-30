@@ -1,7 +1,7 @@
 {
     "id": "movy-xd",
     "name": "Movy XD",
-    "version": "0.43.1",
+    "version": "0.44.0",
     "author": "reuteste (fork of Movy by megadake)",
     "description": "16-track sequencer + Elektron-style knob UI, with audio tracks, macros and stems. A fork of Movy",
     "component_type": "tool",
