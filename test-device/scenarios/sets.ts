@@ -14,6 +14,7 @@
  *   S1 the page opens on the open Set; a whole fast spin moves the cursor
  *   S2 the edit buttons are dark on [NEW] and lit on a Set
  *   S3 [NEW] makes a dated Set and opens it
+ *   S3b an LFO of the Set before does not follow into it, and is back at S11
  *   S4 Capture opens the keyboard on a generated two-word name (dated Set)
  *   S5 …with every movy button but Back dark under it
  *   S6 OK renames the Set to it
@@ -78,12 +79,25 @@ scenario('sets', async (t) => {
     await cursorTo(0);
 
     // ── S3: [NEW] ───────────────────────────────────────────────────────────
+    /* An LFO on a track of the Set being left: it must stay behind (S3b). */
+    const at = `ch${fixture.chainEntries().find((e) => e.comp === 'synth')?.track}:lfo1:`;
+    const lfo = async () => (await Promise.all(['enabled', 'target', 'target_param']
+        .map((k) => t.tx.engineGet(at + k).catch(() => '')))).join(',');
+    const setLfo = async (on: string, target: string, param: string) => {
+        for (const [k, v] of [['enabled', on], ['target', target], ['target_param', param]]) await t.tx.engineSet(at + k, v);
+    };
+    const wantLfo = '1,synth,morph';
+    await setLfo('1', 'synth', 'morph');
+    const lfoHome = await lfo();
     await dev.tap.jog();
     const l1 = await libUntil('a new Set made and opened', (l) => !!l.made && l.made !== l0.made && l.cur === l.made);
     const made = l1.made;
     await ready();
     t.check('new-is-dated', '[NEW] makes a dated Set and opens it', DATED.test(await nameOf(made) ?? ''),
         { expected: 'YYYY-MM-DD_NN', actual: String(await nameOf(made)) });
+    const lfoNew = await lfo();
+    t.check('lfo-stays-behind', "a new Set does not get the LFO of the Set before", lfoHome === wantLfo && lfoNew === '0,,',
+        { expected: `${wantLfo} there, "0,," here`, actual: `${lfoHome} there, "${lfoNew}" here` });
 
     // ── S4-S6: rename through the real keyboard ─────────────────────────────
     await openPage();
@@ -150,6 +164,9 @@ scenario('sets', async (t) => {
     await dev.tap.jog();
     await libUntil('the fixture Set reopened', (l) => l.cur === home);
     await ready();
+    const lfoBack = await lfo();
+    t.check('lfo-comes-back', 'and its own Set still has it', lfoBack === wantLfo, { expected: wantLfo, actual: lfoBack });
+    await setLfo('0', '', '');
     const l5 = await libUntil('the empty copy dropped', (l) => !l.rows.some((r) => r.id === copy));
     t.check('empty-dropped', 'leaving the empty copy drops it, and the fixture Set is open', l5.cur === home,
         { expected: `${home} open, no ${copy}`, actual: JSON.stringify({ cur: l5.cur, rows: l5.rows.map((r) => r.id) }) });

@@ -29,6 +29,16 @@ pub(crate) const LFO_KEYS: [&str; 11] = [
 ];
 const LFO_COUNT: usize = 2;
 
+/* Each field of `LFO_KEYS` as a chain nobody has touched has it. The rate
+ * alone is 0 there and refuses to go below 0.1: 1 Hz is what the first ON
+ * makes of that 0. */
+const LFO_DEFAULTS: [&str; 11] = ["0", "0", "0", "1.0", "0", "0", "0", "0", "", "", "0"];
+
+/// Both LFOs back to those of a new chain, as `(lfoN:key, value)` writes.
+pub(crate) fn lfo_defaults() -> impl Iterator<Item = (String, &'static str)> {
+    (1..=LFO_COUNT).flat_map(|n| LFO_KEYS.iter().zip(LFO_DEFAULTS).map(move |(k, v)| (format!("lfo{n}:{k}"), v)))
+}
+
 /// A chain's two LFOs as a nested document, or "" when both are idle.
 ///
 /// Nested rather than joined by a separator because a target name is arbitrary

@@ -750,6 +750,17 @@ impl ChainSlots {
         for l in self.auto_lanes.iter_mut() {
             l.iter_mut().for_each(|t| *t = LaneTarget::None);
         }
+        /* And the LFOs, of every track and of the master. They live in the
+         * chain, which stays when its modules change, and a Set writes only
+         * the ones it has: those of the previous Set went on in this one and
+         * were saved into it (the user's Sets, 2026-12-30). Now, before any
+         * load or preset: letting go of a target writes the value the LFO was
+         * moving back into the module still there. */
+        for inst in self.slots.iter_mut().chain(std::iter::once(&mut self.master.inst)).flatten() {
+            for (key, val) in crate::chain_state::lfo_defaults() {
+                inst.set_param(&key, val);
+            }
+        }
         let mut gone: Vec<(usize, String)> = Vec::new();
         for (slot, comps) in self.desired.iter().enumerate() {
             for (component, _) in comps {
@@ -4623,6 +4634,10 @@ mod tests {
 #[cfg(test)]
 #[path = "serialize_job_tests.rs"]
 mod serialize_job_tests;
+
+#[cfg(test)]
+#[path = "lfo_set_tests.rs"]
+mod lfo_set_tests;
 
 #[cfg(test)]
 #[path = "stem_golden_tests.rs"]
