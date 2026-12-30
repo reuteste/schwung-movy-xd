@@ -8,6 +8,13 @@
 
 #include "glitch_log.h"
 
+/* A module that hangs (chain_away.rs): `chain 5: did not come back (…)`, and
+ * how it ended. Its other lines, one per load, stay out. */
+static int hung_chain(const char *text) {
+    return !strncmp(text, "chain ", 6) && (strstr(text, ": did not come back")
+        || strstr(text, ": back after") || strstr(text, ": given up, loading"));
+}
+
 int glitch_log_keeps(const char *text) {
     if (!text) return 0;
     /* The UI's lines arrive through console.log as "[movy] ..." (src/log.ts). */
@@ -16,9 +23,9 @@ int glitch_log_keeps(const char *text) {
         || !strncmp(text, "=== movy-host ", 14) || !strncmp(text, "seq: loaded set ", 16)
         || !strncmp(text, "page ready ck=", 14) || !strncmp(text, "audio: fork ", 12)
         /* Faults that were caught: an engine panic (faults.rs), a UI
-         * exception (ui_js.c), a module that hung (render_pool.rs), the saver. */
+         * exception (ui_js.c), a module that hung, the saver. */
         || !strncmp(text, "movy-dsp: PANIC", 15) || !strncmp(text, "EXCEPTION in ", 13)
-        || !strncmp(text, "render pool: helper", 19) || !strncmp(text, "set: a job of the saver panicked", 32)
+        || !strncmp(text, "render pool: a helper", 21) || hung_chain(text) || !strncmp(text, "set: a job of the saver panicked", 32)
         || !strncmp(text, "set: the saver thread was gone", 30) || !strncmp(text, "set: save failed", 16);
 }
 

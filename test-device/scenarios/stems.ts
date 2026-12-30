@@ -22,6 +22,7 @@ import { SSH_OPTS } from '../ssh.js';
 import { until } from '../wait.js';
 
 const run = promisify(execFile);
+const SECOND = 6;
 const NAME = 'movy-test-stems';
 const DIR = `/data/UserData/movy-xd/exports/${NAME}`;
 
@@ -38,9 +39,19 @@ scenario('stems', async (t) => {
     await dev.open(probe);
     await t.tx.frames(300);
     await ssh(`rm -rf ${DIR}`);
-    t.need.register(async () => { await t.tx.engineSet('unstems', ''); await ssh(`rm -rf ${DIR}`); });
-    await t.tx.engineSet('cmd', 'stop;clipsel 0 0;tog 0 0 60 100;tog 0 8 67 100;clipsel 1 0;tog 1 4 48 100');
-    await t.tx.frames(60);
+    t.need.register(async () => {
+        await t.tx.engineSet('unstems', '');
+        await t.tx.engineSet('cmd', `clipdel ${SECOND} 0`);
+        await t.tx.engineSetQueued(`ch${SECOND}:synth:module`, '');
+        await ssh(`rm -rf ${DIR}`);
+    });
+    /* A silent track gets no file, and the fixture's drum track has no
+     * samples: a second synth beside its first track. */
+    const line = `chain ${SECOND}: synth = obxd`, had = (await dev.logLines(line)).length;
+    await t.tx.engineSetQueued(`ch${SECOND}:synth:module`, 'obxd');
+    await until(t.tx, 'the second synth', () => dev.logLines(line), (v) => v.length > had, { within: 4000, every: 120 });
+    await t.tx.engineSet('cmd', `stop;clipsel 0 0;clipsel ${SECOND} 0;tog ${SECOND} 0 48 100;tog ${SECOND} 10 55 100`);
+    await t.tx.frames(200);
 
     const names = Array.from({ length: 16 }, (_, i) => [`Track ${i + 1}`, String(3 + i)]).concat([['', ''], ['', ''], ['', '']]);
     const was = field(await status(), 'stme');

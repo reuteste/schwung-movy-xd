@@ -344,3 +344,16 @@ fn a_send_that_hangs_after_the_tracks_takes_only_itself() {
     assert_eq!(block(&mut slots), 8000);
     assert!(!one.twice.load(SeqCst) && !two.twice.load(SeqCst));
 }
+
+/// host/glitch_log.c keeps what is worth knowing weeks later by its wording,
+/// so the wording here and there has to be the same (it was not, once: found on
+/// the box, 2026-12-30).
+#[test]
+fn the_glitch_log_keeps_the_lines_a_hanging_module_writes() {
+    let filter = include_str!("../../../../host/glitch_log.c");
+    let here = include_str!("chain_away.rs");
+    for text in ["render pool: a helper", ": did not come back", ": back after", ": given up, loading"] {
+        assert!(filter.contains(&format!("\"{text}")), "{text}: not in the filter");
+        assert!(here.contains(text), "{text}: not logged any more");
+    }
+}

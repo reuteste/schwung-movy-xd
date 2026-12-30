@@ -41,6 +41,10 @@ int main(void) {
           && glitch_log_keeps("[movy] page ready ck=lfo ms=40"), "launch, set load and page open give the context");
     CHECK(glitch_log_keeps("movy-dsp: PANIC in movy-saver: x at a.rs:1") && glitch_log_keeps("EXCEPTION in tick: TypeError")
           && glitch_log_keeps("set: save failed: disk full"), "a fault that was caught is still known weeks later");
+    CHECK(glitch_log_keeps("render pool: a helper missed its deadline")
+          && glitch_log_keeps("chain 5: did not come back (movy-hang), left out until it does")
+          && glitch_log_keeps("chain 5: back after 5752 ms") && glitch_log_keeps("chain 5: given up, loading a new one")
+          && !glitch_log_keeps("chain 5: synth = obxd"), "a module that hung is named, a load is not");
     CHECK(!glitch_log_keeps("[movy] perf_ipc calls/tick=0.5") && !glitch_log_keeps("audio: tid 1") && !glitch_log_keeps(NULL),
           "the rest of the log is not");
 
