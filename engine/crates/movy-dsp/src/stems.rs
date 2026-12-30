@@ -11,8 +11,9 @@
 //! scene every track plays its clip from the top; the take starts on that first
 //! downbeat and lasts two passes of the scene's longest clip, the shorter ones
 //! looping alongside; then the transport stops. Before the next scene (Gap) it
-//! is selected, the last one rings out unrecorded, and the writer closes its
-//! files, so no scene has the tail of another and none loses a block to the disk.
+//! is selected, the last one rings out unrecorded (RingOut), and the writer
+//! closes its files, so no scene has the tail of another and none loses a block
+//! to the disk.
 //!
 //! Status: ` stm=<phase>:<seconds>:<dropped blocks>:<export %|->` (phase `-`
 //! off, `a` arming, `w` waiting for the downbeat, `r` recording or between
@@ -24,14 +25,18 @@
 use std::path::PathBuf;
 
 use crate::stem_ring::{Header, STEM_CHANNELS};
-use crate::stem_tap::StemTap;
+use crate::stem_tap::{StemTap, LOUD};
 use crate::stem_writer::{Arm, Reply, Scene, Writer};
 
 const SCENES: usize = seq_core::track::CLIPS_PER_TRACK;
-/// Between scenes: this long without a sound (in parts of a second) and the
-/// last one has rung out; after so many seconds the next starts anyway.
-const QUIET_PARTS: u64 = 5;
-const RING_OUT_SECS: u64 = 5;
+/// Between scenes, in seconds: the longest wait for the last one to ring out,
+/// how often it has to have got quieter for that, and the longest wait for
+/// what the next one needs.
+const RING_OUT_SECS: u64 = 30;
+const FALL_SECS: u64 = 3;
+const READY_SECS: u64 = 5;
+/// Quieter: the peak fell to this part of what it was.
+const FALLEN: f32 = 0.8;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Phase {
@@ -56,6 +61,36 @@ pub enum Step {
     Over,
 }
 
+/// What still sounds before a scene, block by block. It has rung out after a
+/// second, or two beats if they are longer, without a sound: the next repeat of
+/// an echo is waited for. As long as it gets quieter it has RING_OUT_SECS. What
+/// does not, like a synth that drones without a note, is part of every scene.
+#[derive(Debug, Clone, Copy, Default)]
+struct RingOut {
+    frames: u64,
+    quiet: u64,
+    /// The peak of these FALL_SECS, and of those before.
+    peak: f32,
+    before: f32,
+    over: bool,
+}
+
+impl RingOut {
+    fn block(&mut self, level: f32, frames: u64, rate: u64, bpm_x100: u32) {
+        let span = self.frames / (rate * FALL_SECS);
+        self.frames += frames;
+        self.quiet = if level > LOUD { 0 } else { self.quiet + frames };
+        self.peak = self.peak.max(level);
+        let drones = self.frames / (rate * FALL_SECS) > span && {
+            let (was, is) = (self.before, std::mem::take(&mut self.peak));
+            self.before = is;
+            was > 0.0 && is > LOUD && is > was * FALLEN
+        };
+        let two_beats = rate * 12_000 / bpm_x100.max(1) as u64;
+        self.over |= drones || self.quiet >= rate.max(two_beats) || self.frames >= rate * RING_OUT_SECS;
+    }
+}
+
 /// An export's scenes and where it is.
 #[derive(Debug, Clone, Copy, Default)]
 struct Export {
@@ -65,10 +100,9 @@ struct Export {
     now: usize,
     /// It has played: until its files are closed it is silent.
     started: bool,
-    /// In a gap: the scene is selected; frames since, and frames of silence.
+    /// In a gap: the scene is selected; what sounds since.
     selected: bool,
-    waited: u64,
-    quiet: u64,
+    ring: RingOut,
 }
 
 impl Export {
@@ -141,11 +175,6 @@ pub fn downbeat_in(t0: f64, t1: f64, frames: u32, ticks_per_bar: f64) -> Option<
 }
 
 impl StemCtl {
-    #[cfg(test)]
-    pub fn phase(&self) -> Phase {
-        self.phase
-    }
-
     fn note(&mut self, code: &'static str, stems: u32, drops: u64) {
         self.event = (self.event.0.wrapping_add(1), code, stems, drops);
     }
@@ -189,12 +218,12 @@ impl StemCtl {
         let rate = self.rate as u64;
         let Some(x) = self.export.as_mut().filter(|_| self.phase == Phase::Gap) else { return Step::None };
         if !x.selected {
-            (x.selected, x.waited, x.quiet) = (true, 0, 0);
+            (x.selected, x.ring) = (true, RingOut::default());
             self.selected = true;
             return Step::Select(x.scenes[x.now].0);
         }
-        let over = x.quiet >= rate / QUIET_PARTS && ready || x.waited >= rate * RING_OUT_SECS;
-        if !over || !tap.ring().is_some_and(|r| r.scenes_kept()) {
+        let ready = ready || x.ring.frames >= rate * READY_SECS;
+        if !x.ring.over || !ready || !tap.ring().is_some_and(|r| r.scenes_kept()) {
             return Step::None;
         }
         (x.started, x.selected) = (true, false);
@@ -260,7 +289,7 @@ impl StemCtl {
         if self.phase != Phase::Off && self.phase != Phase::Rec {
             self.poll(tap);
         }
-        let loud = tap.listen(self.phase == Phase::Gap);
+        let level = tap.listen(self.phase == Phase::Gap);
         match self.phase {
             Phase::Waiting if playing => {
                 if let Some(pre) = downbeat_in(t0, t1, frames, seq_core::TICKS_PER_BAR as f64) {
@@ -289,8 +318,7 @@ impl StemCtl {
                 ended = true;
             }
             Phase::Gap => if let Some(x) = &mut self.export {
-                x.waited += frames as u64;
-                x.quiet = if loud { 0 } else { x.quiet + frames as u64 };
+                x.ring.block(level, frames as u64, self.rate as u64, bpm_x100);
             },
             _ => {}
         }
@@ -371,6 +399,31 @@ mod tests {
         assert_eq!(downbeat_in(383.5, 384.5, 128, bar), Some(64));
         assert_eq!(downbeat_in(383.9999999, 384.9999999, 128, bar), Some(0), "a float's width early is the bar");
         assert_eq!(downbeat_in(5.0, 5.0, 128, bar), None, "stopped");
+    }
+
+    /// Seconds until it is over, for a peak that is `level` at each second.
+    fn rings(bpm: u32, level: impl Fn(f64) -> f64) -> f64 {
+        let mut r = RingOut::default();
+        while !r.over {
+            r.block(level(r.frames as f64 / 44_100.0) as f32, 128, 44_100, bpm * 100);
+        }
+        r.frames as f64 / 44_100.0
+    }
+
+    #[test]
+    fn a_scene_waits_until_the_last_one_has_rung_out() {
+        let near = |got: f64, want: f64| assert!((got - want).abs() < 0.02, "{got} s, not {want}");
+        near(rings(120, |_| 0.0), 1.0);
+        near(rings(40, |_| 0.0), 3.0);
+        /* The tail the Move had: still 82 after five seconds. */
+        near(rings(120, |s| 82.0 * 0.41f64.powf(s - 5.0)), 5.0 + (82.0f64 / 8.0).ln() / -(0.41f64.ln()) + 1.0);
+        /* An echo each 0.9 s, silent between: its last loud repeat, then the second. */
+        let echo = |s: f64| if s % 0.9 < 0.05 { 8000.0 * 0.5f64.powf((s / 0.9).floor()) } else { 0.0 };
+        near(rings(120, echo), 9.0 * 0.9 + 0.05 + 1.0);
+        /* A long reverb gets its time, a drone does not, and nothing holds an export up for good. */
+        assert!((14.0..30.0).contains(&rings(120, |s| 20_000.0 * 0.6f64.powf(s))));
+        near(rings(120, |_| 3000.0), 6.0);
+        near(rings(120, |s| 20_000.0 * 0.9f64.powf(s)), 30.0);
     }
 
     #[test]

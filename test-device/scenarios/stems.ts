@@ -8,7 +8,8 @@
  *   S2 the folder holds the Live Set, its project folder, and a WAV a track
  *   S3 every file the Live Set names is there, at its full length
  *   S4 every pattern is a looping clip in the Session, inside its file, in the
- *      row of its scene, and the selection is what it was
+ *      row of its scene
+ *   S5 the selected clips are what they were
  */
 import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -57,12 +58,13 @@ scenario('stems', async (t) => {
     await t.tx.frames(200);
 
     const names = Array.from({ length: 16 }, (_, i) => [`Track ${i + 1}`, String(3 + i)]).concat([['', ''], ['', ''], ['', '']]);
-    const was = field(await status(), 'stme');
+    const before = await status(), was = field(before, 'stme');
     await t.tx.engineSet('stemsx', ['1', DIR, NAME, ...names.flat()].join('\t'));
     const end = await until(t.tx, 'the export to end', async () => field(await status(), 'stme'), (v) => v !== was,
         { within: 24000, every: 100 }).catch(() => '');
     const [, code, stems, drops] = end.split(':');
     t.note('export', end);
+    const sess = field(await status(), 'sess');
     t.check('ends', 'the export ends by itself, without a dropped block',
         code === 'done' && Number(stems) >= 2 && drops === '0', { expected: '<n>:done:<stems>:0', actual: end || 'nothing' });
 
@@ -91,4 +93,6 @@ scenario('stems', async (t) => {
         session === wavs.length && !xml.includes('<Events><AudioClip ') && loops.length === session && loops.every(([a, b]) => a > 0 && b === 2 * a)
         && (xml.match(/<Name Value="Scene [13]"\/>/g) ?? []).length === 2,
         { expected: `${wavs.length} clips, each loop as long as what is before it`, actual: `${session} clips, loops ${loops.map((l) => l.join('-')).join(', ')}` });
+    t.check('selection', 'the selected clips are what they were, not those of the last scene',
+        sess !== '' && sess === field(before, 'sess'), { expected: field(before, 'sess'), actual: sess });
 }, { optIn: 'writes an export to the box' });

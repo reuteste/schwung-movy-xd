@@ -23,7 +23,8 @@ far. Earlier work is summarised in the timeline below for context.
   Sets sound the same.
 - **An export takes all patterns.** It plays every scene of the Set, one after another,
   where it only took the selected clip of each track. With more than one scene each has
-  its own files, `01 Bass - scene 2.wav`. Your selection stays as it was.
+  its own files, `01 Bass - scene 2.wav`. Between two scenes it waits until reverb and
+  echo have rung out. Your selection stays as it was.
 - **Exported patterns are clips in the Session View.** The Live Set of an export has a row
   for every scene, and in it the pattern of every track as a looping clip, where it was
   one long clip in the Arrangement. The loop is the second pass, with the reverb and delay

@@ -20,7 +20,8 @@ pub struct StemWav {
     written: u64,
     patched_at: u64,
     /// Any sample that was not 0: an empty stem is deleted at the end.
-    pub heard: bool,
+    /// The loudest sample so far, 0 to 32768.
+    pub peak: u16,
 }
 
 fn header(rate: u32, data: u32) -> [u8; 44] {
@@ -44,13 +45,13 @@ impl StemWav {
     pub fn create(path: &Path, rate: u32) -> std::io::Result<Self> {
         let mut file = File::create(path)?;
         file.write_all(&header(rate, 0))?;
-        Ok(StemWav { path: path.to_path_buf(), file, buf: Vec::with_capacity(BATCH), written: 0, patched_at: 0, heard: false })
+        Ok(StemWav { path: path.to_path_buf(), file, buf: Vec::with_capacity(BATCH), written: 0, patched_at: 0, peak: 0 })
     }
 
     /// Append interleaved stereo samples.
     pub fn push(&mut self, samples: &[i16], rate: u32) -> std::io::Result<()> {
         for &s in samples {
-            self.heard |= s != 0;
+            self.peak = self.peak.max(s.unsigned_abs());
             self.buf.extend_from_slice(&s.to_le_bytes());
         }
         if self.buf.len() >= BATCH {
@@ -116,7 +117,7 @@ mod tests {
         let src: Vec<i16> = (0..BATCH as i32).map(|i| (i % 2000 - 1000) as i16).collect();
         w.push(&src, 44100).unwrap();
         w.silence(10, 44100).unwrap();
-        assert!(w.heard);
+        assert!(w.peak > 0);
         w.close(44100).unwrap();
         let (rate, got) = crate::freeze_files::decode_wav(&std::fs::read(&p).unwrap()).unwrap();
         assert_eq!(rate, 44100);

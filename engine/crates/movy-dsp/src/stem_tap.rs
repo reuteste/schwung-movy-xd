@@ -20,13 +20,13 @@ pub struct StemTap {
     /// Tapping this block (`begin` ran with a ring).
     on: bool,
     want_master: bool,
-    /// Between an export's scenes: nothing is recorded, but is anything heard?
+    /// Between an export's scenes: nothing is recorded, but how loud is it?
     listening: bool,
-    loud: bool,
+    level: f32,
 }
 
-/// About -72 dB: quieter than this a tail has rung out.
-const LOUD: f32 = 8.0;
+/// About -72 dB: nobody hears what is not louder than this.
+pub const LOUD: f32 = 8.0;
 
 // The raw slot pointer is only held between `begin` and `end` on one thread.
 unsafe impl Send for StemTap {}
@@ -74,16 +74,17 @@ impl StemTap {
         }
     }
 
-    /// Listen for what still rings, or stop to. Answers whether the block
-    /// since the last call was loud.
-    pub fn listen(&mut self, on: bool) -> bool {
+    /// Listen for what still rings, or stop to. Answers the peak since the
+    /// last call.
+    pub fn listen(&mut self, on: bool) -> f32 {
         self.listening = on;
-        std::mem::take(&mut self.loud)
+        std::mem::take(&mut self.level)
     }
 
     #[inline]
     fn heed(&mut self, src: &[i16], g: f32) {
-        self.loud = self.loud || src.iter().any(|&s| (s as f32 * g).abs() > LOUD);
+        let peak = src.iter().fold(0, |p, s| s.unsigned_abs().max(p));
+        self.level = self.level.max(peak as f32 * g);
     }
 
     #[inline]
@@ -209,14 +210,15 @@ mod tests {
         let mut tap = StemTap::default();
         tap.attach(ring.clone(), true);
         tap.track(0, &[900; 256], &TrackMix::default());
-        assert!(!tap.listen(true), "not asked before");
+        assert_eq!(tap.listen(true), 0.0, "not asked before");
         tap.track(0, &[4; 256], &TrackMix::default());
-        assert!(!tap.listen(true), "rung out");
+        assert_eq!(tap.listen(true), 4.0);
         tap.track(0, &[900; 256], &TrackMix { muted: true, ..TrackMix::default() });
-        assert!(!tap.listen(true), "nobody hears a muted track");
+        assert_eq!(tap.listen(true), 0.0, "nobody hears a muted track");
         tap.ret(1, &[-900; 256], 0.5);
-        assert!(tap.listen(true));
-        assert!(!tap.listen(false), "each block by itself");
+        tap.track(0, &[-7; 256], &TrackMix::default());
+        assert_eq!(tap.listen(true), 450.0, "the loudest of all");
+        assert_eq!(tap.listen(false), 0.0, "each block by itself");
         assert!(ring.peek().is_none());
     }
 }

@@ -145,26 +145,29 @@ fn every_scene_has_files_of_its_own_and_a_row_in_the_set() {
     let mut t = Take::new(&a, 44_100);
     /* Two passes of one step at 120 BPM: 11025 frames; of two: 22050. */
     for i in 0..87 {
-        t.block(&block(i, &[(0, 5), (CH_MASTER, 5)]));
+        /* Keys has no clip here: what nobody hears is no stem. */
+        t.block(&block(i, &[(0, 5), (2, 8), (CH_MASTER, 5)]));
     }
     t.end_scene();
     for i in 0..173 {
-        t.block(&block(i, &[(0, 6), (2, 9), (CH_MASTER, 15)]));
+        /* Neither has track 2, but it sounds. */
+        t.block(&block(i, &[(0, 6), (1, 400), (2, 7), (CH_MASTER, 413)]));
     }
     let done = t.finish(0);
-    assert_eq!((done.code, done.stems), ("done", 2), "two tracks, however many files");
+    assert_eq!((done.code, done.stems), ("done", 3), "three tracks, however many files");
     let first = wav(&dir.join("01 Bass_Sub - scene 1.wav"));
     let third = wav(&dir.join("01 Bass_Sub - scene 3.wav"));
     assert_eq!((first.len(), first[0], third.len(), third[0]), (87 * 256, 5, 173 * 256, 6), "each from its own top");
     assert!(!dir.join("03 Keys - scene 1.wav").exists() && dir.join("03 Keys - scene 3.wav").exists());
+    assert!(dir.join("02 Track 2 - scene 3.wav").exists());
     assert!(dir.join("master - scene 1.wav").exists() && dir.join("master - scene 3.wav").exists());
     let j = crate::mini_json::parse(&std::fs::read_to_string(dir.join("export.json")).unwrap()).expect("valid JSON");
     let scenes = j.get("scenes").unwrap().as_arr();
     let num = |i: usize, k: &str| scenes[i].get(k).and_then(|v| v.as_u64()).unwrap();
     assert_eq!([num(0, "scene"), num(0, "length_samples"), num(1, "scene"), num(1, "length_samples")], [1, 87 * 128, 3, 173 * 128]);
-    assert_eq!([0, 1].map(|i| scenes[i].get("stems").unwrap().as_arr().len()), [2, 3]);
+    assert_eq!([0, 1].map(|i| scenes[i].get("stems").unwrap().as_arr().len()), [2, 4]);
     let x = crate::live_set::tests::unpack(&std::fs::read(dir.join("My _Set_.als")).unwrap());
-    assert_eq!(["<AudioTrack ", "<ClipSlot><Value><AudioClip ", "<LoopOn Value=\"true\"/>", "<Scene Id="].map(|k| x.matches(k).count()), [3, 5, 5, 2]);
+    assert_eq!(["<AudioTrack ", "<ClipSlot><Value><AudioClip ", "<LoopOn Value=\"true\"/>", "<Scene Id="].map(|k| x.matches(k).count()), [4, 6, 6, 2]);
     assert!(x.contains("<Name Value=\"Scene 1\"/>") && x.contains("<Name Value=\"Scene 3\"/>"));
     let _ = std::fs::remove_dir_all(&dir);
 }

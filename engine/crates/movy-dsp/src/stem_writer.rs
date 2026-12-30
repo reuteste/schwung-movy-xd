@@ -366,7 +366,10 @@ impl<'a> Take<'a> {
         let mut stems = Vec::new();
         for c in 0..STEM_CHANNELS {
             if let Some(f) = self.files[c].take() {
-                let (heard, path) = (f.heard, f.path.clone());
+                /* What the scene before left of a track that has no clip in this one is no stem. */
+                let rest = c != CH_MASTER && self.a.scenes.get(self.scene).is_some_and(|s| s.patterns.get(c).is_none_or(|p| *p <= 0.0));
+                let heard = f.peak as f32 > if rest { crate::stem_tap::LOUD } else { 0.0 };
+                let path = f.path.clone();
                 let r = f.close(self.rate);
                 self.io(r);
                 if heard {
