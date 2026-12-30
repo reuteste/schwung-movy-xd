@@ -54,6 +54,13 @@ fn every_stem_starts_on_the_same_sample_and_empty_ones_are_skipped() {
     assert_eq!(j.get("length_samples").and_then(|v| v.as_u64()), Some(384));
     assert_eq!(j.get("set").and_then(|v| v.as_str()), Some("My \"Set\""));
     assert_eq!(j.get("stems").map(|s| s.as_arr().len()), Some(3));
+    /* And as a Live Set, named like the Set, in a folder Live can save to. */
+    assert!(dir.join("Ableton Project Info").is_dir());
+    let x = crate::live_set::tests::unpack(&std::fs::read(dir.join("My _Set_.als")).unwrap());
+    let shown: Vec<&str> = x.split("<UserName Value=\"").skip(1).map(|s| s.split('"').next().unwrap()).filter(|s| !s.is_empty()).collect();
+    assert_eq!(shown, ["Bass/Sub", "Keys", "Master"], "as the tracks are called, the mix last");
+    assert!(["01 Bass_Sub.wav", "03 Keys.wav", "master.wav"].iter().all(|f| x.matches(f).count() == 1));
+    assert!(x.contains("<IsWarped Value=\"true\"/>") && x.contains("<Manual Value=\"120\"/>"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -73,6 +80,22 @@ fn dropped_blocks_keep_the_stems_aligned_and_are_on_the_record() {
     assert!(!dir.join("master.wav").exists(), "master off: no master file");
     let json = std::fs::read_to_string(dir.join("export.json")).unwrap();
     assert!(json.contains("\"gaps\":[[128,256]]") && json.contains("\"dropped_blocks\":2"), "{json}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_tempo_that_moves_leaves_the_clips_unwarped() {
+    let dir = tmp("tempo");
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = Arm { dir: dir.clone(), ..Arm::default() };
+    let mut t = Take::new(&a, 44_100);
+    t.block(&block(0, &[(0, 1)]));
+    let mut b = block(1, &[(0, 1)]);
+    b.h.bpm_x100 = 12_100;
+    t.block(&b);
+    assert_eq!(t.finish(0).code, "done");
+    let x = crate::live_set::tests::unpack(&std::fs::read(dir.join("Stems.als")).unwrap());
+    assert!(x.contains("<IsWarped Value=\"false\"/>") && x.contains("<UserName Value=\"Track 1\"/>"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -144,4 +167,35 @@ fn a_take_runs_from_the_downbeat_to_the_stop() {
     wait(&mut ctl, &mut tap, false, ":empty:");
     assert!(!none.exists());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Writes takes to try in Live: `MOVY_LIVE_OUT=<folder> cargo test -p movy-dsp --lib live_out -- --ignored`.
+/// Clicks on every beat of track 1, so a take that is off its grid is seen at once.
+#[test]
+#[ignore]
+fn live_out() {
+    let root = PathBuf::from(std::env::var("MOVY_LIVE_OUT").expect("MOVY_LIVE_OUT"));
+    for (name, tracks, bpm, moves) in [("Few & Süd", 3usize, 9_350u32, false), ("Moving", 2, 12_000, true), ("Many", 16, 17_400, false)] {
+        let dir = root.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        let names = (0..MOVY_CHAINS).map(|i| ["Bass & <Sub>", "", "Süd \"Ö\""].get(i).map_or(format!("Lane {i}"), |s| s.to_string())).collect();
+        let colors = (0..MOVY_CHAINS).map(|i| ["65", "7", "95", "23", "9", "2", "3", "69"][i % 8].to_string()).collect();
+        let a = Arm { dir, master: true, set: name.into(), names, colors };
+        let mut t = Take::new(&a, 44_100);
+        let beat = 44_100.0 * 6_000.0 / bpm as f64;
+        for s in 0..(beat * 32.0 / 128.0) as u64 {
+            let mut b = block(s, &[]);
+            (b.h.pre_roll, b.h.bpm_x100) = (100, if moves && s > 1000 { bpm + 1_000 } else { bpm });
+            for f in 0..128u64 {
+                let at = (s * 128 + f) as f64 - 100.0;
+                let v = if at >= 0.0 && at % beat < 2_000.0 { ((at * 0.1).sin() * 12_000.0 * (1.0 - at % beat / 2_000.0)) as i16 } else { 0 };
+                for c in (0..tracks).chain([CH_RETURN0, CH_MASTER]) {
+                    b.data[c][f as usize * 2..][..2].fill(v);
+                    b.h.mask |= 1 << c;
+                }
+            }
+            t.block(&b);
+        }
+        assert_eq!(t.finish(0).code, "done");
+    }
 }

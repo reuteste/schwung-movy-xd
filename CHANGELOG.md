@@ -22,6 +22,9 @@ far. Earlier work is summarised in the timeline below for context.
   down to 1 ms, and a filter (`LP`, `BP`, `HP`) with `RESO` opens or closes with
   the loudness of the sound (`ENV`, `DEC`). Hold a step to lock `SIZE` or `CUT` on
   it. An older version opens such a Set without these two.
+- **Stems come with an Ableton Live Set** (Live 12.1 or later). It is in the
+  folder of the export: a track for each file with its name and colour, from bar 1
+  and at the tempo of the Set. The track with the whole mix is switched off.
 
 ### Changed
 

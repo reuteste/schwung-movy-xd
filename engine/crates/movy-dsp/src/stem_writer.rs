@@ -5,7 +5,8 @@
 //! and allocates the ring; it then drains the ring every few ms into one WAV
 //! per channel that made a sound (created at its first sound, padded with
 //! the silence before it, so every file starts at the same sample), and at the
-//! end patches the headers, fsyncs, and writes `export.json`. A block the ring
+//! end patches the headers, fsyncs, and writes `export.json` and a Live Set
+//! (`live_set.rs`) that holds the stems. A block the ring
 //! dropped is written as silence to keep the stems aligned, and is listed in
 //! `export.json` and counted for the user: it is never passed off as audio.
 
@@ -15,6 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::chain_slots::MOVY_CHAINS;
+use crate::live_set::{self, Stem};
 use crate::stem_ring::{Block, StemRing, CH_MASTER, CH_RETURN0, RING_BLOCKS, STEM_CHANNELS};
 use crate::stem_wav::StemWav;
 
@@ -113,25 +115,39 @@ pub fn free_bytes(_p: &Path) -> Option<u64> {
     None
 }
 
-/// A track name safe as a file name: no separators, no control characters.
-pub fn file_name(prefix: &str, name: &str, fallback: &str) -> String {
-    let clean: String = name.chars()
+/// A name safe in a file name: no separators, no control characters.
+fn clean<'a>(name: &str, fallback: &'a str) -> std::borrow::Cow<'a, str> {
+    let s: String = name.chars()
         .map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c })
         .take(40).collect();
-    let clean = clean.trim().trim_start_matches('.');
-    format!("{prefix} {}.wav", if clean.is_empty() { fallback } else { clean })
+    match s.trim().trim_start_matches('.') {
+        "" => fallback.into(),
+        s => s.to_string().into(),
+    }
+}
+
+pub fn file_name(prefix: &str, name: &str, fallback: &str) -> String {
+    format!("{prefix} {}.wav", clean(name, fallback))
+}
+
+/// What a channel without a name is called.
+fn channel_name(c: usize) -> String {
+    if c == CH_MASTER {
+        "Master".to_string()
+    } else if c >= CH_RETURN0 {
+        format!("Return {}", c - CH_RETURN0 + 1)
+    } else {
+        format!("Track {}", c + 1)
+    }
 }
 
 fn channel_file(a: &Arm, c: usize) -> String {
     let name = a.names.get(c).map(String::as_str).unwrap_or("");
     if c == CH_MASTER {
-        "master.wav".to_string()
-    } else if c >= CH_RETURN0 {
-        let n = c - CH_RETURN0 + 1;
-        file_name(&format!("R{n}"), name, &format!("Return {n}"))
-    } else {
-        file_name(&format!("{:02}", c + 1), name, &format!("Track {}", c + 1))
+        return "master.wav".to_string();
     }
+    let prefix = if c >= CH_RETURN0 { format!("R{}", c - CH_RETURN0 + 1) } else { format!("{:02}", c + 1) };
+    file_name(&prefix, name, &channel_name(c))
 }
 
 /// One take, from arm to `export.json`.
@@ -195,6 +211,8 @@ pub(crate) struct Take<'a> {
     /// (frame, frames) of each run of dropped blocks.
     gaps: Vec<(u64, u64)>,
     first: Option<(f64, u32, u32)>,
+    /// The tempo is still the first block's.
+    steady: bool,
     written: u64,
     next_check: u64,
     err: bool,
@@ -204,7 +222,7 @@ pub(crate) struct Take<'a> {
 impl<'a> Take<'a> {
     pub(crate) fn new(a: &'a Arm, rate: u32) -> Self {
         Take { a, rate, files: (0..STEM_CHANNELS).map(|_| None).collect(), frames: 0, next_seq: 0, gaps: Vec::new(),
-               first: None, written: 0, next_check: SPACE_CHECK_EVERY, err: false, full: false }
+               first: None, steady: true, written: 0, next_check: SPACE_CHECK_EVERY, err: false, full: false }
     }
 
     fn io<T>(&mut self, r: std::io::Result<T>) {
@@ -218,6 +236,7 @@ impl<'a> Take<'a> {
         if self.first.is_none() {
             self.first = Some((b.h.tick, b.h.bpm_x100, b.h.pre_roll));
         }
+        self.steady &= self.first.is_some_and(|f| f.1 == b.h.bpm_x100);
         /* Blocks the ring dropped: silence in every open file, so the stems
          * stay aligned, and a gap on the record. */
         if b.h.seq > self.next_seq {
@@ -304,8 +323,24 @@ impl<'a> Take<'a> {
         let json = self.json(&stems, drops);
         let r = std::fs::write(self.a.dir.join("export.json"), json);
         self.io(r);
+        let r = self.live_set(&stems);
+        self.io(r);
         let code = if self.err { "io" } else if self.full { "full" } else { "done" };
         Done { code, stems: stems.iter().filter(|(c, _)| *c != CH_MASTER).count() as u32, drops }
+    }
+
+    /// The take as a Live Set, named like the Set, in a folder Live takes as a project.
+    fn live_set(&self, stems: &[(usize, PathBuf)]) -> std::io::Result<()> {
+        let (_, bpm, pre_roll) = self.first.unwrap_or((0.0, 12_000, 0));
+        let take = live_set::Take { bpm: bpm as f64 / 100.0, rate: self.rate, frames: self.frames, pre_roll, steady: self.steady };
+        let tracks: Vec<Stem> = stems.iter().map(|(c, p)| Stem {
+            file: p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
+            name: self.a.names.get(*c).filter(|n| !n.trim().is_empty()).cloned().unwrap_or_else(|| channel_name(*c)),
+            color: self.a.colors.get(*c).cloned().unwrap_or_default(),
+            master: *c == CH_MASTER,
+        }).collect();
+        crate::set_store::ensure_dir(&self.a.dir.join(live_set::PROJECT_DIR)).map_err(std::io::Error::other)?;
+        std::fs::write(self.a.dir.join(format!("{}.als", clean(&self.a.set, "Stems"))), live_set::als(&take, &tracks))
     }
 
     fn json(&self, stems: &[(usize, PathBuf)], drops: u64) -> String {

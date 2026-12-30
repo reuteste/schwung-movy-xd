@@ -48,7 +48,7 @@ Movy XD turns [Ableton Move](https://www.ableton.com/move/) into a groovebox for
 <td valign="top"><img src="manual/images/mixer.png" width="100%" alt="The mixer with 16 tracks"><br><b>Mixer</b><br>All 16 tracks on one screen, three send effects and four master effects.</td>
 </tr>
 <tr>
-<td valign="top"><img src="manual/images/stems.png" width="100%" alt="The export of the stems"><br><b>Stems</b><br>Every track as a WAV file of its own, ready for the computer.</td>
+<td valign="top"><img src="manual/images/stems.png" width="100%" alt="The export of the stems"><br><b>Stems</b><br>Every track as a WAV file of its own, with an Ableton Live Set.</td>
 <td valign="top"><img src="manual/images/freeze.png" width="100%" alt="A frozen track with its waveform"><br><b>Freeze</b><br>Turns the clips of a track into recordings and gives its processing power back.</td>
 </tr>
 <tr>
@@ -77,7 +77,7 @@ Movy XD is made from Movy 0.38.1 and keeps everything it does.
 - **Pitch, ties, slides and pitch bend** for each step, except on drum tracks
 - **Eight macros**, also from a MIDI controller
 - **Saved sounds** that you can load in any Set
-- **Stems**: every track as a WAV file
+- **Stems**: every track as a WAV file, with an Ableton Live Set
 - **Recordings with a fixed length** that loop and add each pass
 - **A MIX page for the master chain**, and locks and automation for the levels of the send effects
 

@@ -476,7 +476,7 @@ fn a_hit_starts_and_ends_on_its_frames() {
     let (f, e) = (40usize, 90usize);
     let x0 = (s * fpt()).round() as i64 % 30_000;
     let mut out = vec![0i16; N * 2];
-    let mut run = |b: &mut AudioBank, a: Option<AudioPlay>, out: &mut Vec<i16>| {
+    let run = |b: &mut AudioBank, a: Option<AudioPlay>, out: &mut Vec<i16>| {
         b.frame(&[], N, true, BPM, RATE, 1, 0, |_| None, |_| None, |t| if t == 0 { a } else { None }, |_, _| TICKS_PER_BAR);
         b.render(0, out);
     };

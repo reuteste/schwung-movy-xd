@@ -276,6 +276,10 @@ for (let t = 0; t < 16; t++) {
     ok(`track ${t + 1}: ${name(TRACK_COLOR[t])} (${d.toFixed(1)})`, d >= 20);
 }
 
+_log('\nand it has a colour in the Live Set of a stem export:');
+const live = readFileSync('engine/crates/movy-dsp/src/live_set.rs', 'utf8');
+for (const c of new Set(TRACK_COLOR)) ok(name(c), live.includes(`("${c}", `));
+
 _log('');
 if (failures === 0) {
     _log('\x1b[32m\x1b[1mALL TRACK-COLOUR CHECKS PASSED\x1b[0m');
