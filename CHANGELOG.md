@@ -12,6 +12,18 @@ far. Earlier work is summarised in the timeline below for context.
 > sequencer engine's `ENGINE_VERSION` are tracked separately. Versions below
 > refer to the app unless noted.
 
+## [Unreleased]
+
+### Changed
+
+- **An audio track opens like a synth.** Click `AUDIO` in the chain, and the jog wheel
+  turns `PLAY`, `SETUP` and `SHAPE`, and only these. Back returns to the chain. Before,
+  the row of places covered the pages while you turned, and one step too many was the
+  next effect. With a step held the wheel changes between `PLAY` and `SHAPE`, the two
+  pages with locks.
+- **Shift + click loads a file into an audio clip**, on `AUDIO` in the chain and on its
+  pages. On an empty clip a click does it, as before.
+
 ## [0.42.0] — 2026-12-30
 
 ### Added

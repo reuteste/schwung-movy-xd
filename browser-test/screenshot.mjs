@@ -553,8 +553,8 @@ function applyView(preset) {
                 chain_row: { tab: '1', places: track, at: 2, hints: SWAP },
                 chain_row_empty: { tab: '1', places: track, at: 4, hints: ADD },
                 chain_row_step: { tab: '1', places: [{ place: 'STEP', name: 'STEP', icon: 'steps' }, ...track], at: 0, hints: OPEN },
-                chain_row_audio: { tab: '12', places: track.map((p, i) => (i === 2 ? { place: 'AUDIO', name: 'SETUP', icon: 'sampler' } : i < 2 ? { place: p.place } : p)),
-                                   at: 2, hints: [['CLICK', 'LOAD']] },
+                chain_row_audio: { tab: '12', places: track.map((p, i) => (i === 2 ? { place: 'AUDIO', name: 'ONE-SHOT', icon: 'sampler' } : i < 2 ? { place: p.place } : p)),
+                                   at: 2, hints: [['SHIFT+CLICK', 'LOAD'], ['CLICK', 'OPEN']] },
                 chain_row_long: { tab: '1', places: track.map((p, i) => (i === 2 ? { place: 'SYNTH', ...icon('setbfree-organ', 'setBfree Tonewheel Organ', 'sound_generator') } : p)),
                                   at: 2, hints: SWAP },
                 chain_row_master: { tab: 'MASTER', places: master, at: 0, hints: SWAP },
@@ -895,6 +895,7 @@ function applyView(preset) {
             const base = { tab: '5', slot: 2, slotCount: 7, cols, empty: false, region: [32, 64] };
             const play = (o = {}) => [['GAIN', '-3.0'], ['PITCH', '+2'], ['REV', 'OFF'], ['START', '2.1.1'], ['LEN', '1.0.0']]
                 .map(([name, value]) => ({ name, value: o[name] ?? value, lit: o.lit === name, lock: name in o }));
+            const opened = (slot) => ({ slot, slotCount: 3 });   // its three pages, not the chain's places
             const setup = (mode, warp, grain, sens) => [['MODE', mode], ['WARP', warp], ['GRAIN', grain], ['SENS', sens]]
                 .map(([name, value]) => ({ name, value, lit: false, lock: false }));
             const vm = {
@@ -902,11 +903,11 @@ function applyView(preset) {
                 audio_clip_view:  { ...base, title: 'PLAY', name: 'LOOP', cells: play({ lit: 'START' }) },
                 audio_steps_view: { ...base, title: 'PLAY', name: 'SLICE 6', region: [0, 128], marks: Array.from({ length: 16 }, (_, i) => i * 8),
                                     hilite: [40, 48], cells: play({ PITCH: '+12', REV: 'ON' }) },
-                audio_setup_loop: { ...base, title: 'SETUP', name: 'LOOP', cells: setup('LOOP', 'TEXT', '80 MS', '-') },
-                audio_setup_shot: { ...base, title: 'SETUP', name: 'ONE-SHOT', cells: setup('SHOT', 'OFF', '-', '-') },
-                audio_setup_hits: { ...base, title: 'SETUP', name: 'HITS', region: [0, 128], marks: [0, 32, 40, 64, 96],
+                audio_setup_loop: { ...base, ...opened(1), title: 'SETUP', name: 'LOOP', cells: setup('LOOP', 'TEXT', '80 MS', '-') },
+                audio_setup_shot: { ...base, ...opened(1), title: 'SETUP', name: 'ONE-SHOT', cells: setup('SHOT', 'OFF', '-', '-') },
+                audio_setup_hits: { ...base, ...opened(1), title: 'SETUP', name: 'HITS', region: [0, 128], marks: [0, 32, 40, 64, 96],
                                     cells: setup('HITS', 'BEATS', '-', '5') },
-                audio_shape_view: { ...base, title: 'SHAPE', name: '-100%', region: [0, 128],
+                audio_shape_view: { ...base, ...opened(2), title: 'SHAPE', name: '-100%', region: [0, 128],
                                     cells: [['SIZE', '500'], ['TYPE', 'OFF'], ['CUT', '9.9K'], ['RESO', '100%'], ['ENV', '-100'], ['DEC', '950']]
                                         .map(([name, value], i) => ({ name, value, lit: i === 4, lock: i === 0 || i === 2 })) },
                 audio_empty:      { ...base, title: 'PLAY', name: 'LOOP', cols: cols.map(() => -1), empty: true, region: undefined,

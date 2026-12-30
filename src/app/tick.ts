@@ -76,7 +76,7 @@ import { macroFlush } from '../macro/macros.js';
 import { macroPageTick } from '../macro/macro-contract.js';
 import { buildMacroListVM, macroListActive } from '../macro/macro-ranges.js';
 import { jogHintTick, jogHintVisible, jogRowVisible } from './jog-hint.js';
-import { buildChainRowVM, chainRowHere, forgetChainRow } from './chain-row-vm.js';
+import { audioHints, buildChainRowVM, chainRowHere, forgetChainRow } from './chain-row-vm.js';
 import { renderChainRow } from '../renderer/chain-row.js';
 import { countInTick, countInView } from '../seq/count-in.js';
 import { renderCountView } from '../renderer/count-view.js';
@@ -138,6 +138,8 @@ import { soundTick } from '../sound/sound-record.js';
 import { previewSettleTick } from '../sound/sound-preview.js';
 import { freezeBusyLeds, freezeBusyEnd } from '../seq/freeze-busy.js';
 import { renderFrozenView } from '../renderer/frozen-view.js';
+import { drawHintBar } from '../renderer/kit.js';
+import { audioPagesOpen } from '../seq/audio-clip-page.js';
 
 const PAD_MIN        = MovePads[0];
 const PAD_MAX        = MovePads[MovePads.length - 1];
@@ -1000,6 +1002,14 @@ function tickBody(): void {
             drawLineScreen();
         } else if (appState.currentView === VIEW_KEYS) {
             renderKeysView(activeModel?.getModuleName() ?? '—', baseNoteFor(appState.activeTrack.index), midiNoteName);
+        } else if (!stepSelected && audioPagesOpen()) {
+            /* An audio track's place, opened: the wave stays, the jog turns its pages. */
+            const t = appState.activeTrack.index;
+            frozenVM = buildFrozenViewVM(t, appState.trackChainIndex[t], CHAIN_SLOTS.length);
+            renderFrozenView(frozenVM);
+            if (moduleJogHint()) drawHintBar(audioHints(t, true));
+            jogToastShown = moduleJogHint();
+            lightKnobRow(schwungBody);
         } else if (appState.currentView === VIEW_KNOBS) {
             const stepAvail = stepPageAvailable();
             let vm;
@@ -1291,9 +1301,10 @@ function tickBody(): void {
             else loopStripTick(viewRepainted);
             /* A frozen track's playhead is the strip's, up through its wave. */
             const ft = appState.activeTrack.index;
-            if (frozenVM && !viewCovered && !noteViewActive() && appState.currentView === VIEW_CHAIN
-                && showsWave(ft, appState.trackChainIndex[ft], isMixSlot(appState.trackChainIndex[ft]),
-                             CHAIN_SLOTS[appState.trackChainIndex[ft]]?.componentKey === 'synth')) {
+            if (frozenVM && !viewCovered && !noteViewActive()
+                && (audioPagesOpen() ? !stepSelected : appState.currentView === VIEW_CHAIN
+                    && showsWave(ft, appState.trackChainIndex[ft], isMixSlot(appState.trackChainIndex[ft]),
+                                 CHAIN_SLOTS[appState.trackChainIndex[ft]]?.componentKey === 'synth'))) {
                 frozenPlayheadTick(frozenVM, viewRepainted, frozenPlayX(ft));
             }
         }

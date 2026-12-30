@@ -20,7 +20,7 @@ import { frozenWave, type FrozenWave } from './freeze-wave.js';
 import { stripPlayheadX, stripWindow } from './loop-strip.js';
 import { trackIsAudio } from '../track/track-type.js';
 import { audioInputLevel, audioWavesSeq } from './audio-track.js';
-import { audioClipSettings, audioPageName } from './audio-clip-page.js';
+import { AUDIO_PAGES, audioClipPage, audioClipSettings, audioPageName, audioPagesOpen } from './audio-clip-page.js';
 import { audioClipMode, MODES } from './audio-clip-state.js';
 import { audioCells, audioReading, type AudioCell } from './audio-cells.js';
 import { audioHighlight, audioScreenSig, audioSliceBounds } from './audio-screen.js';
@@ -96,7 +96,8 @@ export function buildFrozenViewVM(track: number, chainIdx: number, slotCount: nu
         const h = a && steps > 0 ? audioHighlight(track, steps) : null;
         const marks = a && steps > 0 ? audioSliceBounds().slice(0, -1).map(colOf) : undefined;
         const hilite: [number, number] | undefined = h ? [colOf(h.start), Math.max(colOf(h.start) + 1, colOf(h.start + h.len))] : undefined;
-        return { tab: String(track + 1), title: audioPageName(), name: audioFact(track), slot: chainIdx, slotCount,
+        const bar = audioPagesOpen() ? { slot: audioClipPage(), slotCount: AUDIO_PAGES } : { slot: chainIdx, slotCount };
+        return { tab: String(track + 1), title: audioPageName(), name: audioFact(track), ...bar,
                  cols: a ? a.cols : new Array(WAVE_COLS).fill(NONE), empty: !exists, region: a?.region, marks, hilite,
                  cells: audioCells(steps <= 0) };
     }

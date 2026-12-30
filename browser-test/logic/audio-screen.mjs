@@ -97,12 +97,6 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         eq('named', vm.name, 'EIGHTH 2');
         pads.audioPadEvent(LANE(1), false);
 
-        _log('\nTest: from the next slot the jog lands on the last page');
-        cp.audioClipLand(true);
-        eq('SHAPE', cp.audioPageName(), 'SHAPE');
-        cp.audioClipLand(false);
-        eq('from the left: PLAY', cp.audioPageName(), 'PLAY');
-
         _log('\nTest: knob turns are recorded while Rec rolls (X18)');
         ss.recording = true; ss.countingIn = false; ss.playing = true;
         ss.posTick = 7 * 24 + 5;   // in step 8

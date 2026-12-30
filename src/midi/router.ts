@@ -78,8 +78,7 @@ import { padMuteGesture } from '../mixer/pad-mutes.js';
 import { openBrowser, loadSelectedModule } from '../browser/handler.js';
 import { openFileBrowser, navigateFileBrowser, activateFileBrowserItem, cancelFileBrowser } from '../browser/file-handler.js';
 import { AUDIO_BROWSE_KEY, AUDIO_EXTS, audioBrowseCursor, audioBrowseStart } from '../seq/audio-browse.js';
-import { trackIsAudio } from '../track/track-type.js';
-import { audioClipJog, audioClipLand, audioClipTouch, audioClipTurn } from '../seq/audio-clip-page.js';
+import { audioClipJog, audioClipPage, audioClipPageActive, audioClipTouch, audioClipTurn, audioPagesOpen, audioTakeSteps } from '../seq/audio-clip-page.js';
 import { audioPadEvent } from '../seq/audio-pads.js';
 import { padReleased } from './pad-release.js';
 import { seqHandleMidi, seqNotePadPlayed, muteHeld, muteMarkGestured, muteShiftHeld, muteTrack } from '../seq/router.js';
@@ -172,6 +171,36 @@ function knobTaken(): void {
 }
 function chainIndex(): number { return appState.trackChainIndex[appState.activeTrack.index]; }
 function setChainIndex(i: number): void { appState.trackChainIndex[appState.activeTrack.index] = i; }
+
+/** One page on in the opened place. A held step's page stands before the first. */
+function turnPage(dir: number): void {
+    const step = stepPageAvailable(), o = audioPagesOpen() ? null : pageOwnerOf(activeModel());
+    if (step && stepPageState.selected) {
+        if (dir > 0) setStepPageSelected(false);
+    } else if (step && dir < 0 && (o ? o.pageIndex : audioClipPage()) === 0) {
+        setStepPageSelected(true);
+    } else if (o) {
+        o.changePage(dir);
+    } else {
+        audioClipJog(dir);
+    }
+}
+
+/** The click on an AUDIO track's waveform. As with a synth it opens the pages,
+ *  and with Shift, or on an empty clip, it picks what goes in: a WAV into the
+ *  selected clip (seq/audio-browse.ts). */
+function audioClipClick(): void {
+    const t = appState.activeTrack.index;
+    if (!appState.shiftHeld && audioTakeSteps(t) > 0) {
+        if (audioPagesOpen()) seqToast('SHIFT+CLICK LOADS A FILE');
+        else appState.currentView = VIEW_KNOBS;
+        return;
+    }
+    appState.browseOrigin = appState.currentView;
+    const a = audioBrowseStart(t);
+    openFileBrowser(t, AUDIO_BROWSE_KEY, '', -1, a.root, AUDIO_EXTS, a.start, null);
+    if (appState.fileBrowserState) audioBrowseCursor(appState.fileBrowserState, Date.now());
+}
 
 /* The track's instrument always lives in the synth slot. Drum pad input
  * is keyed off it — not the focused chain slot — so pads keep sounding and
@@ -1044,6 +1073,7 @@ export function onMidiMessageInternal(data: number[]): void {
             }
             return;
         }
+        if (audioClipPageActive()) { audioClipClick(); appState.dirty = true; return; }
         /*
          * A DOOR IS SCHWUNG'S CLICK.
          *
@@ -1176,14 +1206,6 @@ export function onMidiMessageInternal(data: number[]): void {
                     fileTarget.requireContains,
                     fileTarget.browse,
                 );
-            } else if (appState.currentView === VIEW_CHAIN && trackIsAudio(appState.activeTrack.index)
-                       && CHAIN_SLOTS[chainIndex()]?.componentKey === 'synth') {
-                /* An AUDIO track's waveform: load a WAV into the selected
-                 * clip (seq/audio-browse.ts). */
-                appState.browseOrigin = VIEW_CHAIN;
-                const a = audioBrowseStart(appState.activeTrack.index);
-                openFileBrowser(appState.activeTrack.index, AUDIO_BROWSE_KEY, '', -1, a.root, AUDIO_EXTS, a.start, null);
-                if (appState.fileBrowserState) audioBrowseCursor(appState.fileBrowserState, Date.now());
             } else if (appState.currentView === VIEW_CHAIN) {
                 const isEmpty = activeModel()?.getViewModel().isEmpty ?? false;
                 // LFO and MIX have no module to add/swap — a click always drills.
@@ -1244,11 +1266,6 @@ export function onMidiMessageInternal(data: number[]): void {
                 masterStep(delta > 0 ? 1 : -1);
             } else if (appState.currentView === VIEW_CHAIN) {
                 const dir = delta > 0 ? 1 : -1;
-                /* An audio track's waveform slot has two knob pages (X9): the
-                 * jog turns them before it moves on, and lands on the last
-                 * one coming back from the right. */
-                if (audioClipJog(dir)) { appState.dirty = true; return; }
-                audioClipLand(dir < 0);
                 if (stepPageAvailable()) {
                     if (stepPageState.selected) {
                         if (dir > 0) setStepPageSelected(false);       // leave step → slots
@@ -1262,20 +1279,7 @@ export function onMidiMessageInternal(data: number[]): void {
                 }
                 mlog('chain chainIndex=' + chainIndex());
             } else if (appState.currentView === VIEW_KNOBS) {
-                const dir = delta > 0 ? 1 : -1;
-                const m = activeModel();
-                if (stepPageAvailable()) {
-                    const onBank0 = pageOwnerOf(m).pageIndex === 0;
-                    if (stepPageState.selected) {
-                        if (dir > 0) setStepPageSelected(false);
-                    } else if (dir < 0 && onBank0) {
-                        setStepPageSelected(true);
-                    } else {
-                        pageOwnerOf(m).changePage(dir);
-                    }
-                } else {
-                    pageOwnerOf(m).changePage(dir);
-                }
+                turnPage(delta > 0 ? 1 : -1);
             } else if (appState.currentView === VIEW_MAIN_PARAMS) {
                 /* Set Params' pages (X6: the chord settings are page 2). */
                 const o = mainParamsOwner();
@@ -1299,9 +1303,7 @@ export function onMidiMessageInternal(data: number[]): void {
             if (stepPageAvailable() && !stepPageState.selected && chainIndex() === 0) setStepPageSelected(true);
             else if (!(stepPageAvailable() && stepPageState.selected)) setChainIndex(Math.max(0, chainIndex() - 1));
         } else if (appState.currentView === VIEW_KNOBS) {
-            const o = pageOwnerOf(activeModel());
-            if (stepPageAvailable() && !stepPageState.selected && o.pageIndex === 0) setStepPageSelected(true);
-            else if (!(stepPageAvailable() && stepPageState.selected)) o.changePage(-1);
+            turnPage(-1);
         }
         appState.dirty = true;
         return;
@@ -1313,8 +1315,7 @@ export function onMidiMessageInternal(data: number[]): void {
             if (stepPageAvailable() && stepPageState.selected) setStepPageSelected(false);
             else setChainIndex(Math.min(LAST_CHAIN_INDEX, chainIndex() + 1));
         } else if (appState.currentView === VIEW_KNOBS) {
-            if (stepPageAvailable() && stepPageState.selected) setStepPageSelected(false);
-            else pageOwnerOf(activeModel()).changePage(1);
+            turnPage(1);
         }
         appState.dirty = true;
         return;

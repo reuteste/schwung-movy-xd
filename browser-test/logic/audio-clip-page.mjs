@@ -81,10 +81,8 @@ _log('\nTest: the knobs edit the clip, one undo step a touch');
         eq('PITCH: semitones, cents on Shift', readout(T), 'PITCH +7.05');
         cp.audioClipTurn(2, 1, false, T);
         eq('PLAY is the first page (X9)', cp.audioPageName(), 'PLAY');
-        ok('the jog turns to SETUP', cp.audioClipJog(1) && cp.audioPageName() === 'SETUP');
-        ok('then to SHAPE', cp.audioClipJog(1) && cp.audioPageName() === 'SHAPE');
-        ok('and no further: the next slot is the router\'s', !cp.audioClipJog(1));
-        ok('back to SETUP', cp.audioClipJog(-1) && cp.audioPageName() === 'SETUP');
+        const turned = (dir) => { cp.audioClipJog(dir); return cp.audioPageName(); };
+        eq('the jog turns the pages and stops at both ends', [-1, 1, 1, 1, -1].map(turned).join(), 'PLAY,SETUP,SHAPE,SHAPE,SETUP');
         cp.audioClipTurn(0, 1, false, T);
         eq('MODE', readout(T), 'MODE SHOT');
         se.seqEngineTick();
@@ -140,7 +138,8 @@ _log('\nTest: the knobs edit the clip, one undo step a touch');
         ok('all of SHAPE reaches the engine', ['aclip 4 11 1', 'aclip 4 11 25', 'aclip 4 13 85', 'aclip 4 12 1', 'aclip 4 14 50', 'aclip 4 15 -45', 'aclip 4 16 100']
             .every((o) => eng.ops.includes(o)));
         cp.audioClipJog(-1);
-        ok('the jog turns back to PLAY', cp.audioClipJog(-1) && cp.audioPageName() === 'PLAY');
+        cp.audioClipJog(-1);
+        eq('the jog turns back to PLAY', cp.audioPageName(), 'PLAY');
 
         cp.audioClipTurn(3, 3, false, T);
         eq('START moves by steps: an offset past the bar', readout(T), 'START 1.1.4');
@@ -456,7 +455,7 @@ _log('\nTest: a STEPS clip plays slices like a drum track (R5 F)');
         cp.audioClipTouch(1, false, Date.now() + 4000);
         cp.audioClipTurn(2, 1, false, Date.now() + 4000);
         ok('REVERSE locks it on', sent('aset 4 102 4 1 1'));
-        cp.audioClipLand(true);   // SHAPE stays up under a held step
+        cp.audioClipJog(1); cp.audioClipJog(1);   // SHAPE stays up under a held step
         eq('SHAPE keeps its page', cp.audioPageName(), 'SHAPE');
         eq('SIZE has nothing to do in a LOOP', ce.audioCells(false)[0].value, '-');
         cp.audioClipStatus('0,0,0,2,0,0,60,20,0,16,-1,16', Date.now() + 9000);   // STEPS
@@ -466,7 +465,7 @@ _log('\nTest: a STEPS clip plays slices like a drum track (R5 F)');
         ok('and so does CUTOFF', sent('aset 4 105 4 72 1'));
         eq('the cell shows the lock', ce.audioCells(false)[0].value + ce.audioCells(false)[0].lock, '500true');
         cp.audioClipStatus('0,0,0,0,0,0,60,20,0,0,-1', Date.now() + 9000);
-        cp.audioClipLand(false);
+        cp.audioClipJog(-1); cp.audioClipJog(-1);
         n = eng.ops.length;
         rt.seqHandleMidi([0x80, 16 + 4, 0], false);
         ok('letting go of the step adds no note', !since(n).some((o) => o.startsWith('tog') || o.startsWith('ltog')));

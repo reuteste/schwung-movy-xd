@@ -379,7 +379,8 @@ Steps | Hold **Rec**, press a **step** | Goes on from there. The step is cleared
 <p>An audio track records Move's input, another track or the whole mix, and plays it through its effects. Press **Shift** + **track button** and set `TYPE` to `AUDIO`.</p>
 {{do
 Sample | On an audio track, **Sample** | Records into the selected clip from the next bar. Press it again, and the recording ends with that bar. What was in the clip is replaced.
-Jog wheel | On the waveform, click the **jog wheel** | Opens the file browser to load a WAV or AIFF file. The one under the cursor plays.
+Jog wheel | On `AUDIO` in the chain, click the **jog wheel** | Opens the pages of the clip, as with a synth. **Back** closes them. On an empty clip it opens the file browser.
+Jog wheel | On `AUDIO`, **Shift** + click the **jog wheel** | Opens the file browser to load a WAV or AIFF file into the clip. The one under the cursor plays.
 }}
 <p>A loop is fitted to 1, 2, 4, 8 or 16 bars. A clip is at most 16 bars long, and `REC LEN` works here too.</p>
 <dl class="knobs"><dt>INPUT</dt><dd>`STEREO`, `LEFT` or `RIGHT` of Move's input, one of the tracks, or `MASTER`, the whole mix</dd><dt>IN GAIN</dt><dd>&minus;12 to +24 dB</dd><dt>MONITOR</dt><dd>When you hear the input: `AUTO` before and during a recording, `ON` always, `OFF` never</dd></dl>
@@ -387,7 +388,7 @@ Jog wheel | On the waveform, click the **jog wheel** | Opens the file browser to
 </div><div class="stackd">{{screen audio loop | A recorded loop of two bars}}</div></div>
 <h3>Settings of the clip</h3>
 <div class="two"><div>
-<p>The knobs stand on three pages, `PLAY`, `SETUP` and `SHAPE`, below the picture of the recording. The **jog wheel** turns from one to the next. A knob that shows `-` does nothing in this mode.</p>
+<p>The knobs stand on three pages, `PLAY`, `SETUP` and `SHAPE`, below the picture of the recording. Click `AUDIO` to open them, then the **jog wheel** turns from one to the next. A knob that shows `-` does nothing in this mode.</p>
 <dl class="knobs"><dt>GAIN</dt><dd>&minus;24 to +12 dB</dd><dt>PITCH</dt><dd>Half steps, with **Shift** in cents. Without `WARP` a higher pitch is also faster.</dd><dt>REV</dt><dd>Plays backwards</dd><dt>START, LEN</dt><dd>Which part of the recording plays, in sixteenths, with **Shift** in bars</dd><dt>MODE</dt><dd>What the notes of the clip do, see below. `SHOT` is `ONE-SHOT`.</dd><dt>WARP</dt><dd>`OFF`: the tempo changes the pitch, as on tape. `BEATS` keeps the pitch and suits drums. `TEXT`, for texture, keeps it too and suits chords and voices.</dd><dt>GRAIN</dt><dd>For `TEXT`: the size of the grains, with **Shift** how much they are scattered, `FLUX`</dd><dt>SENS</dt><dd>For `HITS`: 1 finds only the loudest hits, 9 the quiet ones too</dd></dl>
 <p>`SHAPE` makes each hit shorter and filters it:</p>
 <dl class="knobs"><dt>SIZE</dt><dd>How long a hit sounds at most, from `FULL` down to 1 ms. Not in `LOOP`.</dd><dt>TYPE</dt><dd>The filter: `OFF`, `LP` lets the low part through, `BP` the middle, `HP` the high part</dd><dt>CUT, RESO</dt><dd>Where the filter cuts, and how sharp</dd><dt>ENV</dt><dd>How far the loudness of the sound opens the filter. To the left of 0 it closes it.</dd><dt>DEC</dt><dd>How slowly the filter follows when the sound gets quieter</dd></dl>

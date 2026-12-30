@@ -45,7 +45,7 @@ const SCENES = {
     }],
     shape: ['Down to one millisecond', 'Short slices, and a filter that follows the loudness.', () => {
         const at = (size, type, cut, reso, env, dec) => st({ acl: `0,0,0,2,0,0,60,20,0,32,-1,16,5,${size},${type},${cut},${reso},${env},${dec}` });
-        audio({ len: 16, occ: occ(0, 3, 4, 6, 7, 10, 12, 14), play: 0 }); at(0, 0, 100, 0, 0, 40); jog(1); run(20); jog(1); run(300); snap(600);
+        audio({ len: 16, occ: occ(0, 3, 4, 6, 7, 10, 12, 14), play: 0 }); at(0, 0, 100, 0, 0, 40); tap(CC.CLICK); run(20); jog(1); run(20); jog(1); run(300); snap(600);
         const show = (k, n, d, ms) => { touch(k); run(6); for (let i = 0; i < n; i++) { turn(k, d); run(8); snap(ms, ['knob' + (k + 1)]); } snap(450, ['knob' + (k + 1)]); untouch(k); run(10); };
         show(0, 30, -12, 60); show(1, 2, 3, 200); show(2, 10, -4, 80); show(4, 10, 6, 80);
     }],

@@ -18,7 +18,7 @@ import { isFrozen, freezeConfirm } from './freeze.js';
 import type { ListVM } from '../renderer/list-view.js';
 import { listAsk, listMove, listOpened, listQuestion } from './list-input.js';
 import { countDetents } from './detent.js';
-import { appState, VIEW_CHAIN } from '../app/state.js';
+import { appState, VIEW_CHAIN, VIEW_KNOBS } from '../app/state.js';
 import { selectTrack } from '../track/focus.js';
 import { openSoundList, saveSoundFlow } from '../sound/sound-menu.js';
 import { TRACK_TYPES, TYPE_LABELS, type TrackType, trackType, noteToOf, noteToChoices, isNoteDestination,
@@ -150,7 +150,14 @@ function setValue(t: number, v: string | number, close: number): void {
     if (belowRow(state.row)) { belowSet(t, state.row, v as number, close); return; }
     const before = JSON.stringify(trackTypeSnapshot());
     const isType = state.row === ROW_TYPE;
-    if (isType) setTrackType(t, v as typeof TRACK_TYPES[number]);
+    if (isType) {
+        /* The pages of its waveform go with the type; there is no synth yet to show instead. */
+        if (trackType(t) === 'audio') {
+            if (appState.trackView[t] === VIEW_KNOBS) appState.trackView[t] = VIEW_CHAIN;
+            if (appState.activeTrack.index === t && appState.currentView === VIEW_KNOBS) appState.currentView = VIEW_CHAIN;
+        }
+        setTrackType(t, v as typeof TRACK_TYPES[number]);
+    }
     else if (!setNoteTo(t, v as number)) return;
     beginEdit({ key: 'tracktype:' + t + state.row, verb: isType ? 'TYPE' : 'NOTES TO', target: 'T' + (t + 1),
                 detail: isType ? TYPE_LABELS[v as typeof TRACK_TYPES[number]] : noteToLabel(v as number),

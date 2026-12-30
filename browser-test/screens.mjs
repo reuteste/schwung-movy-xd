@@ -22,18 +22,21 @@ const log = console.log.bind(console);
 console.log = (...a) => { if (!String(a[0]).startsWith('[movy]')) log(...a); };
 
 await import('../dist/esm/app/globals.js');
-const { appState, VIEW_CHAIN, VIEW_KNOBS, VIEW_BROWSE, VIEW_FLAGS } = await import('../dist/esm/app/state.js');
+const { appState, VIEW_CHAIN, VIEW_KNOBS, VIEW_BROWSE, VIEW_FILE_BROWSE, VIEW_FLAGS } = await import('../dist/esm/app/state.js');
 const { CHAIN_SLOTS, SYNTH_CHAIN_INDEX, LFO_CHAIN_INDEX, LAST_MASTER_INDEX } = await import('../dist/esm/chain/config.js');
 const { seqState, resetSeqState } = await import('../dist/esm/seq/state.js');
 const { resetSeqEngine } = await import('../dist/esm/seq/engine.js');
 const { countInView } = await import('../dist/esm/seq/count-in.js');
 const { renderCountView } = await import('../dist/esm/renderer/count-view.js');
 const { renderChainRow } = await import('../dist/esm/renderer/chain-row.js');
-const { buildChainRowVM, forgetChainRow } = await import('../dist/esm/app/chain-row-vm.js');
+const { audioHints, buildChainRowVM, forgetChainRow } = await import('../dist/esm/app/chain-row-vm.js');
+const { jogHintVisible } = await import('../dist/esm/app/jog-hint.js');
+const { buildFrozenViewVM } = await import('../dist/esm/seq/frozen-view-vm.js');
+const { renderFrozenView } = await import('../dist/esm/renderer/frozen-view.js');
 const { moduleIcon } = await import('../dist/esm/chain/module-icon.js');
 const { hintsWidth } = await import('../dist/esm/renderer/kit.js');
-const { setTrackType } = await import('../dist/esm/track/track-type.js');
-const { audioClipStatus } = await import('../dist/esm/seq/audio-clip-page.js');
+const { setTrackType, trackType } = await import('../dist/esm/track/track-type.js');
+const { audioClipStatus, audioPageName } = await import('../dist/esm/seq/audio-clip-page.js');
 const { audioStatusField } = await import('../dist/esm/seq/audio-track.js');
 const { audioCells } = await import('../dist/esm/seq/audio-cells.js');
 const { freezeStatusField, resetFreeze } = await import('../dist/esm/seq/freeze.js');
@@ -216,8 +219,8 @@ log('\nscreens: a frozen track keeps its own');
 log('\nscreens: an audio track');
 {
     setTrackType(0, 'audio');
-    Object.assign(engine.status, { sess: undefined });
-    Object.assign(seqState.session[0], { selected: 0, exist: 1, playing: -1 });
+    const clips = (first) => ({ sess: first + ',00.-.-.0'.repeat(15) });
+    status(clips('01.-.-.0'));
     seqState.loopStart = 0; seqState.lenSteps = 16;
     engine.params['audpk_0_0'] = '64:' + 'ff'.repeat(128);
     audioStatusField('audp', '3');
@@ -225,13 +228,63 @@ log('\nscreens: an audio track');
     const cells = () => audioCells(false, now).map((c) => c.name + ' ' + c.value + (c.lit ? '!' : ''));
     advance(3);
     eq('every knob of the page, without touching one', cells(), ['GAIN 0.0', 'PITCH 0', 'REV OFF', 'START 1.1.1', 'LEN 1.0.0']);
-    turn(JOG, 1); advance(1);
-    const at = buildChainRowVM();
-    eq('the jog turns PLAY to SETUP first, and the row says so', [row(), at.places[at.at].name, at.at], [true, 'SETUP', SYNTH_CHAIN_INDEX]);
+    const place = () => { const v = buildChainRowVM(); return [row(), v.places[v.at].place, v.places[v.at].name]; };
+    turn(JOG, 1); turn(JOG, -1); advance(1);
+    eq('in the chain it is one place, as a synth is', place(), [true, 'AUDIO', 'LOOP']);
+    eq('and says what a click does', buildChainRowVM().hints, [['SHIFT+CLICK', 'LOAD'], ['CLICK', 'OPEN']]);
+    const open = () => [appState.currentView, row(), audioPageName(), appState.trackChainIndex[0]];
+    tap(CLICK); advance(1);
+    eq('the click opens it', open(), [VIEW_KNOBS, false, 'PLAY', SYNTH_CHAIN_INDEX]);
+    const wave = () => buildFrozenViewVM(0, SYNTH_CHAIN_INDEX, CHAIN_SLOTS.length);
+    const bar = () => { const v = wave(); return [v.title, v.slot, v.slotCount]; };
+    eq('and draws its first page', [bar(), shows(() => renderFrozenView(wave()))], [['PLAY', 0, 3], true]);
+    const seen = [1, 1, 1, 1].map(() => { turn(JOG, 1); advance(1); return [...open(), ...bar()].join(); });
+    eq('there the jog turns the pages, without the row, and stops at the last', seen,
+       ['SETUP,2', 'SHAPE,2', 'SHAPE,2', 'SHAPE,2'].map((p) => `${VIEW_KNOBS},false,${p},${p.split(',')[0]},${p[1] === 'E' ? 1 : 2},3`));
+    turn(JOG, -1); advance(1);
     eq('a knob with nothing to do shows a dash', cells(), ['MODE LOOP', 'WARP OFF', 'GRAIN -', 'SENS -']);
     touch(0, true); advance(1);
-    eq('the touched one is lit in place', [row(), cells()[0]], [false, 'MODE LOOP!']);
+    eq('the touched one is lit in place', cells()[0], 'MODE LOOP!');
     touch(0, false);
+    for (let i = 0; i < 3; i++) turn(JOG, -1);
+    advance(1);
+    eq('and stops at the first', open(), [VIEW_KNOBS, false, 'PLAY', SYNTH_CHAIN_INDEX]);
+
+    touch(JOG_TOUCH, true); advance(60);
+    eq('a resting finger: no row, and where files are', [row(), jogHintVisible(), audioHints(0, true)], [false, true, [['SHIFT+CLICK', 'LOAD FILE']]]);
+    touch(JOG_TOUCH, false); advance(2);
+    tap(CLICK); advance(1);
+    eq('a second click changes nothing', open(), [VIEW_KNOBS, false, 'PLAY', SYNTH_CHAIN_INDEX]);
+    midi(0xB0, SHIFT, 127); tap(CLICK); midi(0xB0, SHIFT, 0); advance(1);
+    eq('Shift + click loads a file', appState.currentView, VIEW_FILE_BROWSE);
+    tap(BACK); advance(1);
+    eq('and Back is on the page again', open(), [VIEW_KNOBS, false, 'PLAY', SYNTH_CHAIN_INDEX]);
+
+    midi(0x90, 16, 127); advance(1);
+    turn(JOG, 1); advance(1);
+    eq('a held step skips the page without locks', open()[2], 'SHAPE');
+    turn(JOG, -1); advance(1);
+    eq('and back', open()[2], 'PLAY');
+    midi(0x80, 16, 0); advance(1);
+
+    turn(JOG, 1); tap(BACK); advance(60);
+    eq('Back: the chain, with the page left there', open(), [VIEW_CHAIN, false, 'SETUP', SYNTH_CHAIN_INDEX]);
+    turn(JOG, 1); advance(1);
+    eq('where the jog goes to the next place at once', place().slice(0, 2), [true, CHAIN_SLOTS[SYNTH_CHAIN_INDEX + 1].label]);
+    turn(JOG, -1); advance(60);
+
+    status(clips('00.-.-.0'));
+    eq('an empty clip has nothing to open', [place()[2], buildChainRowVM().hints], ['EMPTY CLIP', [['CLICK', 'LOAD FILE']]]);
+    tap(CLICK); advance(1);
+    eq('its click loads a file', appState.currentView, VIEW_FILE_BROWSE);
+    tap(BACK); advance(1);
+
+    status(clips('01.-.-.0')); tap(CLICK); advance(1);
+    const opened = appState.currentView;
+    midi(0xB0, SHIFT, 127); tap(43); midi(0xB0, SHIFT, 0); advance(3);
+    turn(JOG, -9); tap(CLICK); turn(JOG, -1); tap(CLICK); advance(3); tap(BACK); advance(3);
+    eq('another type closes the pages: there is no synth yet', [opened, trackType(0) !== 'audio', appState.currentView], [VIEW_KNOBS, true, VIEW_CHAIN]);
+    eq('the hints fit', [audioHints(0, false), [['SHIFT+CLICK', 'LOAD'], ['CLICK', 'OPEN']], [['SHIFT+CLICK', 'LOAD FILE']]].every((h) => hintsWidth(h) <= 128), true);
     setTrackType(0, 'midi');
 }
 

@@ -1,7 +1,9 @@
 /* audio-clip-page.ts — the knobs on an AUDIO track's waveform view (R5).
  *
- * Three pages (X9), the jog turning from PLAY to SETUP to SHAPE before it
- * moves on to the next slot. PLAY is what a step can lock or you play with:
+ * Three pages (X9). Like a synth's, they are opened with a click on the place
+ * AUDIO; then the jog turns PLAY, SETUP, SHAPE and stops at both ends. In the
+ * chain it moves along the places, with the last page's knobs under the wave.
+ * PLAY is what a step can lock or you play with:
  * 1 GAIN, 2 PITCH (tape), 3 REVERSE, 4 START and 5 LENGTH of the region it
  * plays.
  * SETUP is set once a clip: 1 MODE (LOOP / ONE-SHOT / STEPS / HITS), 2 WARP
@@ -10,7 +12,8 @@
  * SHAPE: 1 SIZE (how long a hit sounds at most, FULL down to 1 ms; not in
  * LOOP), then the filter: 2 TYPE (OFF / LP / BP / HP), 3 CUTOFF, 4 RESO,
  * 5 ENV (how far the loudness opens it, or closes it), 6 DECAY.
- * While a step is held, PLAY shows, or SHAPE if that was up. Below, knobs go by their LOGICAL index
+ * While a step is held, PLAY shows, or SHAPE if that was up; the jog changes
+ * between these two. Below, knobs go by their LOGICAL index
  * (KNOB_NAMES); `logical` maps a physical knob on the page to it. START / LENGTH are the region
  * (audio-clip-state.ts): the clip's loop window, or a STEPS clip's slices.
  * Shift + turn: PITCH in cents, START / LENGTH in whole bars.
@@ -21,7 +24,7 @@
  * Each turn is one undo step per touch (`aclip` / `loop`, both engine edits).
  * The settings themselves live in audio-clip-state.ts. */
 
-import { appState, VIEW_CHAIN } from '../app/state.js';
+import { appState, VIEW_CHAIN, VIEW_KNOBS } from '../app/state.js';
 import { CHAIN_SLOTS } from '../chain/config.js';
 import { trackIsAudio } from '../track/track-type.js';
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
@@ -42,7 +45,7 @@ const KNOB_NAMES = ['GAIN', 'PITCH', 'REVERSE', 'MODE', 'START', 'LENGTH', 'WARP
 /* PLAY, SETUP, SHAPE: logical knobs. SIZE and CUTOFF: audio-locks.ts. */
 const PAGES = [[0, 1, 2, 4, 5], [3, 6, 7, 8], [SIZE, 10, CUTOFF, 12, 13, 14]];
 const PAGE_NAMES = ['PLAY', 'SETUP', 'SHAPE'];
-const SHAPE = 2;
+const SETUP = 1, SHAPE = 2;
 export const FILTER_TYPES = 4;   // OFF, LP, BP, HP
 export const SENS = 8;
 const SENS_MIN = 1, SENS_MAX = 9;
@@ -64,12 +67,15 @@ const touched = new Set<number>();
  * touch began. */
 const touchedAs = new Map<number, number>();
 
-/** The knobs are this page's: an audio track's synth slot, in the chain view. */
+/** The knobs are this page's: an audio track's synth slot, in the chain or opened. */
 export function audioClipPageActive(): boolean {
-    if (seqState.sessionMode || appState.currentView !== VIEW_CHAIN) return false;
+    if (seqState.sessionMode || (appState.currentView !== VIEW_CHAIN && appState.currentView !== VIEW_KNOBS)) return false;
     const t = appState.activeTrack.index;
     return trackIsAudio(t) && CHAIN_SLOTS[appState.trackChainIndex[t]]?.componentKey === 'synth';
 }
+
+/** Opened: the jog turns the pages. */
+export function audioPagesOpen(): boolean { return appState.currentView === VIEW_KNOBS && audioClipPageActive(); }
 
 /** The page on screen: one with locks while a step is held. */
 export function audioClipPage(): number { return anyStepHeld() && page !== SHAPE ? 0 : page; }
@@ -78,18 +84,13 @@ export function audioPageName(): string { return PAGE_NAMES[audioClipPage()]; }
 /** Physical knob `k` on the page shown, as a logical knob; -1 for none. */
 function logical(k: number): number { return PAGES[audioClipPage()][k] ?? -1; }
 
-/** The jog on the page: PLAY, SETUP, SHAPE. False when it moves on
- *  to the next slot instead (or the page is not on screen). */
-export function audioClipJog(dir: number): boolean {
-    if (!audioClipPageActive() || anyStepHeld()) return false;
-    const to = page + Math.sign(dir);
-    if (to < 0 || to >= PAGES.length || to === page) return false;
-    page = to;
-    return true;
+/** The jog on the opened pages; SETUP has no locks, so a held step skips it. */
+export function audioClipJog(dir: number): void {
+    let to = audioClipPage() + Math.sign(dir);
+    if (to === SETUP && anyStepHeld()) to += Math.sign(dir);
+    if (to >= 0 && to < PAGES.length) page = to;
 }
-
-/** Arriving on the page from the next slot lands on its last page. */
-export function audioClipLand(fromRight: boolean): void { page = fromRight ? PAGES.length - 1 : 0; }
+export const AUDIO_PAGES = PAGES.length;
 
 /** The page's knobs from left to right, as logical ones. */
 export function audioPageKnobs(): number[] { return PAGES[audioClipPage()]; }

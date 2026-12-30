@@ -14,7 +14,8 @@ import type { ChainPlace, ChainRowVM } from '../renderer/chain-row.js';
 import type { Hint } from '../renderer/kit.js';
 import type { SlotIcon } from '../renderer/slot-icons.js';
 import { assignActive } from '../lfo/assign-mode.js';
-import { audioPageName } from '../seq/audio-clip-page.js';
+import { audioClipMode, MODES } from '../seq/audio-clip-state.js';
+import { audioTakeSteps } from '../seq/audio-clip-page.js';
 import { isFrozen } from '../seq/freeze.js';
 import { noteViewActive } from '../seq/note-view.js';
 import { seqState } from '../seq/state.js';
@@ -49,8 +50,13 @@ function readPlaces(slots: ChainSlot[], track: number): ChainPlace[] {
     });
 }
 
-function hintsFor(p: ChainPlace, virtual: boolean, wave: boolean): Hint[] {
-    if (wave) return [['CLICK', 'LOAD']];
+/** The jog on the waveform of `track`: an empty clip has no pages to open. */
+export function audioHints(track: number, open: boolean): Hint[] {
+    if (audioTakeSteps(track) <= 0) return [['CLICK', 'LOAD FILE']];
+    return open ? [['SHIFT+CLICK', 'LOAD FILE']] : [['SHIFT+CLICK', 'LOAD'], ['CLICK', 'OPEN']];
+}
+
+function hintsFor(p: ChainPlace, virtual: boolean): Hint[] {
     if (virtual) return [['CLICK', 'OPEN']];
     return p.icon ? [['SHIFT+CLICK', 'SWAP'], ['CLICK', 'OPEN']] : [['CLICK', 'ADD MODULE']];
 }
@@ -66,13 +72,14 @@ export function buildChainRowVM(): ChainRowVM {
     if (kept?.key !== key || (shown !== undefined && live !== '—' && live !== shown && !isVirtualSlot(slots[at]))) {
         kept = { key, places: readPlaces(slots, track) };
     }
-    const wave = !master && trackIsAudio(track) && slots[at].componentKey === 'synth';
+    const audio = !master && trackIsAudio(track), wave = audio && slots[at].componentKey === 'synth';
     const places = kept.places.slice();
-    if (wave || (!master && trackIsAudio(track))) {
-        const i = slots.findIndex((s) => s.componentKey === 'synth');
-        places[i] = { place: 'AUDIO', name: audioPageName(), icon: 'sampler' };
+    if (audio) {
+        const name = audioTakeSteps(track) > 0 ? MODES[audioClipMode()] : 'EMPTY CLIP';
+        places[slots.findIndex((s) => s.componentKey === 'synth')] = { place: 'AUDIO', name, icon: 'sampler' };
     }
-    const vm = { tab: master ? 'MASTER' : String(track + 1), places, at, hints: hintsFor(places[at], isVirtualSlot(slots[at]), wave) };
+    const vm = { tab: master ? 'MASTER' : String(track + 1), places, at,
+                 hints: wave ? audioHints(track, false) : hintsFor(places[at], isVirtualSlot(slots[at])) };
     if (master || !stepPageAvailable()) return vm;
     /* A held step's page stands before the first place. */
     return { ...vm, places: [STEP, ...places], at: stepPageState.selected ? 0 : at + 1,
