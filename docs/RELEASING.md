@@ -35,7 +35,9 @@ first.
    ```
 
    It takes the version from `module.json` and draws the screens with the real
-   UI. Read the chapters the release touches in `manual/index.html` — a changed
+   UI. If lights, screens or the list of what is new changed, also draw the
+   README's animation again: `node manual/demo.mjs` (needs ffmpeg; its scenes are
+   in that file), and look at it. Read the chapters the release touches in `manual/index.html` — a changed
    gesture is a changed page.
    Check every user-visible commit since the last tag against
    `docs/MANUAL-GUIDE.md` → **Checking it**: each one is in the manual, and

@@ -12,7 +12,7 @@ far. Earlier work is summarised in the timeline below for context.
 > sequencer engine's `ENGINE_VERSION` are tracked separately. Versions below
 > refer to the app unless noted.
 
-## [Unreleased]
+## [0.42.0] — 2026-12-30
 
 ### Added
 
@@ -25,7 +25,6 @@ far. Earlier work is summarised in the timeline below for context.
 - **Stems come with an Ableton Live Set** (Live 12.1 or later). It is in the
   folder of the export: a track for each file with its name and colour, from bar 1
   and at the tempo of the Set. The track with the whole mix is switched off.
-
 - **`MONO` tracks have pads of their own.** The two lower rows play, the two upper
   ones shape the line: `ACCENT`, `TIE`, `SHORT`, `ROLL`, one note or one octave up
   and down, `TURN` (everything one step on, with Shift back) and `DICE` (new notes
@@ -66,6 +65,12 @@ far. Earlier work is summarised in the timeline below for context.
   load another one on that track. Two limits: the block it hangs in is lost (a
   quarter of a second), and a module that hangs on the core that also plays the
   audio still stops everything.
+- **The LFOs of a track stay in their Set.** Opened after another Set, a Set whose
+  track or master had no LFO took over the ones of the Set before, and saved them.
+  They are heard only if the synth has a parameter of the same name. A Set that
+  already has such an LFO keeps it: set `TARG` to `NONE` on the `LFO` page of the track.
+- **Stems of a track you had not looked at since opening the Set** have the name of
+  its synth, not a dash.
 
 ## [0.41.0] — 2026-12-30
 

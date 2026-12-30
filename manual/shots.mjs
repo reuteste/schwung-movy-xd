@@ -34,14 +34,15 @@ export function led(i) {
 }
 
 /** A module as the device reported it (docs/module-dump), on every track. */
-function dumped(id) {
+export function dumped(id) {
     const m = JSON.parse(read('docs/module-dump/device-dump.json')).modules.find((x) => x.id === id), k = m.component_key, o = {};
     for (const [key, v] of Object.entries(m.params)) if (!key.startsWith('__')) o[`${k}:${key}`] = v;
     o[k + '_module'] = id; o[k + ':name'] ??= m.module_json?.name ?? id;
     return o;
 }
 
-export async function shoot() {
+/** Movy XD's own UI with the test suite's mock engine, and the hands to play it. Also demo.mjs. */
+export async function studio() {
     const env = installEnv(), engine = installMockEngine(), log = console.log;
     const fb = new Uint8Array(128 * 64), notes = {}, buttons = {};
     globalThis.fill_rect = (x, y, w, h, v) => { for (let b = Math.max(0, y | 0); b < Math.min(64, (y | 0) + (h | 0)); b++) for (let a = Math.max(0, x | 0); a < Math.min(128, (x | 0) + (w | 0)); a++) fb[b * 128 + a] = v ? 1 : 0; };
@@ -83,8 +84,14 @@ export async function shoot() {
     const SESSION = '1f.1.-.1,0b.1.-.1,1d.0.-.0,16.2.-.2,03.0.-.0,01.0.-.0,07.1.-.1,01.0.-.0';
 
     const reload = (t) => { appState.trackModels[t][2].reload(); run(40); };
-    stage({ build, line, chosen, reload, st, voices, CC, hold, let_go, none, SESSION, ...{ engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types } });
-    return { screens, looks };
+    return { build, line, chosen, reload, st, voices, CC, hold, let_go, none, SESSION, engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types,
+        screens, looks, fb, notes, buttons, load, log, wait: (ms) => { now += ms; } };
+}
+
+export async function shoot() {
+    const s = await studio();
+    stage(s);
+    return { screens: s.screens, looks: s.looks };
 }
 
 function stage(s) {

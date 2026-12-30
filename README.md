@@ -66,12 +66,12 @@ The [manual](https://reuteste.github.io/schwung-movy-xd/manual/) explains all of
 Movy XD is made from Movy 0.38.1 and keeps everything it does.
 
 <p align="center">
-  <img src="manual/images/demo.gif" width="600" alt="Animation of what is new: audio tracks, slices, track types, chord pads, pitch, slide and bend for a step, macros, the mixer, saved sounds and stems">
+  <img src="manual/images/demo.gif" width="600" alt="Animation of what is new: audio tracks, slices down to one millisecond, track types, pads that shape a line, chord pads, chords from switches, pitch, slide and bend for a step, macros, the mixer, saved sounds and stems">
 </p>
 
 **Added**
 
-- **Audio tracks** that record, load, slice and stretch audio
+- **Audio tracks** that record, load, slice and stretch audio, with slices down to one millisecond and a filter that follows the loudness
 - **Track types**, and tracks that play the synth of another track
 - **Chord pads** with your own chords, chords made from the key, or chords built with switches
 - **Pads that shape a line** on one-note tracks: accent, tie, short, roll, new notes, and a screen that shows it
@@ -167,6 +167,7 @@ You need Node.js, Rust, a compiler for `aarch64-unknown-linux-gnu`, and [Schwung
 | `./scripts/deploy.sh` | Builds everything and installs it on your Move |
 | `node manual/build.mjs` | Builds the manual, with pictures drawn by Movy XD's own code. Run `npm run build:browser` first. |
 | `node manual/readme.mjs` | Draws the pictures of this page. Needs Google Chrome. |
+| `node manual/demo.mjs` | Draws the animation of this page. Needs Google Chrome and ffmpeg. |
 
 | Folder | Content |
 |---|---|
