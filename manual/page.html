@@ -389,7 +389,7 @@ Jog wheel | On `AUDIO`, **Shift** + click the **jog wheel** | Opens the file bro
 <h3>Settings of the clip</h3>
 <div class="two"><div>
 <p>The knobs stand on three pages, `PLAY`, `SETUP` and `SHAPE`, below the picture of the recording. Click `AUDIO` to open them, then the **jog wheel** turns from one to the next. A knob that shows `-` does nothing in this mode.</p>
-<dl class="knobs"><dt>GAIN</dt><dd>&minus;24 to +12 dB</dd><dt>PITCH</dt><dd>Half steps, with **Shift** in cents. Without `WARP` a higher pitch is also faster.</dd><dt>REV</dt><dd>Plays backwards</dd><dt>START, LEN</dt><dd>Which part of the recording plays, in sixteenths, with **Shift** in bars</dd><dt>MODE</dt><dd>What the notes of the clip do, see below. `SHOT` is `ONE-SHOT`.</dd><dt>WARP</dt><dd>`OFF`: the tempo changes the pitch, as on tape. `BEATS` keeps the pitch and suits drums. `TEXT`, for texture, keeps it too and suits chords and voices.</dd><dt>GRAIN</dt><dd>For `TEXT`: the size of the grains, with **Shift** how much they are scattered, `FLUX`</dd><dt>SENS</dt><dd>For `HITS`: 1 finds only the loudest hits, 9 the quiet ones too</dd></dl>
+<dl class="knobs"><dt>GAIN</dt><dd>&minus;24 to +12 dB</dd><dt>PITCH</dt><dd>Half steps, with **Shift** in cents. Without `WARP` a higher pitch is also faster.</dd><dt>REV</dt><dd>Plays backwards</dd><dt>START, LEN</dt><dd>Which part of the recording plays, in sixteenths, with **Shift** in bars</dd><dt>LOOP</dt><dd>`ON`: a slice or a note goes round for as long as you hold its pad or its step lasts. A short `SIZE` makes it stutter, a few ms make a tone. In the mode `LOOP` it has nothing to do.</dd><dt>MODE</dt><dd>What the notes of the clip do, see below. `SHOT` is `ONE-SHOT`.</dd><dt>WARP</dt><dd>`OFF`: the tempo changes the pitch, as on tape. `BEATS` keeps the pitch and suits drums. `TEXT`, for texture, keeps it too and suits chords and voices.</dd><dt>GRAIN</dt><dd>For `TEXT`: the size of the grains, with **Shift** how much they are scattered, `FLUX`</dd><dt>SENS</dt><dd>For `HITS`: 1 finds only the loudest hits, 9 the quiet ones too</dd></dl>
 <p>`SHAPE` makes each hit shorter and filters it:</p>
 <dl class="knobs"><dt>SIZE</dt><dd>How long a hit sounds at most, from `FULL` down to 1 ms. Not in `LOOP`.</dd><dt>TYPE</dt><dd>The filter: `OFF`, `LP` lets the low part through, `BP` the middle, `HP` the high part</dd><dt>CUT, RESO</dt><dd>Where the filter cuts, and how sharp</dd><dt>ENV</dt><dd>How far the loudness of the sound opens the filter. To the left of 0 it closes it.</dd><dt>DEC</dt><dd>How slowly the filter follows when the sound gets quieter</dd></dl>
 <h3>Modes</h3>
@@ -400,12 +400,12 @@ Jog wheel | On `AUDIO`, **Shift** + click the **jog wheel** | Opens the file bro
 {{do
 Pads | In `LOOP`, press a **pad** on the left | The part begins at this slice. Hold one and press another to play from the first to the second.
 Pads | In `LOOP`, hold one of the lower **pads** on the right | Loops this eighth of the part until you let go.
-Pads | In the other modes, press a **pad** on the left | Plays the slice, or in `ONE-SHOT` the note, and selects it for the steps.
+Pads | In the other modes, press a **pad** on the left | Plays the slice, or in `ONE-SHOT` the note, and selects it for the steps. A slice plays to its end, with the knob `LOOP` on it goes round until you let go.
 Pads | In the other modes, hold a lower **pad** on the right and one on the left | Repeats it, from quarters to 1/32. The bottom row has triplets.
 Pads | On an audio track, press a **pad** in the top row on the right | Changes the mode.
 Pads | On an audio track, press a **pad** in the second row on the right | Halves or doubles the part, with **Shift** by four. `ALL` is the whole recording, `REV` plays it backwards.
 Rec | On an audio track with a recording, **Rec** | Records notes: slices, keys or jumps.
-Knobs | On an audio track, hold a **step**, turn `GAIN`, `PITCH`, `REV`, `SIZE` or `CUT` | Locks it on this step. The other knobs cannot be locked here.
+Knobs | On an audio track, hold a **step**, turn `GAIN`, `PITCH`, `REV`, `LOOP`, `SIZE` or `CUT` | Locks it on this step. The other knobs cannot be locked here.
 }}
 </div><div class="stackd">{{pads audio loop | `LOOP`: 16 slices on the left, the first one plays. On the right the modes, the length, and the eighths of the part.}}{{pads audio steps | `STEPS`: slice 5 plays, slice 1 is selected. On the right the speeds for repeating.}}</div></div>
 </div></section>
@@ -481,7 +481,8 @@ Jog wheel | In the stems, click the **jog wheel** while the Set plays | Records 
 }}
 <p>Every track is recorded with its effects, level, pan and mute, before the master effects. The returns of the send effects get files too. All files begin at the same moment.</p>
 <p>The files are in a folder on Move, `/data/UserData/movy-xd/exports/`. Copy them with Schwung Manager. They need about 10 MB per track and minute.</p>
-<p>The Live Set in the folder is for Live 12.1 or later. Every file is on a track with its name and colour, from bar 1 and at the tempo of your Set. The track with the whole mix is switched off. Copy the whole folder, and save the Set under a new name when Live asks for it. If the tempo changed while you recorded, the clips are not warped.</p>
+<p>The Live Set in the folder is for Live 12.1 or later, and Bitwig Studio opens it too. Every file is on a track with its name and colour, at the tempo of your Set. The track with the whole mix is switched off. Copy the whole folder, and save the Set under a new name when Live asks for it.</p>
+<p>After an export the patterns are clips in the Session View, in Bitwig in the launcher. Start them with the scene. Each plays its first pass and then loops the second, so that what rings on at the end of the pattern is there when it begins again. A recording is in the Arrangement, from bar 1. If the tempo changed while you recorded, its clips are not warped.</p>
 </div><div class="stackd">{{screen stems_menu | The stems, before an export}}{{screen stems_export | The export of the stems}}</div></div>
 </div></section>
 

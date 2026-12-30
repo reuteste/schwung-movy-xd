@@ -32,6 +32,7 @@
 //! and delay tails from the end of the loop are already in its start, and the
 //! frozen loop repeats seamlessly.
 
+use crate::slice_loop::{self, Tape};
 use seq_core::PPQN;
 use std::sync::Arc;
 
@@ -151,6 +152,10 @@ impl Win {
         let start = (at.win_start * map.frames_per_tick).clamp(0.0, map.exact);
         let len = (at.win_len * map.frames_per_tick).min(map.exact - start);
         if len < 1.0 { Win::whole(map) } else { Win { start, len } }
+    }
+
+    fn holds(&self, x: f64) -> bool {
+        x >= self.start - 1.0 && x < self.start + self.len + 1.0
     }
 
     fn wrap(&self, x: f64) -> f64 {
@@ -460,12 +465,14 @@ pub struct Player {
     /// Frames since the sound last began or jumped: a very short hit gets
     /// a shorter fade-out.
     age: usize,
+    /// A hit that goes round its window (an audio clip's LOOP, slice_loop.rs).
+    looped: bool,
 }
 
 impl Player {
     pub fn new(frozen: Frozen) -> Self {
         Player { frozen, cur: Cursor::default(), fade: None, rate: 1.0, continuing: false,
-                 speed: 1.0, reverse: false, mirror: None, jump: None, end: None, age: 0 }
+                 speed: 1.0, reverse: false, mirror: None, jump: None, end: None, age: 0, looped: false }
     }
 
     /// An audio clip's player: reads backwards when `reverse`.
@@ -486,6 +493,11 @@ impl Player {
     /// The sound in the next block ends on frame `f` (a STEPS hit's end).
     pub fn set_end(&mut self, f: Option<usize>) {
         self.end = f;
+    }
+
+    /// The hit goes round its window until it ends.
+    pub fn set_looped(&mut self, on: bool) {
+        self.looped = on;
     }
 
     /// A crossfade (or a stop's fade-out) is still running.
@@ -550,6 +562,11 @@ impl Player {
         let win = Win::of(&map, &at);
         self.mirror = self.reverse.then(|| 2.0 * win.start + win.len - 1.0);
         let was = self.cur.pos;
+        /* `sync` compares places modulo the window: in one of a few frames any
+         * place is close, also one in another slice. */
+        if self.looped && was.is_some_and(|p| jump.is_some() || !win.holds(p)) {
+            self.cur.pos = None;
+        }
         let mut k0 = 0;
         let mut began = 0;
         if self.cur.sync(&map, &win, at.pos, span) {
@@ -570,7 +587,7 @@ impl Player {
                 }),
                 (None, true) => None,
             };
-        } else if win.len < map.exact - 0.5 && self.fade.is_none() {
+        } else if win.len < map.exact - 0.5 && self.fade.is_none() && !self.looped {
             /* A cut window wraps inside this block: cross from past its end
              * (the recording carries on there) into its start. */
             let x0 = self.cur.pos.unwrap_or(win.start);
@@ -583,7 +600,10 @@ impl Player {
         self.rate = rate;
         self.continuing = false;
         let buf = &self.frozen.buf;
-        if rate == 1.0 && self.mirror.is_none() {
+        if self.looped {
+            let tape = Tape { buf, len: map.len, exact: map.exact };
+            slice_loop::render(&tape, win.start, win.len, self.cur.pos.unwrap_or(win.start), rate, self.mirror, out);
+        } else if rate == 1.0 && self.mirror.is_none() {
             // The captured tempo: the captured frames, bit for bit.
             self.cur.for_each_index(&map, &win, frames, |k, i| {
                 out[k * 2] = buf[i * 2];

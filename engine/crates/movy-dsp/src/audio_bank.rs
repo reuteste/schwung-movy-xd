@@ -459,6 +459,7 @@ impl AudioBank {
         if let Some((_, p, _)) = k.cur.as_mut() {
             p.set_speed(a.speed);
             p.set_grain(a.grain, a.flux);
+            p.set_looped(a.looped);
         }
         k.level = a.gain;
         k.fset = a.filter;

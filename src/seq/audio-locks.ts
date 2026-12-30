@@ -1,11 +1,11 @@
-/* audio-locks.ts — per-step GAIN, PITCH, REVERSE, SIZE and CUTOFF on an audio
- * clip (R5 H).
+/* audio-locks.ts — per-step GAIN, PITCH, REVERSE, SIZE, CUTOFF and LOOP on an
+ * audio clip (R5 H).
  *
  * Hold one or more steps and turn one of these knobs on the clip page: the value
  * is locked on those steps (`aset … quiet`), on lanes past the synth lanes
  * that the engine reads itself (seq-core clip.rs AUDIO_LANE_*,
  * engine/audio_locks.rs). PITCH locks in semitones, ±24; GAIN in the clip's
- * half-dB steps; REVERSE on or off; SIZE and CUTOFF as the clip has them. While a step is held the readout shows
+ * half-dB steps; REVERSE and LOOP on or off; SIZE and CUTOFF as the clip has them. While a step is held the readout shows
  * its value (`hauto`). Hold Delete and touch the knob: the clip's locks on
  * it are cleared.
  *
@@ -23,7 +23,7 @@ import { anyStepHeld, heldStepList, markHeldGestured } from './step-edit.js';
 
 const ZERO = 64;
 const GAIN_MIN = -48, GAIN_MAX = 24, SEMIS = 24;
-export const SIZE = 9, CUTOFF = 11;   // logical knobs of the clip page
+export const SIZE = 9, CUTOFF = 11, LOOP = 15;   // logical knobs of the clip page
 
 /* What a lock on each logical knob is: its lane, the clip's own value, one
  * turn, and the way between the clip's units and the lane's 0-127. */
@@ -39,6 +39,7 @@ const KNOBS: Record<number, LockKnob> = {
     2: { lane: 102, name: 'REVERSE', of: (c) => +c.reverse, turn: (_v, d) => (d > 0 ? 1 : 0), pack: same, unpack: same },
     [SIZE]: { lane: 104, name: 'SIZE', of: (c) => c.size, turn: (v, d) => clamp(v - Math.sign(d), 0, SIZES_MS.length - 1), pack: same, unpack: same },
     [CUTOFF]: { lane: 105, name: 'CUTOFF', of: (c) => c.cutoff, turn: (v, d) => clamp(v + d, 0, 127), pack: same, unpack: same },
+    [LOOP]: { lane: 106, name: 'LOOP', of: (c) => +c.looped, turn: (_v, d) => (d > 0 ? 1 : 0), pack: same, unpack: same },
 };
 const TICKS_PER_STEP = 24;   // mirror of seq-core
 /* The value a recording touch last wrote, per knob, in the clip's units. */

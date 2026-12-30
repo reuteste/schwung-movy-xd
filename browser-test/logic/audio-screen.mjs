@@ -84,7 +84,7 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         eq('the step row\'s slice', JSON.stringify(vm.hilite), '[16,24]');
         eq('named', vm.name, 'SLICE 3');
         eq('its locks are in the cells, marked', vm.cells.map((c) => c.name + ' ' + c.value + (c.lock ? '*' : '')).join(),
-            'GAIN 0.0,PITCH +3*,REV ON*,START 1.1.1,LEN 4.0.0');
+            'GAIN 0.0,PITCH +3*,REV ON*,START 1.1.1,LEN 4.0.0,LOOP OFF');
         eq('and PLAY, whatever the page', vm.title, 'PLAY');
         rt.seqHandleMidi([0x80, 16 + 4, 0], false);
         ss.heldAudioLocks.clear();
@@ -116,7 +116,7 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         ss.recording = false; ss.playing = false; ss.posTick = 0;
 
         _log('\nTest: a cell is wide enough for what it says');
-        const cellW = (n) => Math.floor(128 / n) - 2;
+        const cellW = (n, i) => (cp.audioClipPage() === 0 ? ce.PLAY_CELLS[i][1] : Math.floor(128 / n) - 2);
         for (const [status, page] of [['0,0,0,0,0,0,60,20,0,0,-1', 0], ['0,0,0,0,0,0,60,20,0,0,-1', 1], ['-47,-2400,1,0,0,2,200,20,0,0,-1', 0],
                                        ['-47,1255,1,1,0,2,200,20,0,0,-1', 1], ['24,-1255,0,2,0,1,60,20,0,64,-1,16', 0], ['0,0,0,3,0,0,60,20,0,64,-1,3,5', 1],
                                        ['0,0,0,2,0,0,60,20,0,64,-1,16,5,0,0,80,20,0,40', 2], ['0,0,0,2,0,0,60,20,0,64,-1,16,5,1,1,113,100,-100,88', 2]]) {
@@ -124,7 +124,7 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
             for (let i = 0; i < page; i++) cp.audioClipJog(1);
             cp.audioClipStatus(status, 0);
             const cells = ce.audioCells(false);
-            const wide = cells.filter((c) => Math.max(fontWidth(c.name), fontWidth(c.value)) > cellW(cells.length));
+            const wide = cells.filter((c, i) => Math.max(fontWidth(c.name), fontWidth(c.value)) > cellW(cells.length, i));
             eq(cp.audioPageName() + ' ' + cells.map((c) => c.value).join(' '), wide.map((c) => c.value).join(), '');
         }
         eq('an empty clip: nothing to turn', ce.audioCells(true).map((c) => c.value).join(''), '------');

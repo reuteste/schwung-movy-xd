@@ -209,6 +209,7 @@ const { renderFrozenView } = await import('../dist/esm/renderer/frozen-view.js')
 const { drawFreezeToast } = await import('../dist/esm/renderer/freeze-toast-view.js');
 const { paintPlayheadColumn } = await import('../dist/esm/renderer/playhead-column.js');
 const frozenVmMod = await import('../dist/esm/seq/frozen-view-vm.js');
+const { PLAY_CELLS } = await import('../dist/esm/seq/audio-cells.js');
 const freeze = await import('../dist/esm/seq/freeze.js');
 const { buildCpuPageVM }  = await import('../dist/esm/seq/cpu-page-vm.js');
 const { buildFlagsPageVM } = await import('../dist/esm/seq/flags-page-vm.js');
@@ -893,16 +894,17 @@ function applyView(preset) {
             /* X9 / X15: a STEPS clip with a slice pad held — its marks, the
              * slice inverted, its name in the header. */
             const base = { tab: '5', slot: 2, slotCount: 7, cols, empty: false, region: [32, 64] };
-            const play = (o = {}) => [['GAIN', '-3.0'], ['PITCH', '+2'], ['REV', 'OFF'], ['START', '2.1.1'], ['LEN', '1.0.0']]
+            const play = (o = {}) => [['GAIN', '-3.0'], ['PITCH', '+2'], ['REV', 'OFF'], ['START', '2.1.1'], ['LEN', '1.0.0'], ['LOOP', '-']]
                 .map(([name, value]) => ({ name, value: o[name] ?? value, lit: o.lit === name, lock: name in o }));
-            const opened = (slot) => ({ slot, slotCount: 3 });   // its three pages, not the chain's places
+            base.cellsAt = PLAY_CELLS;
+            const opened = (slot) => ({ slot, slotCount: 3, cellsAt: undefined });   // its three pages, not the chain's places
             const setup = (mode, warp, grain, sens) => [['MODE', mode], ['WARP', warp], ['GRAIN', grain], ['SENS', sens]]
                 .map(([name, value]) => ({ name, value, lit: false, lock: false }));
             const vm = {
                 audio_view:       { ...base, title: 'PLAY', name: 'LOOP', cells: play() },
                 audio_clip_view:  { ...base, title: 'PLAY', name: 'LOOP', cells: play({ lit: 'START' }) },
                 audio_steps_view: { ...base, title: 'PLAY', name: 'SLICE 6', region: [0, 128], marks: Array.from({ length: 16 }, (_, i) => i * 8),
-                                    hilite: [40, 48], cells: play({ PITCH: '+12', REV: 'ON' }) },
+                                    hilite: [40, 48], cells: play({ PITCH: '+12', REV: 'ON', LOOP: 'ON' }) },
                 audio_setup_loop: { ...base, ...opened(1), title: 'SETUP', name: 'LOOP', cells: setup('LOOP', 'TEXT', '80 MS', '-') },
                 audio_setup_shot: { ...base, ...opened(1), title: 'SETUP', name: 'ONE-SHOT', cells: setup('SHOT', 'OFF', '-', '-') },
                 audio_setup_hits: { ...base, ...opened(1), title: 'SETUP', name: 'HITS', region: [0, 128], marks: [0, 32, 40, 64, 96],

@@ -288,7 +288,7 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
             Some("cl") => load_clip(engine, &mut it),
             Some("at") => {
                 // at <track> <slot> <take> [gain cents reverse mode offset warp grain flux
-                // [sl_start sl_len [sens [size type cutoff reso env decay]]]] — an audio clip's recording and how it plays.
+                // [sl_start sl_len [sens [size type cutoff reso env decay loop]]]] — an audio clip's recording and how it plays.
                 let n: Vec<i64> = it.filter_map(|x| x.parse().ok()).collect();
                 if let [track, slot, take, ref rest @ ..] = n[..] {
                     let (t, s) = (track as usize, slot as usize);

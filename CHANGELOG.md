@@ -12,6 +12,25 @@ far. Earlier work is summarised in the timeline below for context.
 > sequencer engine's `ENGINE_VERSION` are tracked separately. Versions below
 > refer to the app unless noted.
 
+## [Unreleased]
+
+### Added
+
+- **Slices can loop.** `LOOP`, the sixth knob of `PLAY` on an audio track: a slice goes
+  round for as long as you hold its pad or its step lasts, and a `ONE-SHOT` key sustains.
+  With a short `SIZE` only that much goes round, from a stutter down to a tone. Hold a
+  step and turn it to loop only this step. It is off until you turn it on, and existing
+  Sets sound the same.
+- **Exported patterns are clips in the Session View.** The Live Set of an export has the
+  pattern of every track as a looping clip in the first scene, where it was one long clip
+  in the Arrangement. The loop is the second pass, with the reverb and delay that ring on
+  from the first. A take you record while the Set plays is in the Arrangement, as before.
+
+### Fixed
+
+- **Bitwig opens the Live Set of the stems.** It refused it with "Invalid time
+  signature", and would not have found the files.
+
 ## [0.42.1] — 2026-12-30
 
 ### Changed

@@ -37,6 +37,8 @@ pub struct AudioPlay {
     pub grain: u8,
     pub flux: u8,
     pub filter: crate::clip::AudioFilter,
+    /// A hit that goes round its window (LOOP, audio_steps.rs).
+    pub looped: bool,
     /// Master ticks since a pad press landed in this block (audio_quant.rs),
     /// so the bank switches on that frame; None when none did.
     pub jumped: Option<f64>,
@@ -263,7 +265,7 @@ impl Engine {
         self.audio.repeats[t] = Some(Repeat { start: start as f64 * tps, len: len as f64 * tps, at });
     }
 
-    /// ` acl=<gain>,<cents>,<reverse>,<mode>,<offset>,<warp>,<grain>,<flux>,<sl_start>,<sl_len>,<sounding>,<slices>,<sens>,<size>,<type>,<cutoff>,<reso>,<env>,<decay>`
+    /// ` acl=<gain>,<cents>,<reverse>,<mode>,<offset>,<warp>,<grain>,<flux>,<sl_start>,<sl_len>,<sounding>,<slices>,<sens>,<size>,<type>,<cutoff>,<reso>,<env>,<decay>,<loop>`
     /// for the watched track's clip when it is an audio track, else nothing
     /// (the clip page; `sounding`: the STEPS slice playing, or -1; `slices`:
     /// how many a STEPS clip has, 16 but on a HITS clip), then on a HITS clip
@@ -372,7 +374,7 @@ impl Engine {
         let run = if a.warp > 0 { 1.0 } else { speed };
         let (num, den) = (c.scale_num.max(1) as f64, c.scale_den.max(1) as f64);
         let k = den / num;
-        let play = |at: LoopPos| AudioPlay { take: c.audio_take, at, speed, reverse: a.reverse, gain: a.factor(), warp: a.warp, grain: a.grain, flux: a.flux, filter: a.filter, jumped: self.audio_jumped(t), ends: None };
+        let play = |at: LoopPos| AudioPlay { take: c.audio_take, at, speed, reverse: a.reverse, gain: a.factor(), warp: a.warp, grain: a.grain, flux: a.flux, filter: a.filter, looped: false, jumped: self.audio_jumped(t), ends: None };
         if let Some(r) = self.audio.repeats[t] {
             let rel = ((self.audio_elapsed(t, self.audio.shots[t].anchor) - r.at) * run).rem_euclid(r.len);
             return Some(play(LoopPos { slot, pos: (r.start + rel) * k, win_start: r.start * k, win_len: r.len * k }));

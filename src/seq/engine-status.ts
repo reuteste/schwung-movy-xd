@@ -12,7 +12,7 @@ import { audioHitStartsFromHex, resetAudioHitStarts } from './audio-clip-state.j
 import { mlog } from '../log.js';
 import { AUTO_LANES } from './constants.js';
 
-const AUDIO_LANES = [100, 101, 102, 104, 105];      // seq-core clip.rs AUDIO_LANE_*
+const AUDIO_LANES = [100, 101, 102, 104, 105, 106];      // seq-core clip.rs AUDIO_LANE_*
 const BEND_LANE = 103;                              // seq-core clip.rs BEND_LANE
 import { activeFromStr, adoptLoopWindow, muteFromStr, occFromHex, legsFromStr, padMutesFromStr, seqState, sessionFromStr, songFromStr } from './state.js';
 import { rationalToIdx } from './clip-scale.js';

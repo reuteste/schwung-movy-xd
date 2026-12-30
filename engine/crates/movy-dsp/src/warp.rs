@@ -248,6 +248,13 @@ impl Voice {
         }
     }
 
+    /// A hit goes round its window (slice_loop.rs; tape, as above).
+    pub fn set_looped(&mut self, on: bool) {
+        if let Voice::Tape(p) = self {
+            p.set_looped(on);
+        }
+    }
+
     /// TEXTURE's grain (ms) and flux (%); the others have none.
     pub fn set_grain(&mut self, grain_ms: u8, flux: u8) {
         if let Voice::Texture(x) = self {

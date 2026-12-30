@@ -227,7 +227,7 @@ log('\nscreens: an audio track');
     audioClipStatus('0,0,0,0,0,0,60,20,0,0,-1', now);
     const cells = () => audioCells(false, now).map((c) => c.name + ' ' + c.value + (c.lit ? '!' : ''));
     advance(3);
-    eq('every knob of the page, without touching one', cells(), ['GAIN 0.0', 'PITCH 0', 'REV OFF', 'START 1.1.1', 'LEN 1.0.0']);
+    eq('every knob of the page, without touching one', cells(), ['GAIN 0.0', 'PITCH 0', 'REV OFF', 'START 1.1.1', 'LEN 1.0.0', 'LOOP -']);
     const place = () => { const v = buildChainRowVM(); return [row(), v.places[v.at].place, v.places[v.at].name]; };
     turn(JOG, 1); turn(JOG, -1); advance(1);
     eq('in the chain it is one place, as a synth is', place(), [true, 'AUDIO', 'LOOP']);

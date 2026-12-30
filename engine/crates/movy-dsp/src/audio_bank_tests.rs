@@ -17,7 +17,7 @@ fn block(b: &mut AudioBank, input: i16, arm: Option<u32>, rec: Option<(usize, u3
 
 /// A clip with no settings: the take as recorded.
 fn plain(take: u32, at: LoopPos) -> AudioPlay {
-    AudioPlay { take, at, speed: 1.0, reverse: false, gain: 1.0, warp: 0, grain: 60, flux: 20, filter: Default::default(), jumped: None, ends: None }
+    AudioPlay { take, at, speed: 1.0, reverse: false, gain: 1.0, warp: 0, grain: 60, flux: 20, filter: Default::default(), looped: false, jumped: None, ends: None }
 }
 
 fn fpt() -> f64 {
@@ -421,7 +421,7 @@ fn warp_cost(warp: u8, name: &str) {
     for k in 0..blocks {
         let pos = ((k + 1) * N) as f64 * tpf;
         b.frame(&[], N, true, bpm, RATE, 0xFF, 0, |_| None, |_| None,
-                |t| Some(AudioPlay { take: t as u32 + 1, at: LoopPos { pos, ..win }, speed: 1.0, reverse: false, gain: 1.0, warp, grain: 60, flux: 20, filter: Default::default(), jumped: None, ends: None }),
+                |t| Some(AudioPlay { take: t as u32 + 1, at: LoopPos { pos, ..win }, speed: 1.0, reverse: false, gain: 1.0, warp, grain: 60, flux: 20, filter: Default::default(), looped: false, jumped: None, ends: None }),
                 |_, _| 4 * TICKS_PER_BAR);
         for t in 0..8 {
             b.render(t, &mut out);
@@ -547,4 +547,37 @@ fn a_filtered_hit_rings_out_and_off_costs_nothing() {
     let n = (0..2_000).position(|_| !hit_block(&mut b, None).1).expect("ends");
     assert!(n > 2, "after {n} blocks");
     assert!(hit_block(&mut b, None).0.iter().all(|v| *v == 0));
+}
+
+/// LOOP: a hit goes round block by block without a gap, and a hit on another
+/// slice moves there, however short the turn is.
+#[test]
+fn a_looped_hit_goes_round_and_the_next_one_moves_on() {
+    let mut b = AudioBank::new(4);
+    let map = LoopMap::new(TICKS_PER_BAR, BPM, RATE).unwrap();
+    // Every 1/16 has its own level.
+    let per = TICKS_PER_STEP as f64 * fpt();
+    let buf: Vec<i16> = (0..map.frames()).flat_map(|i| [1_000 * (1 + (i as f64 / per) as i16); 2]).collect();
+    assert!(b.install(Take::new(2, Frozen::from_samples(map, buf).unwrap(), &[])));
+    let mut hit = |slice: usize, frames: f64, blocks: usize, reverse: bool| {
+        let (s, len) = ((slice * TICKS_PER_STEP as usize) as f64, frames / fpt());
+        let mut last = Vec::new();
+        for k in 0..blocks {
+            let e = ((k * N + 100) as f64) / fpt();
+            let mut a = plain(2, LoopPos { slot: 0, pos: s + e.rem_euclid(len), win_start: s, win_len: len });
+            a.looped = true;
+            a.reverse = reverse;
+            a.jumped = (k == 0).then_some(100.0 / fpt());
+            last = hit_block(&mut b, Some(a)).0;
+        }
+        last
+    };
+    for frames in [3.0, 44.0, 2_000.0] {
+        for (slice, reverse) in [(3, false), (9, false), (4, false), (4, true), (12, true)] {
+            let out = hit(slice, frames, 40, reverse);
+            let want = 1_000 * (slice as i32 + 1);
+            /* At the seam it crosses into the slice before (or behind, backwards). */
+            assert!(out.iter().all(|v| (*v as i32 - want).abs() <= 1_001), "{frames} frames of slice {slice}: {out:?}");
+        }
+    }
 }

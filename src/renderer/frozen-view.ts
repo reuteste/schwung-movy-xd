@@ -21,11 +21,12 @@ const MARK_GAP = 3;
 const NAME_Y = 45, VALUE_Y = 52;
 
 /* The knobs from left to right, the touched one inverted in place. */
-function drawCells(cells: NonNullable<FrozenViewVM['cells']>): void {
-    const ctx = movyCtx(), draw = schwungLib().drawLabelCell, geom = { x0: 0, cellW: Math.floor(W / cells.length) };
+function drawCells(cells: NonNullable<FrozenViewVM['cells']>, at?: FrozenViewVM['cellsAt']): void {
+    const ctx = movyCtx(), draw = schwungLib().drawLabelCell, w = Math.floor(W / cells.length);
     cells.forEach((c, i) => {
-        draw(ctx, geom, i, NAME_Y, c.name, '', false, c.lit, false, c.lock);
-        draw(ctx, geom, i, VALUE_Y, '', c.value, true, c.lit, false);
+        const geom = { x0: at ? at[i][0] : i * w, cellW: at ? at[i][1] : w };
+        draw(ctx, geom, 0, NAME_Y, c.name, '', false, c.lit, false, c.lock);
+        draw(ctx, geom, 0, VALUE_Y, '', c.value, true, c.lit, false);
     });
 }
 
@@ -33,7 +34,7 @@ export function renderFrozenView(vm: FrozenViewVM): void {
     clear_screen();
     drawTabHeader(vm.tab, vm.title, vm.name);
     drawBankBar(vm.slot, vm.slotCount);
-    if (vm.cells) drawCells(vm.cells);
+    if (vm.cells) drawCells(vm.cells, vm.cellsAt);
     const bottom = waveBottom(vm);
     if (vm.empty) {
         const t = 'EMPTY CLIP';

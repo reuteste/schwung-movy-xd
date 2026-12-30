@@ -49,11 +49,11 @@ pub struct Lock {
     pub val: u8,
 }
 
-/// An audio clip's per-step GAIN, PITCH and REVERSE (R5 H), SIZE and the
-/// filter's CUTOFF: locks on lanes
+/// An audio clip's per-step GAIN, PITCH and REVERSE (R5 H), SIZE, the
+/// filter's CUTOFF and LOOP: locks on lanes
 /// past the synth lanes, so copy, paste, Delete, undo and saving treat them
 /// as any lock. Values: GAIN and PITCH (semitones) offset by `AUDIO_LOCK_ZERO`,
-/// REVERSE 0 or 1, SIZE and CUTOFF as the clip has them. Read by the engine itself (engine/audio_locks.rs), never
+/// REVERSE and LOOP 0 or 1, SIZE and CUTOFF as the clip has them. Read by the engine itself (engine/audio_locks.rs), never
 /// sent to a module.
 pub const AUDIO_LANE_GAIN: u8 = 100;
 pub const AUDIO_LANE_PITCH: u8 = 101;
@@ -61,12 +61,13 @@ pub const AUDIO_LANE_REVERSE: u8 = 102;
 /// Past BEND_LANE: Sets saved before these have it at 103.
 pub const AUDIO_LANE_SIZE: u8 = 104;
 pub const AUDIO_LANE_CUTOFF: u8 = 105;
+pub const AUDIO_LANE_LOOP: u8 = 106;
 pub const AUDIO_LOCK_ZERO: i32 = 64;
 
 /// One of the audio clip lanes.
 pub fn is_audio_lane(lane: usize) -> bool {
     (AUDIO_LANE_GAIN as usize..=AUDIO_LANE_REVERSE as usize).contains(&lane)
-        || lane == AUDIO_LANE_SIZE as usize || lane == AUDIO_LANE_CUTOFF as usize
+        || (AUDIO_LANE_SIZE as usize..=AUDIO_LANE_LOOP as usize).contains(&lane)
 }
 
 /// A melodic clip's pitch bend (X8): one lock per step, the bend's top seven
@@ -206,6 +207,9 @@ pub struct AudioClip {
     /// SIZES_MS, 0 = FULL (to the slice's end).
     pub size: u8,
     pub filter: AudioFilter,
+    /// LOOP: a hit (STEPS, HITS, ONE-SHOT) goes round its slice, or the part
+    /// of it SIZE leaves, for as long as its note or pad is held.
+    pub looped: bool,
 }
 
 /// SIZE's times in ms, from long to short; index 0 (FULL) has none.
@@ -234,7 +238,7 @@ impl Default for AudioFilter {
 
 impl Default for AudioClip {
     fn default() -> Self {
-        AudioClip { gain: 0, cents: 0, reverse: false, oneshot: false, steps: false, hits: false, sl_start: 0, sl_len: 0, offset: 0, warp: 0, grain: 60, flux: 20, sens: 5, size: 0, filter: AudioFilter::default() }
+        AudioClip { gain: 0, cents: 0, reverse: false, oneshot: false, steps: false, hits: false, sl_start: 0, sl_len: 0, offset: 0, warp: 0, grain: 60, flux: 20, sens: 5, size: 0, filter: AudioFilter::default(), looped: false }
     }
 }
 
@@ -249,7 +253,7 @@ impl AudioClip {
     pub const GRAIN_MAX: i32 = 200;
 
     /// How many settings `set` knows.
-    pub const FIELDS: usize = 17;
+    pub const FIELDS: usize = 18;
 
     /// The longest slice region, in steps.
     pub const SL_MAX: i32 = 4096;
@@ -257,7 +261,7 @@ impl AudioClip {
     /// Field `f` (0 gain, 1 cents, 2 reverse, 3 MODE: 0 LOOP, 1 ONE-SHOT,
     /// 2 STEPS, 3 HITS, 4 offset, 5 warp, 6 grain, 7 flux, 8 / 9 the slice region's
     /// start / length, 10 SENS, 11 SIZE, 12.. the filter: type, cutoff, reso,
-    /// env, decay) set to `v`, clamped.
+    /// env, decay, 17 LOOP) set to `v`, clamped.
     pub fn set(&mut self, f: i32, v: i32) {
         match f {
             0 => self.gain = v.clamp(Self::GAIN_MIN, Self::GAIN_MAX) as i8,
@@ -281,6 +285,7 @@ impl AudioClip {
             14 => self.filter.reso = v.clamp(0, 100) as u8,
             15 => self.filter.env = v.clamp(-100, 100) as i8,
             16 => self.filter.decay = v.clamp(0, 100) as u8,
+            17 => self.looped = v != 0,
             _ => {}
         }
     }
@@ -293,7 +298,7 @@ impl AudioClip {
     /// The settings from 11 on, as `set` numbers them.
     pub fn late_fields(&self) -> [i32; Self::FIELDS - 11] {
         let f = self.filter;
-        [self.size as i32, f.ty as i32, f.cutoff as i32, f.reso as i32, f.env as i32, f.decay as i32]
+        [self.size as i32, f.ty as i32, f.cutoff as i32, f.reso as i32, f.env as i32, f.decay as i32, self.looped as i32]
     }
 
     /// SIZE in ms, None for FULL.

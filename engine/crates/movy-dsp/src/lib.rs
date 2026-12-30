@@ -55,6 +55,7 @@ mod version_index;
 mod version_retain;
 mod version_store;
 mod freeze;
+mod slice_loop;
 mod audio_input;
 mod hits;
 mod resample;
@@ -173,7 +174,7 @@ pub(crate) fn parse_mix(val: &str) -> Option<crate::mixer::TrackMix> {
 }
 
 const DEFAULT_BPM_X100: u32 = 12000;
-const ENGINE_VERSION: &str = "0.159.0";
+const ENGINE_VERSION: &str = "0.160.0";
 
 /* Blocks between autosaves. The callback runs at ~344 Hz, so this is ~2 s —
  * flash on this device is not free and the sequencer is dirty constantly while

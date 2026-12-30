@@ -22,7 +22,7 @@ import { trackIsAudio } from '../track/track-type.js';
 import { audioInputLevel, audioWavesSeq } from './audio-track.js';
 import { AUDIO_PAGES, audioClipPage, audioClipSettings, audioPageName, audioPagesOpen } from './audio-clip-page.js';
 import { audioClipMode, MODES } from './audio-clip-state.js';
-import { audioCells, audioReading, type AudioCell } from './audio-cells.js';
+import { audioCells, audioReading, PLAY_CELLS, type AudioCell } from './audio-cells.js';
 import { audioHighlight, audioScreenSig, audioSliceBounds } from './audio-screen.js';
 import { audioLayout, audioPlayX, audioTakeLength } from './audio-view.js';
 
@@ -53,6 +53,8 @@ export type FrozenViewVM = {
     hilite?: [number, number];
     /** An audio track's knobs, under the wave. */
     cells?: AudioCell[];
+    /** Where they stand, [left edge, width]; even without it. */
+    cellsAt?: [number, number][];
 };
 
 /** Peak of `wave` over steps [s0, s1) of the clip. */
@@ -99,7 +101,7 @@ export function buildFrozenViewVM(track: number, chainIdx: number, slotCount: nu
         const bar = audioPagesOpen() ? { slot: audioClipPage(), slotCount: AUDIO_PAGES } : { slot: chainIdx, slotCount };
         return { tab: String(track + 1), title: audioPageName(), name: audioFact(track), ...bar,
                  cols: a ? a.cols : new Array(WAVE_COLS).fill(NONE), empty: !exists, region: a?.region, marks, hilite,
-                 cells: audioCells(steps <= 0) };
+                 cells: audioCells(steps <= 0), cellsAt: audioClipPage() === 0 ? PLAY_CELLS : undefined };
     }
     const wave = !exists || seqState.lenSteps <= 0 ? null : frozenWave(track, slot);
     const cols = new Array(WAVE_COLS).fill(NONE);

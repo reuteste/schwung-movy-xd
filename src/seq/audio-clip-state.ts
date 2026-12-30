@@ -4,7 +4,7 @@
  *
  * The engine reports them as `acl=<gain>,<cents>,<rev>,<mode>,<off>,<warp>,
  * <grain>,<flux>,<sl start>,<sl len>,<sounding>,<slices>,<sens>,<size>,
- * <filter type>,<cutoff>,<reso>,<env>,<decay>`; a value written here wins over
+ * <filter type>,<cutoff>,<reso>,<env>,<decay>,<loop>`; a value written here wins over
  * a report for a moment, so the display does not jump back while the engine
  * catches up. MODE is LOOP, ONE-SHOT, STEPS (R5 F) or HITS (R5 I): a STEPS
  * clip cut at its recording's hits, into `slices` slices (16 at most).
@@ -21,7 +21,7 @@ export type AudioClipSettings = { gain: number; cents: number; reverse: boolean;
                                   offset: number; warp: number; grain: number; flux: number;
                                   slStart: number; slLen: number; sounding: number;
                                   hits: boolean; slices: number; sens: number;
-                                  size: number; fType: number; cutoff: number; reso: number; env: number; decay: number };
+                                  size: number; fType: number; cutoff: number; reso: number; env: number; decay: number; looped: boolean };
 
 export const MODES = ['LOOP', 'ONE-SHOT', 'STEPS', 'HITS'];
 export const STEPS_MODE = 2;
@@ -32,7 +32,7 @@ export const SIZES_MS = [0, 500, 400, 300, 250, 200, 150, 120, 100, 80, 60, 50, 
 const DEFAULTS: AudioClipSettings = { gain: 0, cents: 0, reverse: false, oneshot: false, steps: false, offset: 0, warp: 0,
                                       grain: 60, flux: 20, slStart: 0, slLen: 0, sounding: -1,
                                       hits: false, slices: SLICES, sens: 5,
-                                      size: 0, fType: 0, cutoff: 80, reso: 20, env: 0, decay: 40 };
+                                      size: 0, fType: 0, cutoff: 80, reso: 20, env: 0, decay: 40, looped: false };
 const STEPS_PER_BAR = 16;
 const HOLD_MS = 500;
 
@@ -41,7 +41,7 @@ let wroteAt = -1e9;
 
 /** `acl=`: the watched audio clip's settings. */
 export function audioClipStatus(val: string, nowMs = Date.now()): void {
-    const [g, c, r, o, f, w, gr, fx, ss, sl, snd, n, se, sz, ft, cu, re, en, de] = val.split(',').map(Number);
+    const [g, c, r, o, f, w, gr, fx, ss, sl, snd, n, se, sz, ft, cu, re, en, de, lo] = val.split(',').map(Number);
     const or = (v: number, d: number): number => (Number.isFinite(v) ? v : d);
     const sounding = Number.isFinite(snd) ? snd : -1;
     const slices = Number.isFinite(n) ? n : SLICES;
@@ -54,7 +54,7 @@ export function audioClipStatus(val: string, nowMs = Date.now()): void {
              slStart: ss || 0, slLen: sl || 0, sounding, hits: o === HITS_MODE, slices,
              sens: se >= 1 && se <= 9 ? se : DEFAULTS.sens,
              size: or(sz, DEFAULTS.size), fType: or(ft, DEFAULTS.fType), cutoff: or(cu, DEFAULTS.cutoff),
-             reso: or(re, DEFAULTS.reso), env: or(en, DEFAULTS.env), decay: or(de, DEFAULTS.decay) };
+             reso: or(re, DEFAULTS.reso), env: or(en, DEFAULTS.env), decay: or(de, DEFAULTS.decay), looped: lo === 1 };
 }
 
 export function audioClipSettings(): AudioClipSettings { return clip; }

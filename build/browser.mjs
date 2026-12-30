@@ -306,6 +306,7 @@ await esbuild.build({
         resolve(root, 'src/app/globals.ts'),
         resolve(root, 'src/app/init.ts'),
         resolve(root, 'src/app/unload.ts'),
+        resolve(root, 'src/app/input-reset.ts'),
         resolve(root, 'src/renderer/knob-leds.ts'),
         resolve(root, 'src/app/leave-modal.ts'),
         resolve(root, 'src/app/jog-hint.ts'),

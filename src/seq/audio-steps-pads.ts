@@ -8,7 +8,8 @@
  *                  wait for the 1/16, and selects it for the step row (its
  *                  lane, SLICE_PITCH + n, as a drum pad's). Like a drum pad it
  *                  records with Rec, enters on a held step and step-records
- *                  (seqNotePadPlayed).
+ *                  (seqNotePadPlayed). Let go, a key ends, and a slice too
+ *                  if the clip's LOOP is on; any other slice plays out.
  *   right, bottom two rows  note repeat: 1/4 1/8 1/16 1/32, then the same in triplets.
  *                  Hold a rate pad and slices: they retrigger at that rate on
  *                  the clock, in turn (`anr`), and Rec records them. Let go
@@ -33,9 +34,9 @@ const RATES = [96, 48, 24, 12, 64, 32, 16, 8];   // ticks: 1/4 1/8 1/16 1/32, tr
 const RATE_COLOR = [93, 95];   // straight, triplet; held: white
 
 const selected: number[] = new Array(TRACK_COUNT).fill(0);
-/* slice: or a ONE-SHOT key's pitch (`key`), kept from the press so a release
- * after a MODE change still ends what the press started. */
-const heldSlices: { pad: number; slice: number; key: boolean }[] = [];
+/* slice: or a ONE-SHOT key's pitch, kept from the press so a release after a
+ * MODE change still ends what the press started. */
+const heldSlices: { t: number; pad: number; slice: number }[] = [];
 const heldRates: number[] = [];
 let repeating = false;
 let repeatVel = 100;
@@ -91,11 +92,11 @@ export function audioStepsPadEvent(t: number, i: number, on: boolean, vel: numbe
             repeatVel = vel;
             seqCmd('ahit ' + t + ' ' + note + ' ' + vel);
             seqNotePadPlayed(t, PAD_MIN + i, keys() ? note : SLICE_PITCH + slice, vel);
-            if (k < 0) heldSlices.push({ pad: i, slice: note, key: keys() });
+            if (k < 0) heldSlices.push({ t, pad: i, slice: note });
         } else {
             seqNotePadReleased(PAD_MIN + i);
             if (k >= 0) {
-                if (heldSlices[k].key) seqCmd('ahit ' + t + ' ' + heldSlices[k].slice + ' 0');
+                seqCmd('ahit ' + t + ' ' + heldSlices[k].slice + ' 0');
                 heldSlices.splice(k, 1);
             }
         }
@@ -123,6 +124,15 @@ export function audioStepsPadColor(t: number, i: number): number {
     }
     const lane = laneOf(i);
     return lane < 0 ? 0 : heldRates.includes(lane) ? C_WHITE : RATE_COLOR[lane >> 2];
+}
+
+/** Let go of every held pad whose release cannot arrive any more
+ *  (app/input-reset.ts): a slice with LOOP on, or a repeat, would never end. */
+export function releaseAudioStepsPads(): void {
+    const held = heldSlices.splice(0);
+    heldRates.length = 0;
+    for (const h of held) seqCmd('ahit ' + h.t + ' ' + h.slice + ' 0');
+    if (held.length) sendRepeat(held[0].t);
 }
 
 export function resetAudioStepsPads(): void {

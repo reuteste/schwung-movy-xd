@@ -4,18 +4,22 @@
  * a step is held, its locks show, marked. */
 
 import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, SIZES_MS } from './audio-clip-state.js';
-import { audioLockKnob, audioLockRecValue, audioLockValue, CUTOFF, SIZE } from './audio-locks.js';
+import { audioLockKnob, audioLockRecValue, audioLockValue, CUTOFF, LOOP, SIZE } from './audio-locks.js';
 import { audioFluxShown, audioKnobLit, audioPageKnobs, SENS, TEXTURE } from './audio-clip-page.js';
 
 export interface AudioCell { name: string; value: string; lit: boolean; lock: boolean }
 
-/* A cell is 25 pixels wide on PLAY, 32 on SETUP, 21 on SHAPE (whose values
- * the header writes out while a knob is touched, `audioReading`). The mode is written out in the
+/* A cell is 32 pixels wide on SETUP, 21 on SHAPE (whose values the header
+ * writes out while a knob is touched, `audioReading`), and on PLAY as wide as
+ * its words need (`PLAY_CELLS`). The mode is written out in the
  * header beside them. */
-const NAMES = ['GAIN', 'PITCH', 'REV', 'MODE', 'START', 'LEN', 'WARP', 'GRAIN', 'SENS', 'SIZE', 'TYPE', 'CUT', 'RESO', 'ENV', 'DEC'];
+const NAMES = ['GAIN', 'PITCH', 'REV', 'MODE', 'START', 'LEN', 'WARP', 'GRAIN', 'SENS', 'SIZE', 'TYPE', 'CUT', 'RESO', 'ENV', 'DEC', 'LOOP'];
 const MODE_WORDS = ['LOOP', 'SHOT', 'STEPS', 'HITS'];
 const WARP_WORDS = ['OFF', 'BEATS', 'TEXT'];
 const TYPE_WORDS = ['OFF', 'LP', 'BP', 'HP'];
+/** PLAY's six cells, [left edge, width]: six even ones would cut START, PITCH
+ *  and a bar from 10 up, so the words stand at even gaps instead. */
+export const PLAY_CELLS: [number, number][] = [[-1, 22], [20, 22], [43, 17], [61, 24], [84, 24], [106, 22]];
 const NONE = '-';
 const HITS = 3;
 const GAIN_MIN = -48;
@@ -60,6 +64,7 @@ function valueOf(k: number, lock: number | null): string {
         case SIZE: { const ms = SIZES_MS[lock ?? clip.size] ?? 0; return ms === 0 ? 'FULL' : String(ms); }
         case 10: return TYPE_WORDS[clip.fType] ?? 'OFF';
         case CUTOFF: return hz(lock ?? clip.cutoff);
+        case LOOP: return (lock !== null ? lock === 1 : clip.looped) ? 'ON' : 'OFF';
         case 12: return clip.reso + '%';
         case 13: return signed(clip.env, String(clip.env));
         case 14: return decayTime(clip.decay);
@@ -73,8 +78,8 @@ export function audioCells(empty: boolean, nowMs = Date.now()): AudioCell[] {
         const lit = !empty && audioKnobLit(k, nowMs);
         const lock = audioLockKnob(k) ? audioLockRecValue(k) ?? audioLockValue(k) : null;
         /* SENS can be set ahead of HITS: its value shows under the finger. */
-        const off = empty || (k === SENS && audioClipMode() !== HITS && !lit) || (k === SIZE && audioClipMode() === 0)
-            || (k > 10 && audioClipSettings().fType === 0 && !lit);
+        const off = empty || (k === SENS && audioClipMode() !== HITS && !lit) || ((k === SIZE || k === LOOP) && audioClipMode() === 0)
+            || (k > 10 && k !== LOOP && audioClipSettings().fType === 0 && !lit);
         return { name: k === 7 && lit && audioFluxShown() ? 'FLUX' : NAMES[k], value: off ? NONE : valueOf(k, lock),
                  lit, lock: !empty && lock !== null };
     });

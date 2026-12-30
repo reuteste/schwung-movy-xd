@@ -27,6 +27,7 @@ import { resetMomentary } from '../seq/momentary.js';
 import { resetFlagsPage } from '../seq/flags-page.js';
 import { resetEditOps } from '../seq/edit-ops.js';
 import { resetDuplicate } from '../seq/duplicate.js';
+import { releaseAudioStepsPads } from '../seq/audio-steps-pads.js';
 import { resetLoopMode } from '../seq/loop-mode.js';
 import { resetMuteMap, resetSeqChord, setMuteHeld } from '../seq/router.js';
 import { resetStepRec } from '../seq/step-rec.js';
@@ -57,6 +58,7 @@ export function resetHeldInput(notifyEngine: boolean): void {
     resetLoopMode();      // Loop held
     resetSeqChord(notifyEngine);   // pads held for chord step entry
     resetChordPads();     // chord pads held (R9)
+    if (notifyEngine) releaseAudioStepsPads();   // slices and repeats held on an audio track
     resetMonoPads();      // a MONO track's upper pads, and what they were held for
     resetLineScreen();
     resetBuildPads();
