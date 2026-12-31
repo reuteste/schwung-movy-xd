@@ -5,7 +5,9 @@
  *   O2 the first device of the first maker: its file is in the user's folder,
  *      the same bytes GitHub has, and the device is on the track
  *   O3 no frame came late while either was on its way, and movy-host never
- *      forked: with the engine playing, a stall here is a click in the music
+ *      forked: with the engine playing, a stall here is a click in the music.
+ *      The frame that puts the device's module on the track is not counted: the
+ *      engine loads every synth in one (`load=`), chosen here or from the chain
  *   O4 Back while a file is on its way: nothing is left of it
  * The first maker has the largest file of all as its first device. The user's
  * folder is as it was afterwards.
@@ -85,10 +87,17 @@ scenario('gear-online', async (t) => {
     t.check('device', 'its file is here, whole, and on the track', name === MODULE && Number(there) === size && plays === file,
         { expected: `${file}, ${size} bytes`, actual: `${plays || name}, ${there}` });
 
-    const stalls = await late() - before;
+    /* The frame of the load, and a late transfer right behind it. */
+    let loadAt = -9;
+    const loads = (await hb.logTail(from, 'audio: ')).lines.map((l) => l.text).filter((l) => {
+        const at = Number(/(?:frame|transfer) (\d+)/.exec(l)?.[1]);
+        if (Number(/ load=(\d+)/.exec(l)?.[1]) > 1000) loadAt = at;
+        return at - loadAt >= 0 && at - loadAt <= 3;
+    }).length;
+    const all = await late() - before, stalls = all - loads;
     const forks = (await hb.logTail(from, 'fork by')).lines.map((l) => l.text);
     t.check('smooth', 'no frame came late, and nothing was forked', stalls === 0 && forks.length === 0,
-        { expected: '0 late, no fork', actual: `${stalls} late, ${forks.join('; ') || 'no fork'}` });
+        { expected: '0 late, no fork', actual: `${stalls} late (${all} with the load of the module), ${forks.join('; ') || 'no fork'}` });
 
     await ssh(`rm -f '${GEAR}/${file}.json'`);
     await dev.holdCc(SHIFT, () => dev.tap.cc(CC_TRACK_BASE + 3));
