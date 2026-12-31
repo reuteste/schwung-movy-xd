@@ -30,7 +30,9 @@ text file per synth, and you can write it in any text editor.
 3. Press **Shift** + **track button**, set `TYPE` to `EXT`, and choose the file.
 4. Turn a knob. Nothing is sent before that, so the sound in the synth stays as it is.
 
-After a change to the file, click `DEVICE` in the same menu and choose it again.
+After a change to the file, click `DEVICE` in the same menu and choose it again. The channel, the clock, the values you
+have changed and the LFOs on this synth then start anew. To keep them, close Movy XD and open it again instead: it reads
+the file each time.
 
 ## From the MIDI chart to the file
 
