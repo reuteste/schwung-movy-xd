@@ -41,8 +41,12 @@ scenario('stems', async (t) => {
     await dev.deployUi();
     await dev.open(probe);
     await t.tx.frames(300);
+    /* The mix is taken behind the master volume, which is the user's and may be 0. */
+    const vol = await t.tx.engineGet('mfx:vol');
+    await t.tx.engineSetQueued('mfx:vol', '1.0000');
     await ssh(`rm -rf ${DIR}`);
     t.need.register(async () => {
+        await t.tx.engineSetQueued('mfx:vol', vol);
         await t.tx.engineSet('unstems', '');
         await t.tx.engineSet('cmd', `clipdel ${SECOND} 0;clipdel ${SECOND} 2`);
         await t.tx.engineSetQueued(`ch${SECOND}:synth:module`, '');

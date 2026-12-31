@@ -157,10 +157,11 @@ scenario('midi-out', async (t) => {
 
     await ep('padpress', '1');
     const poly = await hears(pressed);
-    const note = (poly.find((e) => e.startsWith('90 ')) ?? '').split(' ')[1];
+    /* The velocity is the user's setting (FULL VELOCITY), so it is only taken over. */
+    const [, note, vel] = (poly.find((e) => e.startsWith('90 ')) ?? '').split(' ');
     t.check('pressure-poly', 'pad pressure leaves as poly aftertouch for the note, back to 0 before its note-off',
-        !!note && poly.join() === `90 ${note} 100,a0 ${note} 90,a0 ${note} 0,80 ${note} 0`,
-        { expected: '90 n 100, a0 n 90, a0 n 0, 80 n 0', actual: poly.join(', ') || '(nothing)' });
+        !!note && poly.join() === `90 ${note} ${vel},a0 ${note} 90,a0 ${note} 0,80 ${note} 0`,
+        { expected: '90 n v, a0 n 90, a0 n 0, 80 n 0', actual: poly.join(', ') || '(nothing)' });
 
     await ep('padpress', '2');
     const chan = await hears(pressed);

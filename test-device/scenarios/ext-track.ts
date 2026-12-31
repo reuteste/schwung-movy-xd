@@ -85,6 +85,8 @@ scenario('ext-track', async (t) => {
     const base = first[first.length - 1] ?? -1;
     t.check('knob', 'a knob of its page leaves as its CC', /SHAPE/i.test(cell) && base > 0,
         { expected: 'SHAPE, B0 24 above 0', actual: `${cell}, ${first.join(' ') || '(nothing)'}` });
+    /* Turns that follow each other quickly are one step of Undo. */
+    await t.tx.frames(1200);
     const second = await sent(() => dev.knobHold(KNOB, () => dev.tap.knob(KNOB, 12)));
     const back = await sent(() => dev.tap.cc(CC_UNDO));
     t.check('undo', 'Undo sends where the knob was', second.length > 0 && back[back.length - 1] === base,
