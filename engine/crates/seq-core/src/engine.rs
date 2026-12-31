@@ -41,6 +41,7 @@ mod press_tests;
 mod audio_jump;
 mod audio_locks;
 mod audio_quant;
+mod audio_replace;
 mod audio_steps;
 mod bend;
 mod lights;

@@ -12,6 +12,7 @@
  *      sixteen at once, inside a block, and ends when it is let go
  *   A5 a HITS clip keeps its slices while it plays and another HITS clip of its
  *      track is selected, and the other has its own once launched
+ *   A6 another file in a clip that plays keeps its settings and its notes
  */
 import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -180,4 +181,19 @@ scenario('audio-load', async (t) => {
     t.check('two-hits-clips', 'a HITS clip keeps its slices while another one of its track is selected',
         cut.every((c) => c.length === 64) && equal > 42 && [own, other, launched].every((v) => v > 15 && v < 35),
         { expected: '16 slices each; about 50 %, then 25 % three times', actual: `${cut.map((c) => c.length / 4).join(' and ')} slices; ${said}` });
+
+    // ── A6 ───────────────────────────────────────────────────────────────────
+    /* Another file into the clip that plays: its settings and its notes stay,
+     * so it sounds as often as before. Fields 10 and 11 of acl are not settings. */
+    await cmd(['aclip 0 0 -6', 'aclip 0 10 5', 'aclip 0 12 1', 'aclip 0 13 90']);
+    const settings = async (): Promise<string> =>
+        (/(?:^| )acl=(\S+)/.exec(await status())?.[1] ?? '').split(',').filter((_, i) => i !== 10 && i !== 11).join();
+    const set = await settings(), then = await ald();
+    await t.tx.engineSet('aload', `0 1 ${WAV}`);
+    const answer = await until(t.tx, 'the next WAV in that clip', ald, (v) => v !== then, { within: 3000, every: 30 }).catch(() => '');
+    await t.tx.frames(200);
+    const kept = await settings(), again = await sounds();
+    t.check('next-file', 'another file in a clip that plays keeps its settings and its notes',
+        answer.endsWith(':ok') && set !== '' && kept === set && again > 15 && again < 35,
+        { expected: `${set}, sounding about 25 %`, actual: `${answer || 'no answer'}, ${kept}, sounding ${again} %` });
 }, { needs: 'testbus', optIn: 'a measurement: fills all sixteen tracks' });

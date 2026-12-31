@@ -14,6 +14,13 @@ far. Earlier work is summarised in the timeline below for context.
 
 ## [0.45.1] — 2026-12-31
 
+### Changed
+
+- **Another file keeps the settings of an audio clip.** Load a WAV or AIFF file into a clip that
+  has a recording, and its settings, steps, locks and speed stay. It started from nothing before.
+  `START` and `LEN` stay too if you had set a part and the new file is long enough for it.
+  Otherwise all of the new file plays.
+
 ### Fixed
 
 - **The volume knob is no longer in the stems' file of the whole mix.** It is always as loud as

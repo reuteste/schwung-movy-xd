@@ -6,7 +6,7 @@
 - **External gear:** a track plays a synth on the USB port, its CC, NRPN or SysEx controls on the knobs, with locks and LFOs. Korg minilogue xd included, others with a small file
 - **Punch-in effects** on the pads: repeats, reverse, tape stop, filters, gates
 - **Macros:** 8 knobs, each moves up to 8 parameters on any tracks
-- **Audio tracks:** record the input, a track or the mix, or load a file. Play it as a loop, slices or keys
+- **Audio tracks:** record the input, a track or the mix, or load a file. Play it as a loop, slices or keys, and swap the file without losing your settings
 - **Stems:** all patterns as WAV, with an Ableton Live Set
 - **Chord pads:** your own, from the key, or built with switches
 - **Mono tracks:** pads for accent, tie, roll, octave and new lines

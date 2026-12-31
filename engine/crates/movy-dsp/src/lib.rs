@@ -175,7 +175,7 @@ pub(crate) fn parse_mix(val: &str) -> Option<crate::mixer::TrackMix> {
 }
 
 const DEFAULT_BPM_X100: u32 = 12000;
-const ENGINE_VERSION: &str = "0.165.0";
+const ENGINE_VERSION: &str = "0.166.0";
 
 /* Blocks between autosaves. The callback runs at ~344 Hz, so this is ~2 s —
  * flash on this device is not free and the sequencer is dirty constantly while
@@ -1368,8 +1368,10 @@ impl Instance {
                     let (id, ticks) = (k.id, k.map.len_ticks());
                     let take = crate::freeze::Frozen::from_samples(k.map, k.samples)
                         .map(|f| crate::audio_bank::Take::new(id, f, &k.peaks).with_cuts(k.cuts));
+                    let was = self.engine.tracks.get(t).and_then(|k| k.clips.get(slot)).map_or(0, |c| c.audio_take);
+                    let was = self.chains.audio.take_ticks(was);
                     if take.is_some_and(|k| self.chains.audio.install(k)) {
-                        self.engine.audio_set_clip(t, slot, id, ticks);
+                        self.engine.audio_load_clip(t, slot, id, ticks, was);
                         "ok"
                     } else {
                         "mem"

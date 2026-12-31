@@ -141,8 +141,9 @@ impl Engine {
         take
     }
 
-    /// A loaded file lands in clip `slot` of track `t`: `ticks` long (clock
-    /// ticks, whole bars), playing take `take`.
+    /// A loaded file lands in clip `slot` of track `t`, which starts again from
+    /// nothing: `ticks` long (clock ticks, whole bars), playing take `take`. For
+    /// a clip that may have a recording: `audio_load_clip` (audio_replace.rs).
     pub fn audio_set_clip(&mut self, t: usize, slot: usize, take: u32, ticks: u32) {
         let Some(c) = self.tracks.get_mut(t).and_then(|k| k.clips.get_mut(slot)) else { return };
         c.notes.clear();
@@ -673,14 +674,6 @@ mod tests {
         let want = (e.tracks[1].pos_tick as f64).rem_euclid(32.0 * tps);
         assert!((a.at.pos - want).abs() < 2.0, "where it would have been: {} vs {want}", a.at.pos);
         assert!(crate::command::is_control_verb("arep") && !crate::command::is_undoable_edit("arep"));
-    }
-
-    #[test]
-    fn a_new_file_resets_the_settings() {
-        let mut e = playing_clip();
-        e.tracks[1].clips[0].audio.gain = -10;
-        e.audio_set_clip(1, 0, 6, TICKS_PER_BAR);
-        assert_eq!(e.tracks[1].clips[0].audio, Default::default());
     }
 
     #[test]
