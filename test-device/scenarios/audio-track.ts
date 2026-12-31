@@ -176,28 +176,29 @@ scenario('audio-track', async (t) => {
     // ── T3 ───────────────────────────────────────────────────────────────────
     await dev.tap.cc(CC_PLAY);
     await t.tx.frames(400);
-    /* When slice 9 first and last sounded, a pass each: a slice is two 1/16. */
-    const rings: number[][] = [];
+    /* When slices 9 and 8 first and last sounded, a pass each: a slice is two 1/16. */
+    const rings: Record<number, number[][]> = { 7: [], 8: [] };
     const heard = new Set<string>();
     for (const end = Date.now() + 8500; Date.now() < end;) {   // twice round
         const s = await t.tx.engineGet('status');
         const step = Number(/(?:^| )step=(\S+)/.exec(s)?.[1]), n = Number(/(?:^| )acl=(\S+)/.exec(s)?.[1].split(',')[10]);
         if (n >= 0) heard.add(`${step}:${n + 1}`);
-        if (n === 8) {
-            const r = rings[rings.length - 1];
-            if (r && Date.now() - r[1] < 1000) r[1] = Date.now(); else rings.push([Date.now(), Date.now()]);
+        if (rings[n]) {
+            const r = rings[n][rings[n].length - 1];
+            if (r && Date.now() - r[1] < 1000) r[1] = Date.now(); else rings[n].push([Date.now(), Date.now()]);
         }
         await t.tx.frames(7);
     }
     await dev.tap.cc(CC_PLAY);
-    /* A slice may still be heard as the step after its own begins. */
+    /* It starts a tick after its step (engine/audio_steps.rs HIT) and is two
+     * long, so its last 6 ms are in the third: `whole` says it ends there. */
     const said = [...heard].sort().join(' ');
     t.check('sounds', 'each slice sounds on its step, and nothing anywhere else',
-        heard.has('20:9') && heard.has('28:8') && [...heard].every((h) => ['20:9', '21:9', '28:8', '29:8'].includes(h)),
+        heard.has('20:9') && heard.has('28:8') && [...heard].every((h) => ['20:9', '21:9', '22:9', '28:8', '29:8', '30:8'].includes(h)),
         { expected: '20:9 28:8 (step:slice)', actual: said || 'silence' });
-    const long = Math.max(0, ...rings.map(([a, b]) => b - a));
-    t.check('whole', 'a step plays the whole slice, two sixteenths, not one', heard.has('21:9') && heard.has('29:8') && long > 180 && long < 320,
-        { expected: '~250 ms, still on in the step after', actual: `${long} ms, ${said || 'silence'}` });
+    const longest = [8, 7].map((n) => Math.max(0, ...rings[n].map(([a, b]) => b - a)));
+    t.check('whole', 'a step plays the whole slice, two sixteenths, not one', heard.has('21:9') && heard.has('29:8') && longest.every((l) => l > 180 && l < 320),
+        { expected: '~250 ms, still on in the step after', actual: `${longest.join(' and ')} ms, ${said || 'silence'}` });
 
     // ── T4 ───────────────────────────────────────────────────────────────────
     const PITCH = 0, LEN = 2, PITCH_LANE = 101, ZERO = 64;
