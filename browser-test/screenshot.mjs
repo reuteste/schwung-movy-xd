@@ -946,7 +946,7 @@ function applyView(preset) {
             const base = { tab: '5', slot: 2, slotCount: 7, cols, empty: false, region: [32, 64] };
             const cells = (rest) => (o = {}) => rest.map(([name, value]) => ({ name, value: o[name] ?? value, lit: o.lit === name, lock: !o.set && name in o }));
             const play = cells([['PITCH', '+2'], ['START', '2.1.1'], ['LEN', '1.0.0'], ['RATE', '1X'], ['RTRG', 'OFF'], ['RTIM', '1/16'], ['GAIN', '-3.0'], ['CUT', 'OFF']]);
-            const shape = cells([['SLICES', '-'], ['SIZE', '-'], ['WARP', 'OFF'], ['GRAIN', '60 MS'], ['TYPE', 'OFF'], ['RESO', '20%'], ['ENV', '0%'], ['DEC', '55 MS']]);
+            const shape = cells([['SLICES', '16'], ['SIZE', 'FULL'], ['WARP', 'OFF'], ['GRAIN', '60 MS'], ['TYPE', 'OFF'], ['RESO', '20%'], ['ENV', '0%'], ['DEC', '55 MS']]);
             const opened = { slot: 1, slotCount: 2 };   // its two pages, not the chain's places
             const vm = {
                 audio_view:       { ...base, title: 'PLAY', name: 'LOOP', cells: play() },
@@ -955,10 +955,10 @@ function applyView(preset) {
                 audio_steps_view: { ...base, title: 'PLAY', name: 'SLICE 6', region: [0, 128], marks: Array.from({ length: 16 }, (_, i) => i * 8),
                                     hilite: [40, 48], cells: play({ PITCH: '+12', START: '25%', RATE: '-1X', RTRG: '4', RTIM: '1/32' })
                                         .map((c) => (c.name === 'LEN' ? { ...c, value: '100%' } : c)) },
-                audio_shape_loop: { ...base, ...opened, title: 'SHAPE', name: 'LOOP', cells: shape({ set: 1, lit: 'WARP', WARP: 'TEXT', GRAIN: '80 MS' }) },
-                audio_shape_keys: { ...base, ...opened, title: 'SHAPE', name: 'KEYS', cells: shape({ set: 1, SIZE: '120 MS' }) },
+                audio_shape_loop: { ...base, ...opened, title: 'SHAPE', name: 'LOOP', cells: shape({ set: 1, lit: 'WARP', SIZE: '80 MS', WARP: 'TEXT', GRAIN: '80 MS' }) },
+                audio_shape_keys: { ...base, ...opened, title: 'SHAPE', name: 'KEYS', cells: shape({ set: 1, SLICES: '-', SIZE: '120 MS' }) },
                 audio_shape_view: { ...base, ...opened, title: 'SHAPE', name: 'SLICE', region: [0, 128], marks: [0, 32, 40, 64, 96],
-                                    cells: shape({ set: 1, lit: 'SLICES', SLICES: 'HITS 5', SIZE: 'FULL', WARP: '-', GRAIN: '-', TYPE: 'LP', RESO: '35%', ENV: '+40%', DEC: '126 MS' }) },
+                                    cells: shape({ set: 1, lit: 'SLICES', SLICES: 'HITS 5', WARP: 'BEATS', TYPE: 'LP', RESO: '35%', ENV: '+40%', DEC: '126 MS' }) },
                 audio_empty:      { ...base, title: 'PLAY', name: 'LOOP', cols: cols.map(() => -1), empty: true, region: undefined,
                                     cells: play().map((c) => ({ ...c, value: '-' })) },
             }[preset];

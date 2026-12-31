@@ -9,7 +9,8 @@
 //!
 //! A ONE-SHOT clip with notes (R5 G1) plays the same way, as a chromatic
 //! sampler: a note plays its whole region, transposed by its pitch from C3
-//! (`ROOT`, 48) like tape, and a pad plays one at once.
+//! (`ROOT`, 48) like tape, and a pad plays one at once. With WARP on a slice or
+//! a key is as long as at its own pitch, at any tempo.
 //!
 //! One voice per track: a new slice cuts the last. A slice plays to its end or
 //! for SIZE (ms), whichever comes first, from a pad and from a step alike: a
@@ -33,8 +34,6 @@ pub const SLICE_PITCH: u8 = 36;
 /// The note that plays a ONE-SHOT clip as recorded: C3 as Movy names notes
 /// (keyboard/notes.ts), a track's keyboard's lowest key at its default octave.
 pub const ROOT: u8 = 48;
-/// The shortest part LOOP goes round, in seconds at the take's own speed.
-const MIN_LOOP: f64 = 0.000_25;
 /// The most slices a note repeat alternates between.
 const MAX_HELD: usize = 4;
 
@@ -128,7 +127,7 @@ impl Engine {
     }
 
     /// The hit clock's speed.
-    fn ticks_per_second(&self) -> f64 {
+    pub(super) fn ticks_per_second(&self) -> f64 {
         self.clock.bpm_x100() as f64 * PPQN as f64 / (100.0 * 60.0)
     }
 
@@ -275,11 +274,14 @@ impl Engine {
         let k = c.scale_den.max(1) as f64 / c.scale_num.max(1) as f64;
         let tps = TICKS_PER_STEP as f64 * k;
         let (r0, rl) = if a.steps && a.sl_len > 0 { (a.sl_start as f64, a.sl_len as f64) } else { (c.loop_start_steps as f64 + a.offset as f64, c.length_steps.max(1) as f64) };
-        let (speed, size, s0) = if a.steps {
+        // A key's pitch; with WARP on it moves the sound, not how long it is.
+        let key = if a.steps { 1.0 } else { ((h.note as f64 - ROOT as f64) / 12.0).exp2() };
+        let (speed, voice) = if a.warp > 0 { (a.run(), a.voice() * key) } else { (a.speed() * key, a.speed() * key) };
+        let (size, s0) = if a.steps {
             let (s, l) = self.audio_slice(t, h.slot, h.note, r0, rl)?;
-            (a.speed(), l * tps, s * tps)
+            (l * tps, s * tps)
         } else {
-            (a.speed() * ((h.note as f64 - ROOT as f64) / 12.0).exp2(), rl * tps, r0 * tps)
+            (rl * tps, r0 * tps)
         };
         /* A step's START and LEN: a part of the slice or the region. */
         let (p0, size) = h.locks.part(size, a.reverse);
@@ -289,7 +291,7 @@ impl Engine {
         let looped = a.looped && !h.once && strikes.is_none();
         /* What goes round: the start of the slice, as long as SIZE lets it
          * sound; backwards that is its end. */
-        let part = if looped { (cut * speed).max(MIN_LOOP * self.ticks_per_second()).min(size) } else { size };
+        let part = if looped { (cut * speed).max(a.min_part(self.ticks_per_second())).min(size) } else { size };
         let gate = h.gate.unwrap_or(f64::MAX);
         /* RTRG: each strike is the hit again, and the time counts from it. */
         let (at, next, held) = match strikes {
@@ -326,16 +328,18 @@ impl Engine {
         Some(AudioPlay {
             take: c.audio_take,
             at: LoopPos { slot: h.slot, pos: w0 + e.rem_euclid(part), win_start: w0, win_len: part },
-            speed,
+            speed: voice,
             reverse: a.reverse,
             gain: a.factor() * h.gain,
-            warp: 0,
+            warp: a.warp,
             grain: a.grain,
             flux: a.flux,
             filter: a.filter,
             looped,
             jumped: (at >= s.prev).then_some(s.now - at),
             ends: (end <= s.now).then_some(s.now - end),
+            run: a.warp_run(),
+            once: !looped,
         })
     }
 

@@ -19,6 +19,7 @@ const cp = await import('../../dist/esm/seq/audio-clip-page.js');
 const ce = await import('../../dist/esm/seq/audio-cells.js');
 /* The knob under your hand, as the row under the wave shows it. */
 const readout = (now) => { const c = ce.audioCells(false, now).find((x) => x.lit); return c ? c.name + ' ' + c.value : null; };
+const cs = await import('../../dist/esm/seq/audio-clip-state.js');
 const fv = await import('../../dist/esm/seq/frozen-view-vm.js');
 const av = await import('../../dist/esm/seq/audio-view.js');
 const se = await import('../../dist/esm/seq/engine.js');
@@ -79,6 +80,29 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         eq('on the grid until the hits are in', playhead(2, ''), 16);
         se.parseStatusForTest('play=0 acl=0,0,0,3,0,0,60,20,0,64,-1,16,5');
         eq('until they are in: the grid', fv.buildFrozenViewVM(4, SYNTH, 6).marks.length, 16);
+
+        _log('\nTest: a LOOP clip cut at its hits: its places and its pads are the hits');
+        /* Its region is steps 0-31 of 64; hits at 0, 10 and 32 of the take. */
+        const loopCut = ' acl=0,0,0,0,0,0,60,20,0,0,-1,16,5,0,0,100,0,0,40,0,0,0,0,1';
+        ss.lenSteps = 32;
+        se.parseStatusForTest('play=0 len=32' + loopCut + ' ahs=000000a0 aht=000000a00200');
+        eq('two places in the region', JSON.stringify(cs.audioCuts()), '[0,10,32]');
+        eq('three parts of the take for the pads', [0, 1, 2, 3].map((n) => JSON.stringify(cs.audioTakePart(n, 64) ?? null)).join(' '), '[0,10] [10,32] [32,64] null');
+        eq('a pad with a hit is lit, one past the last is dark', [0, 1, 2, 3, 15].map((n) => pads.audioPadColor(S(n), 4) !== 0).join(), 'true,true,true,false,false');
+        se.parseStatusForTest('play=0 len=32' + loopCut.replace(/1$/, '0'));
+        eq('16 equal places again', [cs.audioCuts().length, pads.audioPadColor(S(15), 4) !== 0].join(), '17,true');
+        ss.lenSteps = 16;
+
+        _log('\nTest: while Rec rolls START and LEN are the clip\'s until they are touched');
+        cp.resetAudioClipPage();
+        cp.audioClipStatus('0,0,0,0,0,0,60,20,0,0,-1', 0);
+        const two = () => fv.buildFrozenViewVM(4, SYNTH, 6).cells.slice(1, 3).map((c) => c.value).join();
+        ss.recording = true; ss.playing = true;
+        eq('as at rest', two(), '1.1.1,1.0.0');
+        cp.audioClipTouch(1, true, Date.now());
+        eq('START is touched: a part of the step', two(), '0%,1.0.0');
+        cp.audioClipTouch(1, false, Date.now()); cp.resetAudioClipPage();
+        ss.recording = false; ss.playing = false;
 
         _log('\nTest: a held step shows its slice and its locks');
         cp.resetAudioClipPage();

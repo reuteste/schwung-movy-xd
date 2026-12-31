@@ -192,8 +192,9 @@ pub struct AudioClip {
     /// (`sl_start`, `sl_len`) instead of the clip looping it
     /// (engine/audio_steps.rs). MODE is LOOP, ONE-SHOT or STEPS.
     pub steps: bool,
-    /// HITS (R5 I): a STEPS clip sliced at its recording's hits instead of
-    /// into 16 equal parts (engine/audio_hits.rs). MODE 3.
+    /// HITS (R5 I): cut at its recording's hits instead of into 16 equal parts
+    /// (engine/audio_hits.rs): a STEPS clip's slices, MODE 3, and the places a
+    /// LOOP clip jumps to. It outlasts a change of MODE.
     pub hits: bool,
     /// STEPS: the region the slices cut, in steps of the take (0 long: none
     /// yet, the loop's).
@@ -273,7 +274,7 @@ impl AudioClip {
     pub const GRAIN_MAX: i32 = 200;
 
     /// How many settings `set` knows.
-    pub const FIELDS: usize = 21;
+    pub const FIELDS: usize = 22;
 
     pub const RTRG_MAX: i32 = 8;
 
@@ -283,7 +284,8 @@ impl AudioClip {
     /// Field `f` (0 gain, 1 cents, 2 reverse, 3 MODE: 0 LOOP, 1 ONE-SHOT,
     /// 2 STEPS, 3 HITS, 4 offset, 5 warp, 6 grain, 7 flux, 8 / 9 the slice region's
     /// start / length, 10 SENS, 11 SIZE, 12.. the filter: type, cutoff, reso,
-    /// env, decay, 17 LOOP, 18 RATE, 19 RTRG, 20 RTIM) set to `v`, clamped.
+    /// env, decay, 17 LOOP, 18 RATE, 19 RTRG, 20 RTIM, 21 cut at the hits) set to `v`,
+    /// clamped.
     pub fn set(&mut self, f: i32, v: i32) {
         match f {
             0 => self.gain = v.clamp(Self::GAIN_MIN, Self::GAIN_MAX) as i8,
@@ -292,7 +294,9 @@ impl AudioClip {
             3 => {
                 self.oneshot = v == 1;
                 self.steps = v >= 2;
-                self.hits = v == 3;
+                if self.steps {
+                    self.hits = v == 3;
+                }
             }
             4 => self.offset = v.clamp(0, STEPS_PER_BAR as i32 - 1) as u8,
             5 => self.warp = v.clamp(0, Self::WARP_MAX) as u8,
@@ -311,6 +315,7 @@ impl AudioClip {
             18 => self.rate = v.clamp(-1, 1) as i8,
             19 => self.rtrg = if v < 2 { 0 } else { v.min(Self::RTRG_MAX) as u8 },
             20 => self.rtim = v.clamp(0, RTIMES.len() as i32 - 1) as u8,
+            21 => self.hits = v != 0,
             _ => {}
         }
     }
@@ -324,7 +329,7 @@ impl AudioClip {
     /// The settings from 11 on, as `set` numbers them.
     pub fn late_fields(&self) -> [i32; Self::FIELDS - 11] {
         let f = self.filter;
-        [self.size as i32, f.ty as i32, f.cutoff as i32, f.reso as i32, f.env as i32, f.decay as i32, self.looped as i32, self.rate as i32, self.rtrg as i32, self.rtim as i32]
+        [self.size as i32, f.ty as i32, f.cutoff as i32, f.reso as i32, f.env as i32, f.decay as i32, self.looped as i32, self.rate as i32, self.rtrg as i32, self.rtim as i32, self.hits as i32]
     }
 
     /// SIZE in ms, None for FULL.
@@ -346,6 +351,18 @@ impl AudioClip {
     /// at the clip's own speed, which only RATE moves.
     pub fn run(&self) -> f64 {
         if self.warp > 0 { (self.rate as f64).exp2() } else { self.speed() }
+    }
+
+    /// How fast a position runs with WARP on: RATE alone. 1 on tape, where it
+    /// follows the sound.
+    pub fn warp_run(&self) -> f64 {
+        if self.warp > 0 { self.run() } else { 1.0 }
+    }
+
+    /// The shortest part that goes round, in ticks at `per_second` of them: a
+    /// quarter of a millisecond, or with WARP on a tick, its voices' least.
+    pub fn min_part(&self, per_second: f64) -> f64 {
+        if self.warp > 0 { 1.0 } else { 0.000_25 * per_second }
     }
 
     /// How fast a LOOP clip's sound is read: with WARP on PITCH alone.

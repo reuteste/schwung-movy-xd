@@ -23,7 +23,7 @@ use crate::audio_input::{InputSet, LatencyProbe, IN_LATENCY};
 use crate::resample::{source, Taps};
 use crate::hits::Cuts;
 use crate::clip_filter::ClipFilter;
-use crate::warp::Voice;
+use crate::warp::{Round, Voice};
 use crate::freeze_mem::{Ask, FreezeMem, Gone};
 use seq_core::clip::AudioFilter;
 use seq_core::engine::AudioPlay;
@@ -95,8 +95,13 @@ struct Trk {
     cur: Option<(u32, Voice, (bool, u8, bool))>,
     /// The playing clip's GAIN as a factor.
     level: f32,
-    fading: Option<Voice>,
+    /// What it took over from, at the level that had: the last one, and one
+    /// that had not faded out yet.
+    fading: [Option<(Voice, f32)>; 2],
     at: Option<LoopAt>,
+    /// WARP: a hit began in this block: where, and how far on it is at the
+    /// block's end, in ticks. What it took over from plays up to it.
+    hit: Option<(LoopAt, f64)>,
     /// Frames before this block's end that a pad press landed (R5 D), and
     /// that a STEPS hit ended (R5 F).
     jumped: Option<f64>,
@@ -115,7 +120,7 @@ struct Trk {
 
 impl Default for Trk {
     fn default() -> Self {
-        Trk { buf: Buf::None, rec: None, cur: None, fading: None, at: None, jumped: None, ends: None, was_level: 1.0, filter: ClipFilter::default(), fset: AudioFilter::default(), was_fset: AudioFilter::default(), monitor: false, gain: 1.0, level: 1.0, inp: InputSet::default() }
+        Trk { buf: Buf::None, rec: None, cur: None, fading: [None, None], at: None, hit: None, jumped: None, ends: None, was_level: 1.0, filter: ClipFilter::default(), fset: AudioFilter::default(), was_fset: AudioFilter::default(), monitor: false, gain: 1.0, level: 1.0, inp: InputSet::default() }
     }
 }
 
@@ -149,6 +154,33 @@ pub struct AudioBank {
 
 fn frames_per_tick(bpm_x100: u32, rate: u32) -> f64 {
     rate as f64 * 60.0 * 100.0 / (bpm_x100.max(1) as f64 * seq_core::PPQN as f64)
+}
+
+/// What a track's sound took over from, into `out`: with a hit on frame
+/// `split` the last one plays up to it, then all fade out. `level`: how loud
+/// frame `f` of one that had this level is. Whether anything sounded.
+fn under(fading: &mut [Option<(Voice, f32)>; 2], hit: bool, split: usize, tail: &mut [i16], out: &mut [i16], bpm: u32, level: impl Fn(usize, f32) -> f32) -> bool {
+    let mut live = false;
+    for (i, slot) in fading.iter_mut().enumerate() {
+        let Some((old, had)) = slot else { continue };
+        let on = if hit && i == 0 { old.after(split) } else { None };
+        let (go, stop) = tail.split_at_mut(if on.is_some() { split * 2 } else { 0 });
+        if !go.is_empty() {
+            old.render(go, on, bpm);
+        }
+        old.render(stop, None, bpm);
+        for (f, (o, s)) in out.chunks_exact_mut(2).zip(tail.chunks_exact(2)).enumerate() {
+            let g = level(f, *had);
+            for c in 0..2 {
+                o[c] = o[c].saturating_add(if g == 1.0 { s[c] } else { (s[c] as f32 * g) as i16 });
+            }
+        }
+        live = true;
+        if !old.fading() {
+            *slot = None;
+        }
+    }
+    live
 }
 
 impl AudioBank {
@@ -234,7 +266,7 @@ impl AudioBank {
             if a.is_none() && self.tracks[t].rec.is_none() {
                 self.drop_buf(t);
             }
-            self.place(t, pos(t));
+            self.place(t, pos(t), frames);
         }
         /* The meter: the armed track's input as it records it, else a
          * monitoring track's. */
@@ -252,7 +284,7 @@ impl AudioBank {
     fn idle_track(&mut self, t: usize) {
         let k = &mut self.tracks[t];
         k.cur = None;
-        k.fading = None;
+        k.fading = [None, None];
         k.at = None;
         k.filter = ClipFilter::default();
         k.monitor = false;
@@ -430,7 +462,7 @@ impl AudioBank {
     }
 
     /// Where track `t` plays this block, and which take.
-    fn place(&mut self, t: usize, p: Option<AudioPlay>) {
+    fn place(&mut self, t: usize, p: Option<AudioPlay>, frames: usize) {
         let found = p.and_then(|a| {
             let i = self.takes.iter().position(|k| k.id == a.take)?;
             Some((i, a))
@@ -439,6 +471,7 @@ impl AudioBank {
         let k = &mut self.tracks[t];
         k.jumped = None;
         k.ends = None;
+        k.hit = None;
         let Some((i, a)) = found else {
             k.at = None;
             return;
@@ -447,12 +480,30 @@ impl AudioBank {
         k.ends = a.ends.map(|j| j * fpt);
         let lp = a.at;
         let take = &self.takes[i];
+        let len = take.frozen.map().len_ticks() as f64;
+        let at = if lp.win_start + lp.win_len <= len + 0.5 {
+            LoopAt { pos: lp.pos, win_start: lp.win_start, win_len: lp.win_len }
+        } else {
+            LoopAt { pos: lp.pos.rem_euclid(len), win_start: 0.0, win_len: len }
+        };
+        /* With WARP on a hit, or a jump, is a voice of its own from the frame
+         * it began on: where it was then. */
+        k.hit = a.jumped.filter(|_| a.warp > 0).map(|j| {
+            let into = (at.pos - j * a.run - at.win_start).rem_euclid(at.win_len);
+            (LoopAt { pos: at.win_start + if into > at.win_len - 1e-6 { 0.0 } else { into }, ..at }, j * a.run)
+        });
         /* Another take, or the same one turned round, is another player: the
          * old one fades out under it. */
         let kind = (a.reverse, a.warp, take.cuts.is_some());
-        if k.cur.as_ref().map(|c| (c.0, c.2)) != Some((take.id, kind)) {
-            if let Some((_, old, _)) = k.cur.take() {
-                k.fading = Some(old);
+        let same = k.cur.as_ref().filter(|c| (c.0, c.2) == (take.id, kind));
+        // A jump to where it is anyway: it goes on.
+        if let (Some(c), Some((h, _)), Some(j)) = (same, k.hit, k.jumped) {
+            k.hit = k.hit.filter(|_| !c.1.goes_on(frames as f64 - j, h));
+        }
+        if k.hit.is_some() || same.is_none() {
+            if let Some((_, old, _)) = k.cur.take().filter(|c| !c.1.warped() || c.1.fading()) {
+                k.fading.swap(0, 1);
+                k.fading[0] = Some((old, k.was_level));
             }
             k.cur = Some((take.id, Voice::new(take.frozen.clone(), a.reverse, a.warp, take.cuts.clone()), kind));
         }
@@ -460,15 +511,14 @@ impl AudioBank {
             p.set_speed(a.speed);
             p.set_grain(a.grain, a.flux);
             p.set_looped(a.looped);
+            p.set_round(if a.once { Round::Once } else if a.looped { Round::Part } else { Round::Loop }, a.run);
+            if let Some((h, _)) = k.hit {
+                p.begin(h.pos);
+            }
         }
         k.level = a.gain;
         k.fset = a.filter;
-        let len = take.frozen.map().len_ticks() as f64;
-        k.at = Some(if lp.win_start + lp.win_len <= len + 0.5 {
-            LoopAt { pos: lp.pos, win_start: lp.win_start, win_len: lp.win_len }
-        } else {
-            LoopAt { pos: lp.pos.rem_euclid(len), win_start: 0.0, win_len: len }
-        });
+        k.at = Some(at);
     }
 
     /// Fill `out` with what audio track `t` plays and monitors, for its FX.
@@ -483,40 +533,35 @@ impl AudioBank {
         let rate = self.rate as f32;
         let k = &mut self.tracks[t];
         let mut live = false;
+        let frame = |j: f64| (out.len() / 2).saturating_sub(j.round() as usize);
+        let (jump, end) = (k.jumped.map(frame), k.ends.map(frame));
         match k.cur.as_mut() {
             Some((_, p, _)) => {
                 live |= k.at.is_some() || p.fading();
-                let n = out.len() / 2;
-                p.set_jump(k.jumped.map(|j| n.saturating_sub(j.round() as usize)));
-                p.set_end(k.ends.map(|j| n.saturating_sub(j.round() as usize)));
-                p.render(out, k.at, bpm);
+                p.render_block(out, k.at, jump, k.hit, end, bpm);
             }
             None => out.fill(0),
         }
-        let split = k.jumped.map_or(0, |j| (out.len() / 2).saturating_sub(j.round() as usize));
+        let split = jump.unwrap_or(0);
         let n = out.len().min(self.tail.len());
-        if k.filter.active(&k.fset) {
+        /* A new level (a STEPS hit's velocity) starts with the jump; what
+         * plays up to it keeps the old one. */
+        let (g0, g1) = (if jump.is_some() { k.was_level } else { k.level }, k.level);
+        let filtered = k.filter.active(&k.fset);
+        if filtered {
             /* What fades out under it goes through it too: 6 ms of the open
-             * sound beside a closed filter is a click. */
-            if let Some(old) = k.fading.as_mut() {
-                old.render(&mut self.tail[..n], None, bpm);
-                for (o, s) in out.iter_mut().zip(&self.tail[..n]) {
-                    *o = o.saturating_add(*s);
-                }
-                live = true;
-                if !old.fading() {
-                    k.fading = None;
-                }
-            }
+             * sound beside a closed filter is a click. The levels below are the
+             * new sound's, so it is brought to its own here. */
+            live |= under(&mut k.fading, k.hit.is_some(), split, &mut self.tail[..n], out, bpm, |f, level| {
+                let g = if f < split { g0 } else { g1 };
+                if g > 0.0 { level / g } else { 0.0 }
+            });
             /* The settings change on the frame the new hit starts. */
             let (before, after) = out.split_at_mut(split * 2);
             live |= k.filter.run(before, &k.was_fset, rate);
             live |= k.filter.run(after, &k.fset, rate);
         }
         k.was_fset = k.fset;
-        /* A new level (a STEPS hit's velocity) starts with the jump; what
-         * plays up to it keeps the old one. */
-        let (g0, g1) = (if k.jumped.is_some() { k.was_level } else { k.level }, k.level);
         if g0 != 1.0 || g1 != 1.0 {
             for (f, o) in out.chunks_exact_mut(2).enumerate() {
                 let g = if f < split { g0 } else { g1 };
@@ -525,15 +570,8 @@ impl AudioBank {
             }
         }
         k.was_level = k.level;
-        if let Some(old) = k.fading.as_mut() {
-            old.render(&mut self.tail[..n], None, bpm);
-            for (o, s) in out.iter_mut().zip(&self.tail[..n]) {
-                *o = o.saturating_add(*s);
-            }
-            live = true;
-            if !old.fading() {
-                k.fading = None;
-            }
+        if !filtered {
+            live |= under(&mut k.fading, k.hit.is_some(), split, &mut self.tail[..n], out, bpm, |_, level| level);
         }
         if !(target == 1.0 && k.gain == 1.0) {
             let step = 1.0 / (rate * if target == 0.0 { FADE_OUT_SECONDS } else { FADE_IN_SECONDS });
@@ -715,3 +753,7 @@ fn steps_moved(i0: i64, frames: usize, fpt: f64) -> bool {
 #[cfg(test)]
 #[path = "audio_bank_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "warp_hit_tests.rs"]
+mod warp_hit_tests;

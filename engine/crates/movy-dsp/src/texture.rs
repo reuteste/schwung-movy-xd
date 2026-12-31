@@ -13,8 +13,8 @@
 //! relaunch) starts a fresh grain on the new place. Audio thread: no
 //! allocation.
 
-use crate::freeze::{Frozen, LoopAt};
-use crate::warp::{sample, Clock};
+use crate::freeze::{Frozen, LoopAt, XFADE};
+use crate::warp::{sample, Clock, Round};
 
 /// Frames a stop fades out over.
 const XF: f64 = 64.0;
@@ -44,6 +44,12 @@ pub struct Texture {
     /// The launch's fade-in, 0..=1.
     fin: f32,
     rng: u32,
+    round: Round,
+    run: f64,
+    /// A hit begins, there: its first grains read from its very start.
+    fresh: Option<f64>,
+    /// Frames of a stop's fade done.
+    gone: f64,
     /// The last block's end and its ticks per frame.
     last: Option<(LoopAt, f64)>,
 }
@@ -52,7 +58,8 @@ impl Texture {
     pub fn new(frozen: Frozen, reverse: bool) -> Self {
         Texture {
             frozen, reverse, pitch: 1.0, grain_ms: 60.0, flux: 0.2,
-            grains: [Grain::default(); 2], since: 0.0, fin: 0.0, rng: 0x9E37_79B9, last: None,
+            grains: [Grain::default(); 2], since: 0.0, fin: 0.0, rng: 0x9E37_79B9,
+            round: Round::Loop, run: 1.0, fresh: None, gone: 0.0, last: None,
         }
     }
 
@@ -67,6 +74,24 @@ impl Texture {
     pub fn set_grain(&mut self, grain_ms: u8, flux: u8) {
         self.grain_ms = (grain_ms as f64).clamp(10.0, 200.0);
         self.flux = (flux as f64 / 100.0).clamp(0.0, 1.0);
+    }
+
+    pub fn set_round(&mut self, round: Round, run: f64) {
+        (self.round, self.run) = (round, run);
+    }
+
+    /// A hit starts with the next frame, at `pos`.
+    pub fn begin(&mut self, pos: f64) {
+        self.fresh = Some(pos);
+    }
+
+    pub fn run(&self) -> f64 {
+        self.run
+    }
+
+    /// Where it is and how fast it goes, None while it fades out.
+    pub fn going(&self) -> Option<(LoopAt, f64)> {
+        self.last.filter(|_| self.gone == 0.0)
     }
 
     /// Sounding, or a stop's fade still to come.
@@ -85,9 +110,10 @@ impl Texture {
     }
 
     /// A grain from take frame `at_f`, `age` frames into its window: in the
-    /// free slot, else over the older one.
-    fn begin(&mut self, at_f: f64, len: f64, age: f64) {
-        let j = self.jitter() * self.flux * len;
+    /// free slot, else over the older one. `within`: it starts in there.
+    fn grain(&mut self, at_f: f64, len: f64, age: f64, within: Option<(f64, f64)>) {
+        let j = if self.fresh.is_some() { 0.0 } else { self.jitter() * self.flux * len };
+        let j = within.map_or(j, |(a, b)| (at_f + j).min(b).max(a) - at_f);
         let i = match self.grains {
             [g, _] if !g.on => 0,
             [_, g] if !g.on => 1,
@@ -102,7 +128,7 @@ impl Texture {
     pub fn render(&mut self, out: &mut [i16], at: Option<LoopAt>, bpm_x100: u32) {
         let n = out.len() / 2;
         let map = *self.frozen.map();
-        let Some(Clock { at, fade_out, ws, wl, tpf }) = Clock::of(&map, self.last, at, n, bpm_x100) else {
+        let Some(Clock { at, fade_out, ws, wl, tpf }) = Clock::of(&map, self.last, at, n, bpm_x100, self.run) else {
             out.fill(0);
             return;
         };
@@ -111,6 +137,9 @@ impl Texture {
         let hop = len / 2.0;
         let (wsf, wlf) = (ws * fpt, (wl * fpt).max(1.0));
         let t0 = at.pos - n as f64 * tpf;
+        let (once, part) = (self.round == Round::Once, self.round == Round::Part);
+        let gone = if fade_out { self.gone } else { 0.0 };
+        let seam = (XFADE as f64).min(wlf / 2.0);
         /* A launch, or the clip somewhere other than where the last block
          * left it: a grain on the new place now. */
         let start = match self.last {
@@ -127,31 +156,47 @@ impl Texture {
         }
         for k in 0..n {
             if !fade_out && (start.is_some() && k == 0 || self.since >= hop) {
-                let t = ws + (t0 + k as f64 * tpf - ws).rem_euclid(wl);
+                let x = t0 + k as f64 * tpf;
+                let x = self.fresh.map_or(x, |from| x.max(from));
+                let t = if once { x.max(ws) } else { ws + (x - ws).rem_euclid(wl) };
+                /* A hit's grain stays in its window: at a higher pitch than
+                 * the tempo asks for, it starts early enough to last. */
+                let left = ((ws + wl - t) / tpf).clamp(0.0, len);
+                let within = once.then(|| (wsf, wsf + wlf - left * self.pitch));
                 if start == Some(true) && k == 0 {
-                    self.begin(t * fpt, len, hop); // at its peak, falling...
+                    self.grain(t * fpt, len, hop, within); // at its peak, falling...
                 }
-                self.begin(t * fpt, len, 0.0); // ...under one rising
+                self.grain(t * fpt, len, 0.0, within); // ...under one rising
+                self.fresh = None;
             }
             let mut v = [0f32; 2];
             for g in self.grains.iter_mut().filter(|g| g.on) {
                 let w = 0.5 - 0.5 * (std::f32::consts::TAU * (g.age / g.len) as f32).cos();
-                let rel = (g.start + g.age * self.pitch - wsf).rem_euclid(wlf);
-                let x = wsf + if self.reverse { wlf - 1.0 - rel } else { rel };
+                let rel = g.start + g.age * self.pitch - wsf;
+                let rel = if once { rel } else { rel.rem_euclid(wlf) };
+                let w = if once { w * ((wlf - rel) / XF).clamp(0.0, 1.0) as f32 } else { w };
+                let place = |rel: f64| wsf + if self.reverse { wlf - 1.0 - rel } else { rel };
+                // A held part's end runs into what lies before its start.
+                let turn = if part { ((rel - (wlf - seam)) / seam).max(0.0) as f32 } else { 0.0 };
                 for (c, o) in v.iter_mut().enumerate() {
-                    *o += sample(&self.frozen, x, c) * w;
+                    let mut s = sample(&self.frozen, place(rel), c);
+                    if turn > 0.0 {
+                        s += (sample(&self.frozen, place(rel - wlf), c) - s) * turn;
+                    }
+                    *o += s * w;
                 }
                 g.age += 1.0;
                 g.on = g.age < g.len;
             }
             self.since += 1.0;
             self.fin = (self.fin + 1.0 / XF_IN).min(1.0);
-            let gain = self.fin * if fade_out { (1.0 - k as f64 / XF).max(0.0) as f32 } else { 1.0 };
+            let gain = self.fin * if fade_out { (1.0 - (gone + k as f64) / XF).max(0.0) as f32 } else { 1.0 };
             for c in 0..2 {
                 out[k * 2 + c] = (v[c] * gain).round().clamp(-32_768.0, 32_767.0) as i16;
             }
         }
-        if fade_out {
+        self.gone = if fade_out { gone + n as f64 } else { 0.0 };
+        if fade_out && self.gone >= XF {
             self.grains = [Grain::default(); 2];
             self.last = None;
         } else {

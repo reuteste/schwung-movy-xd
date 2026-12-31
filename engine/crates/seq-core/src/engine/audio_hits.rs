@@ -1,4 +1,5 @@
-//! HITS (R5 I): a STEPS clip sliced at its recording's hits.
+//! HITS (R5 I): a STEPS clip sliced at its recording's hits, and a LOOP clip
+//! whose notes jump to them (audio_jump.rs).
 //!
 //! Slice 0 starts at the slice region's start (at its first hit, when that
 //! is within a 1/32 of it); each next slice at the next hit in the region,
@@ -21,6 +22,16 @@ use crate::TICKS_PER_STEP;
 
 /// A 1/32, in steps.
 const NEAR: f32 = 0.5;
+
+/// What of its take a clip cuts, as (start, length) in steps: a STEPS clip's
+/// slice region, a LOOP clip's window.
+fn region(c: &Clip) -> (u16, u16) {
+    if c.audio.steps {
+        (c.audio.sl_start, c.audio.sl_len)
+    } else {
+        (c.loop_start_steps + c.audio.offset as u16, c.length_steps)
+    }
+}
 
 /// A HITS clip's slices.
 #[derive(Debug, Clone, Copy, Default)]
@@ -55,7 +66,7 @@ impl HitSlices {
     }
 
     fn fits(&self, c: &Clip) -> bool {
-        self.n > 0 && self.key.0 == c.audio_take && self.key.1 == c.audio.sl_start && self.key.2 == c.audio.sl_len
+        self.n > 0 && (self.key.0, (self.key.1, self.key.2)) == (c.audio_take, region(c))
     }
 }
 
@@ -74,7 +85,7 @@ impl Engine {
             return None;
         }
         let c = self.tracks[t].clips.get(slot)?;
-        (c.audio.steps && c.audio.hits && c.audio_take != 0 && c.audio.sl_len > 0).then_some((c.audio_take, c.audio.sens))
+        (!c.audio.oneshot && c.audio.hits && c.audio_take != 0 && region(c).1 > 0).then_some((c.audio_take, c.audio.sens))
     }
 
     /// Take `take`'s hits for track `t`'s HITS clip `slot`; `key` changes when
@@ -83,11 +94,16 @@ impl Engine {
         if t >= NUM_TRACKS || slot >= CLIPS_PER_TRACK {
             return;
         }
-        let a = self.tracks[t].clips[slot].audio;
-        let k = (take, a.sl_start, a.sl_len, key);
+        let c = &self.tracks[t].clips[slot];
+        let (start, len) = region(c);
+        let k = (take, start, len, key);
+        /* The pads of a LOOP clip pick its part from the whole recording. */
+        if slot == self.tracks[t].active_clip && !c.audio.steps && self.audio.take_hits[t].key != (take, 0, u16::MAX, key) {
+            self.audio.take_hits[t] = HitSlices { key: (take, 0, u16::MAX, key), ..HitSlices::build(0, u16::MAX, hits) };
+        }
         let h = &mut self.audio.hit_slices[t][slot];
         if h.key != k {
-            *h = HitSlices { key: k, ..HitSlices::build(a.sl_start, a.sl_len, hits) };
+            *h = HitSlices { key: k, ..HitSlices::build(start, len, hits) };
         }
     }
 
@@ -103,7 +119,7 @@ impl Engine {
     /// slices are built.
     fn audio_hit_slices(&self, t: usize, slot: usize) -> Option<&HitSlices> {
         let c = self.tracks.get(t)?.clips.get(slot)?;
-        self.audio.hit_slices.get(t)?.get(slot).filter(|h| c.audio.steps && c.audio.hits && h.fits(c))
+        self.audio.hit_slices.get(t)?.get(slot).filter(|h| !c.audio.oneshot && c.audio.hits && h.fits(c))
     }
 
     /// Slice `n` of track `t`'s STEPS clip `slot`, as (start, length) in steps
@@ -119,17 +135,31 @@ impl Engine {
         }
     }
 
+    /// Place `n` of track `t`'s LOOP clip `slot`, in steps from its region's
+    /// start: a sixteenth part of it, or a hit. None past the last hit.
+    pub(super) fn audio_place(&self, t: usize, slot: usize, n: u8) -> Option<f64> {
+        let (r0, rl) = region(&self.tracks[t].clips[slot]);
+        self.audio_slice(t, slot, n, r0 as f64, rl as f64).map(|(s, _)| s - r0 as f64)
+    }
+
     /// The starts of the selected clip's HITS slices on track `t`, in 1/16
     /// steps of the take, 4 hex digits each (the screen's marks, X15); None
-    /// but on a HITS clip whose slices are built.
-    pub(super) fn audio_hit_starts(&self, t: usize) -> Option<String> {
-        let h = self.audio_hit_slices(t, self.tracks[t].active_clip)?;
-        let mut s = String::with_capacity(h.n as usize * 4);
-        for x in &h.starts[..h.n as usize] {
-            let v = (x * 16.0).round().clamp(0.0, 65_535.0) as u32;
-            s.push_str(&format!("{v:04x}"));
-        }
-        Some(s)
+    /// but on a HITS clip whose slices are built. Then a LOOP clip's hits in
+    /// the whole take, for its pads.
+    pub(super) fn audio_hit_starts(&self, t: usize) -> Option<(String, String)> {
+        let slot = self.tracks[t].active_clip;
+        let h = self.audio_hit_slices(t, slot)?;
+        let c = &self.tracks[t].clips[slot];
+        let hex = |h: &HitSlices| {
+            let mut s = String::with_capacity(h.n as usize * 4);
+            for x in &h.starts[..h.n as usize] {
+                let v = (x * 16.0).round().clamp(0.0, 65_535.0) as u32;
+                s.push_str(&format!("{v:04x}"));
+            }
+            s
+        };
+        let all = &self.audio.take_hits[t];
+        Some((hex(h), if c.audio.steps || all.key.0 != c.audio_take { String::new() } else { hex(all) }))
     }
 
     /// How many slices track `t`'s clip `slot` has: 16, or a HITS clip's.

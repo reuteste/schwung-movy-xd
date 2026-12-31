@@ -1,7 +1,8 @@
 //! Jump steps (R5 G2): a LOOP clip's notes move its playhead.
 //!
 //! The loop runs as ever (engine/audio.rs `audio_position`). A note of pitch
-//! `SLICE_PITCH + n` jumps it to 1/16 n of the region and plays on from there
+//! `SLICE_PITCH + n` jumps it to 1/16 n of the region (or to its hit n, when it
+//! is cut at the hits, audio_hits.rs) and plays on from there
 //! for as long as the note lasts (`SLICE_PITCH + 16 + k` loops eighth k of the
 //! region instead: the bottom row's repeat); then the loop is back where it would have
 //! been without the jump (slip), so jumps never pull it off the clock.
@@ -48,7 +49,7 @@ impl Engine {
             let w = len / EIGHTHS as f64;
             return Some(((j.place - SLICES) as f64 * w + el.rem_euclid(w), j.gain));
         }
-        let rel = j.place as f64 * len / SLICES as f64 + el;
+        let rel = self.audio_place(t, slot, j.place)? * crate::TICKS_PER_STEP as f64 + el;
         Some((rel.rem_euclid(len), j.gain))
     }
 

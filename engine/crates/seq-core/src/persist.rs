@@ -100,19 +100,20 @@ fn write_clip(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Resul
         if c.audio_take != 0 {
             let a = c.audio;
             write!(s, "at {} {} {}", ti, ci, c.audio_take)?;
-            if a != crate::clip::AudioClip::default() {
+            let plain = crate::clip::AudioClip::default();
+            /* Written out whole when it has what a version before 0.46.0 did not
+             * hear (`from_before_retrig`) or does not know; else as it did. */
+            let whole = a.late_fields() != plain.late_fields() || a.warp > 0 || c.locks.iter().any(|l| OLD_IDLE.contains(&l.lane));
+            if a != plain || whole {
                 write!(s, " {} {} {} {} {} {} {} {}", a.gain, a.cents, a.reverse as u8, a.mode(), a.offset, a.warp, a.grain, a.flux)?;
-                let late = a.late_fields();
-                let has_late = late != crate::clip::AudioClip::default().late_fields();
-                if a.sl_len > 0 || a.sens != 5 || has_late {
+                if a.sl_len > 0 || a.sens != 5 || whole {
                     write!(s, " {} {}", a.sl_start, a.sl_len)?;
                 }
-                if a.sens != 5 || has_late {
+                if a.sens != 5 || whole {
                     write!(s, " {}", a.sens)?;
                 }
-                // SIZE and the filter: a version before them reads up to SENS.
-                if has_late {
-                    for v in late {
+                if whole {
+                    for v in a.late_fields() {
                         write!(s, " {v}")?;
                     }
                 }
@@ -204,6 +205,7 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
     if lines.next().map(str::trim) != Some(FORMAT_TAG) {
         return false;
     }
+    let mut old_audio = Vec::new();
     // Reset all clips before applying.
     for t in &mut engine.tracks {
         for c in &mut t.clips {
@@ -289,13 +291,17 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
             Some("cl") => load_clip(engine, &mut it),
             Some("at") => {
                 // at <track> <slot> <take> [gain cents reverse mode offset warp grain flux
-                // [sl_start sl_len [sens [size type cutoff reso env decay loop]]]] — an audio clip's recording and how it plays.
+                // sl_start sl_len sens size type cutoff reso env decay loop rate rtrg rtim hits] — an audio clip's
+                // recording and how it plays. Before 0.46.0 it stopped at any of them.
                 let n: Vec<i64> = it.filter_map(|x| x.parse().ok()).collect();
                 if let [track, slot, take, ref rest @ ..] = n[..] {
                     let (t, s) = (track as usize, slot as usize);
                     if t < engine.tracks.len() && s < crate::track::CLIPS_PER_TRACK && take > 0 && take <= u32::MAX as i64 {
                         let c = &mut engine.tracks[t].clips[s];
                         c.audio_take = take as u32;
+                        if rest.len() < crate::clip::AudioClip::FIELDS {
+                            old_audio.push((t, s));
+                        }
                         for (f, v) in rest.iter().take(crate::clip::AudioClip::FIELDS).enumerate() {
                             c.audio.set(f as i32, (*v).clamp(-10_000, 10_000) as i32);
                         }
@@ -349,11 +355,29 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
             _ => {}
         }
     }
+    for (t, s) in old_audio {
+        from_before_retrig(&mut engine.tracks[t].clips[s]);
+    }
     settle_selection(engine);
     // Slots that stayed empty must carry the current default so the next clip
     // recorded into them is born with it. Loaded clips keep their own value.
     engine.reseed_empty_clips();
     true
+}
+
+/// Locks a LOOP clip did not hear before 0.46.0: SIZE and LOOP.
+const OLD_IDLE: [u8; 2] = [crate::clip::AUDIO_LANE_SIZE, crate::clip::AUDIO_LANE_LOOP];
+
+/// An audio clip saved before 0.46.0 keeps its sound: what its MODE did not
+/// hear then was left where a knob had once put it, and is taken off.
+fn from_before_retrig(c: &mut Clip) {
+    if c.audio.steps || (c.audio.oneshot && !c.notes.is_empty()) {
+        c.audio.warp = 0;
+    } else if !c.audio.oneshot {
+        c.audio.size = 0;
+        c.audio.looped = false;
+        c.locks.retain(|l| !OLD_IDLE.contains(&l.lane));
+    }
 }
 
 /// A saved active_clip may name a slot that holds no clip — launching an

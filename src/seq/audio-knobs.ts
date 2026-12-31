@@ -19,12 +19,10 @@ export const PAGE_NAMES = ['PLAY', 'SHAPE'];
 
 export const MODE_LOOP = 0, MODE_KEYS = 1, MODE_SLICE = 2;
 
-/** Knob `k` has no job in `mode`: LOOP hears no single hits, slices and keys
- *  play like tape, and only SLICE is cut. */
+/** Knob `k` has no job in `mode`: a key plays the whole region, which is cut
+ *  nowhere. Every other knob has one in every mode. */
 export function idle(k: number, mode: number): boolean {
-    if (k === SLICES) return mode !== MODE_SLICE;
-    if (k === SIZE) return mode === MODE_LOOP;
-    return (k === WARP || k === GRAIN) && mode === MODE_SLICE;
+    return k === SLICES && mode === MODE_KEYS;
 }
 
 /** The filter's knobs: a turn of one of them switches the filter on. */

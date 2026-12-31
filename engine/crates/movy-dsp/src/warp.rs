@@ -12,8 +12,12 @@
 //!
 //! Stateless per frame: where a frame reads follows from the clip position
 //! alone, so a jump (a relaunch, a pad) needs no resync. The only state is
-//! the last block's end, for the speed of the clip position and for a stop's
-//! fade-out. Audio thread: no allocation.
+//! the last block's end, for the speed of the clip position, a stop's
+//! fade-out, and how long ago a hit began. Audio thread: no allocation.
+//!
+//! A slice, a key or a strike is a voice of its own (audio_bank.rs), so what
+//! it takes over from fades out under it. It fades in from its first frame,
+//! and has nothing from outside its window (`Round`).
 
 use crate::freeze::{Frozen, LoopAt, Player};
 use crate::freeze::LoopMap;
@@ -28,6 +32,18 @@ const XF: f64 = 64.0;
 /// Frames a segment's start fades in over: short, to keep the attack.
 const XF_IN: f64 = 8.0;
 
+/// What a WARP voice does at its window's ends.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Round {
+    /// A LOOP clip: round and round, each end running into the start.
+    #[default]
+    Loop,
+    /// A hit: from the start to the end once, with nothing around it.
+    Once,
+    /// A hit held (HOLD): its part goes round, as slice_loop.rs has it.
+    Part,
+}
+
 /// Where a WARP voice's block sits on the clip: its end (`at`, or a stop's
 /// made-up end when `fade_out`), the window it loops (`ws`, `wl`, clip
 /// ticks), and the clip position's speed (`tpf`, ticks per output frame).
@@ -41,17 +57,17 @@ pub(crate) struct Clock {
 
 impl Clock {
     /// From the block's end `at` (None: a stop) and the last block's end
-    /// and speed; None when nothing sounds or is left to fade.
-    pub fn of(map: &LoopMap, last: Option<(LoopAt, f64)>, at: Option<LoopAt>, n: usize, bpm_x100: u32) -> Option<Clock> {
-        let rate = map.sample_rate() as f64;
-        let expect = bpm_x100.max(1) as f64 * PPQN as f64 / (100.0 * 60.0 * rate);
+    /// and speed; None when nothing sounds or is left to fade. `run`: how fast
+    /// the position should go, in clip ticks a tick.
+    pub fn of(map: &LoopMap, last: Option<(LoopAt, f64)>, at: Option<LoopAt>, n: usize, bpm_x100: u32, run: f64) -> Option<Clock> {
+        let expect = ticks_per_frame(map, bpm_x100) * run;
         let (at, fade_out) = match (at, last) {
             (Some(a), _) => (a, false),
             (None, Some((l, tpf))) => (LoopAt { pos: l.pos + n as f64 * tpf, ..l }, true),
             (None, None) => return None,
         };
         let take_len = map.len_ticks() as f64;
-        let (ws, wl) = if at.win_start + at.win_len <= take_len + 0.5 && at.win_len >= 1.0 {
+        let (ws, wl) = if at.win_start + at.win_len <= take_len + 0.5 && at.win_len >= 1.0 - 1e-6 {
             (at.win_start, at.win_len)
         } else {
             (0.0, take_len)
@@ -60,7 +76,10 @@ impl Clock {
          * last block when it follows on, else the tempo's. */
         let tpf = match last {
             Some((l, _)) if !fade_out => {
-                let d = (at.pos - l.pos).rem_euclid(wl) / n.max(1) as f64;
+                let d = (at.pos - l.pos).rem_euclid(wl);
+                // A held part of a few ms goes round more than once in a block.
+                let turns = ((n as f64 * expect - d) / wl).round().max(0.0);
+                let d = (d + turns * wl) / n.max(1) as f64;
                 if d > 0.0 && d < 4.0 * expect { d } else { expect }
             }
             Some((_, t)) => t,
@@ -68,6 +87,11 @@ impl Clock {
         };
         Some(Clock { at, fade_out, ws, wl, tpf })
     }
+}
+
+/// Clock ticks per output frame at `bpm_x100`.
+pub(crate) fn ticks_per_frame(map: &LoopMap, bpm_x100: u32) -> f64 {
+    bpm_x100.max(1) as f64 * PPQN as f64 / (100.0 * 60.0 * map.sample_rate() as f64)
 }
 
 /// Channel `c` of the take at frame `x`, between frames linearly; 0
@@ -105,6 +129,14 @@ pub struct Beats {
     cuts: Option<Arc<crate::hits::Cuts>>,
     reverse: bool,
     pitch: f64,
+    round: Round,
+    run: f64,
+    /// Output frames since a hit began; without end for a LOOP clip.
+    age: f64,
+    /// Where it began.
+    from: f64,
+    /// Frames of a stop's fade done.
+    gone: f64,
     /// The last block's end position and window, and its ticks per frame.
     last: Option<(LoopAt, f64)>,
 }
@@ -113,7 +145,7 @@ impl Beats {
     pub fn new(frozen: Frozen, reverse: bool, cuts: Option<Arc<crate::hits::Cuts>>) -> Self {
         /* Reversed, a hit's cut would fall at its tail: the grid instead. */
         let cuts = cuts.filter(|_| !reverse);
-        Beats { frozen, cuts, reverse, pitch: 1.0, last: None }
+        Beats { frozen, cuts, reverse, pitch: 1.0, round: Round::Loop, run: 1.0, age: f64::MAX, from: 0.0, gone: 0.0, last: None }
     }
 
     /// The piece `t` is in, inside the window from `ws`, `wl` ticks long.
@@ -122,8 +154,12 @@ impl Beats {
         let we = ws + wl;
         let Some(c) = self.cuts.as_deref().map(|c| &*c.all) else {
             let s0 = ws + ((t - ws) / SEG).floor() * SEG;
-            let p0 = if s0 - SEG < ws - 0.5 { we - SEG } else { s0 - SEG };
-            return Piece { s0, s1: s0 + SEG, p0, p1: p0 + SEG, p_off: SEG };
+            if s0 - SEG >= ws - 0.5 {
+                return Piece { s0, s1: s0 + SEG, p0: s0 - SEG, p1: s0, p_off: SEG };
+            }
+            // The first: the one before is the window's last, maybe a short one.
+            let p0 = ws + ((wl - 0.5).max(0.0) / SEG).floor() * SEG;
+            return Piece { s0, s1: s0 + SEG, p0, p1: p0 + SEG, p_off: s0 + wl - p0 };
         };
         let at = |x: f64| c.partition_point(|&k| (k as f64) <= x);
         let i = at(t);
@@ -171,30 +207,39 @@ impl Beats {
     pub fn render(&mut self, out: &mut [i16], at: Option<LoopAt>, bpm_x100: u32) {
         let n = out.len() / 2;
         let map = *self.frozen.map();
-        let Some(Clock { at, fade_out, ws, wl, tpf }) = Clock::of(&map, self.last, at, n, bpm_x100) else {
+        let Some(Clock { at, fade_out, ws, wl, tpf }) = Clock::of(&map, self.last, at, n, bpm_x100, self.run) else {
             out.fill(0);
             return;
         };
         let fpt = map.frames_per_tick();
         let fpo = 1.0 / tpf;
+        let once = self.round == Round::Once;
+        let gone = if fade_out { self.gone } else { 0.0 };
         let mirror = (2.0 * ws + wl) * fpt - 1.0;
         let win_end_f = (ws + wl) * fpt;
         let t0 = at.pos - n as f64 * tpf;
         let mut held: Option<Piece> = None; // a piece lasts many frames: looked up once
         for k in 0..n {
-            let t = ws + (t0 + k as f64 * tpf - ws).rem_euclid(wl);
+            let x = t0 + k as f64 * tpf;
+            // It begins between two frames: not before its own start.
+            let x = if self.age < 1.0 { x.max(self.from) } else { x };
+            let t = if once { x.max(ws) } else { ws + (x - ws).rem_euclid(wl) };
             let p = match held {
                 Some(p) if t >= p.s0 && t < p.s1 => p,
-                _ => self.piece(t, ws, wl),
+                // Past a hit's end its last piece plays on, fading.
+                _ => self.piece(if once { t.min(ws + wl - 1e-6) } else { t }, ws, wl),
             };
             held = Some(p);
             let Piece { s0, s1, p0, p1, p_off } = p;
             let d = t - s0;
             let end_f = (s1 * fpt).min(win_end_f);
             let since = d * fpo; // output frames since this segment began
-            let fin = (since / XF_IN).min(1.0) as f32;
-            let prev = (since < XF).then(|| (p0, (p1 * fpt).min(win_end_f), (1.0 - since / XF) as f32));
-            let stop = if fade_out { (1.0 - k as f64 / XF).max(0.0) as f32 } else { 1.0 };
+            let fin = (since.min(self.age) / XF_IN).min(1.0) as f32;
+            // A hit's first piece has none before it: `age` is `since` there.
+            let first = self.age <= since + 1.0 || once && s0 < ws + 0.5;
+            let prev = (since < XF && !first).then(|| (p0, (p1 * fpt).min(win_end_f), (1.0 - since / XF) as f32));
+            let stop = if fade_out { (1.0 - (gone + k as f64) / XF).max(0.0) as f32 } else { 1.0 };
+            self.age += 1.0;
             for c in 0..2 {
                 let mut v = self.segment(s0, d, fpo, end_f, mirror, c) * fin;
                 if let Some((p0, pend, g)) = prev {
@@ -203,7 +248,8 @@ impl Beats {
                 out[k * 2 + c] = (v * stop).clamp(-32_768.0, 32_767.0) as i16;
             }
         }
-        self.last = if fade_out { None } else { Some((at, tpf)) };
+        self.gone = if fade_out { gone + n as f64 } else { 0.0 };
+        self.last = if fade_out && self.gone >= XF { None } else { Some((at, tpf)) };
     }
 }
 
@@ -231,24 +277,45 @@ impl Voice {
         }
     }
 
-    /// A jump in the next block falls on frame `f`: tape plays the old
-    /// trajectory up to it. BEATS and TEXTURE read each frame from the clip
-    /// position alone, so they switch at the block's start.
-    pub fn set_jump(&mut self, f: Option<usize>) {
-        if let Voice::Tape(p) = self {
-            p.set_jump(f);
+    /// BEATS or TEXTURE.
+    pub fn warped(&self) -> bool {
+        !matches!(self, Voice::Tape(_))
+    }
+
+    /// WARP: what it does at its window's ends, and how fast its position runs.
+    pub fn set_round(&mut self, round: Round, run: f64) {
+        match self {
+            Voice::Tape(_) => {}
+            Voice::Beats(b) => (b.round, b.run) = (round, run),
+            Voice::Texture(x) => x.set_round(round, run),
         }
     }
 
-    /// A STEPS hit ends on frame `f` of the next block (tape: STEPS plays
-    /// with WARP off).
-    pub fn set_end(&mut self, f: Option<usize>) {
-        if let Voice::Tape(p) = self {
-            p.set_end(f);
+    /// WARP: a hit starts with the next frame, at `pos`.
+    pub fn begin(&mut self, pos: f64) {
+        match self {
+            Voice::Tape(_) => {}
+            Voice::Beats(b) => (b.age, b.from) = (0.0, pos),
+            Voice::Texture(x) => x.begin(pos),
         }
     }
 
-    /// A hit goes round its window (slice_loop.rs; tape, as above).
+    /// WARP: where it is and how fast it goes, when it sounds and does not
+    /// fade out.
+    fn going(&self) -> Option<(LoopAt, f64)> {
+        match self {
+            Voice::Tape(_) => None,
+            Voice::Beats(b) => b.last.filter(|_| b.gone == 0.0),
+            Voice::Texture(x) => x.going(),
+        }
+    }
+
+    /// WARP: where it is `n` frames on from here.
+    pub fn after(&self, n: usize) -> Option<LoopAt> {
+        self.going().map(|(l, tpf)| LoopAt { pos: l.pos + n as f64 * tpf, ..l })
+    }
+
+    /// A hit goes round its window (slice_loop.rs; tape, else `set_round`).
     pub fn set_looped(&mut self, on: bool) {
         if let Voice::Tape(p) = self {
             p.set_looped(on);
@@ -267,6 +334,45 @@ impl Voice {
             Voice::Tape(p) => p.fading(),
             Voice::Beats(b) => b.fading(),
             Voice::Texture(x) => x.fading(),
+        }
+    }
+
+    /// WARP: `n` frames on from here it is at `h`, to a frame.
+    pub fn goes_on(&self, n: f64, h: LoopAt) -> bool {
+        let Some((l, tpf)) = self.going() else { return false };
+        let off = (l.pos + n * tpf - h.pos).rem_euclid(h.win_len);
+        (l.win_start, l.win_len) == (h.win_start, h.win_len) && off.min(h.win_len - off) < tpf
+    }
+
+    /// A block in which the sound may start anew and end: `jump` the frame the
+    /// clip's position moved on, `end` the one a hit ends on. `hit`: with WARP
+    /// on, where a hit is on frame `jump`, and how many ticks it gets on by the
+    /// block's end; there is nothing before it.
+    pub fn render_block(&mut self, out: &mut [i16], at: Option<LoopAt>, jump: Option<usize>, hit: Option<(LoopAt, f64)>, end: Option<usize>, bpm_x100: u32) {
+        let run = match self {
+            Voice::Tape(p) => {
+                p.set_jump(jump);
+                p.set_end(end);
+                return p.render(out, at, bpm_x100);
+            }
+            Voice::Beats(b) => b.run * ticks_per_frame(b.frozen.map(), bpm_x100),
+            Voice::Texture(x) => x.run() * ticks_per_frame(x.frozen().map(), bpm_x100),
+        };
+        let n = out.len() / 2;
+        let from = hit.and(jump).unwrap_or(0).min(n);
+        let until = end.unwrap_or(n).clamp(from, n);
+        out[..from * 2].fill(0);
+        if until > from {
+            let at = match (hit, end) {
+                (Some((h, on)), _) => Some(LoopAt { pos: h.pos + on - (n - until) as f64 * run, ..h }),
+                // `at` is past the end, or round again.
+                (None, Some(_)) => self.after(until).or(at),
+                (None, None) => at,
+            };
+            self.render(&mut out[from * 2..until * 2], at, bpm_x100);
+        }
+        if until < n {
+            self.render(&mut out[until * 2..], None, bpm_x100);
         }
     }
 

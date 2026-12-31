@@ -184,7 +184,7 @@ const NEW = {
         const level = [-6, -14, 0, -2], hex = (db) => Math.round(1 + (db + 60) * 2).toString(16).padStart(2, '0');
         const bmtr = (i) => level.map((db, b) => { const d = [2, 7, 4, 9][(i + b) % 4]; return hex(db) + hex(db - d - 3) + hex(db - d - 5); }).join('');
         start(dumped('obxd')); st({ len: 16, occ: occ(0, 3, 6, 10, 12), sess: SESSION, play: 1, bmtr: bmtr(0) }); Object.assign(engine.params, { 'mfx:rtn1': '0.5', 'mfx:rtn2': '0.2', 'mfx:rtn3': '1.0' });
-        tap(CC.SESSION); run(20); for (let i = 0; i < 12; i++) { jog(1); run(6); } jog(-1); run(6); tap(CC.CLICK); wait(3000); run(400); snap(700);
+        tap(CC.SESSION); run(20); for (let i = 0; i < 12; i++) { jog(1); run(6); } jog(-1); run(6); jog(-1); run(6); tap(CC.CLICK); wait(3000); run(400); snap(700);
         for (const [k, d] of [[0, -5], [1, 5], [3, -3]]) { touch(k); run(10); for (let i = 0; i < 12; i++) { turn(k, d); level[k] += d / 6; st({ bmtr: bmtr(i) }); snap(110, ['knob' + (k + 1)]); } snap(400, ['knob' + (k + 1)]); untouch(k); run(10); }
         for (let i = 0; i < 6; i++) { st({ bmtr: bmtr(i) }); snap(110); }
     },

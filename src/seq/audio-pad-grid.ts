@@ -4,7 +4,7 @@
  *
  *   left block    the 16 slices (or places, or keys), from the bottom left
  *                 like Move's drum pads: 1-4 on the bottom row, 13-16 on top.
- *   right block   top row     MODE: LOOP, KEYS, SLICE, and HITS (where SLICE cuts)
+ *   right block   top row     MODE: LOOP, KEYS, SLICE, and HITS (where it is cut)
  *                 second row  ÷2, ×2 (Shift: ÷4, ×4), WHOLE, REVERSE
  *                 bottom two  eight "lane" pads, top-left first: a LOOP
  *                             clip's eighths, else note repeat's rates.

@@ -17,7 +17,7 @@ fn block(b: &mut AudioBank, input: i16, arm: Option<u32>, rec: Option<(usize, u3
 
 /// A clip with no settings: the take as recorded.
 fn plain(take: u32, at: LoopPos) -> AudioPlay {
-    AudioPlay { take, at, speed: 1.0, reverse: false, gain: 1.0, warp: 0, grain: 60, flux: 20, filter: Default::default(), looped: false, jumped: None, ends: None }
+    AudioPlay { take, at, speed: 1.0, reverse: false, gain: 1.0, warp: 0, grain: 60, flux: 20, filter: Default::default(), looped: false, jumped: None, ends: None, run: 1.0, once: false }
 }
 
 fn fpt() -> f64 {
@@ -421,7 +421,7 @@ fn warp_cost(warp: u8, name: &str) {
     for k in 0..blocks {
         let pos = ((k + 1) * N) as f64 * tpf;
         b.frame(&[], N, true, bpm, RATE, 0xFF, 0, |_| None, |_| None,
-                |t| Some(AudioPlay { take: t as u32 + 1, at: LoopPos { pos, ..win }, speed: 1.0, reverse: false, gain: 1.0, warp, grain: 60, flux: 20, filter: Default::default(), looped: false, jumped: None, ends: None }),
+                |t| Some(AudioPlay { take: t as u32 + 1, at: LoopPos { pos, ..win }, speed: 1.0, reverse: false, gain: 1.0, warp, grain: 60, flux: 20, filter: Default::default(), looped: false, jumped: None, ends: None, run: 1.0, once: false }),
                 |_, _| 4 * TICKS_PER_BAR);
         for t in 0..8 {
             b.render(t, &mut out);

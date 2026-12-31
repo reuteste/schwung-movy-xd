@@ -27,12 +27,21 @@ far. Earlier work is summarised in the timeline below for context.
     track menu.
   - Turning `CUT` to the left switches the filter on, and `GRAIN` switches `WARP` to `TEXT`.
 
+### Fixed
+
+- A `LOOP` clip with `WARP` on no longer clicks where a note makes it jump. The jump is now on its exact time.
+- When a step of an audio clip changes the direction, the sound before it fades out at its own level.
+
 ### Added
 
 - **Retrigs on audio tracks.** `RTRG` strikes a slice, a note or a step of a loop two to eight times, or for as long
   as it lasts, and `RTIM` sets the time between them, from 1/4 to 1/64 triplets.
 - **`RATE`** plays an audio clip at half or double speed, forwards or backwards. With `WARP` the pitch stays.
 - **`START` and `LEN` of a step** play a part of its slice or note. In `LOOP` the step jumps to that place.
+- **`WARP` for slices and keys.** They keep their pitch at any tempo, and last as long at any `PITCH`. With `TEXT`, `KEYS`
+  plays a sound as a keyboard without shorter notes at the top.
+- **`SIZE` and `SLICES` in `LOOP`.** `SIZE` shortens every sixteenth of a loop, down to 1 ms, or only those of a step. With
+  `SLICES` at `HITS` the pads and the notes of a loop go to its hits instead of 16 equal places.
 
 - **373 synths, drum machines and effects for `EXT` tracks, loaded on the Move.** The list of synths has a
   new last row, `MORE DEVICES`. It shows what is on [GitHub](https://github.com/reuteste/movy-xd-gear), by maker, and a

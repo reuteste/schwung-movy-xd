@@ -8,7 +8,7 @@
 
 import { audioOccFromHex, resetAudioOcc } from './audio-occ.js';
 import { clipLightsField, resetClipLights } from './clip-lights.js';
-import { audioHitStartsFromHex, resetAudioHitStarts } from './audio-clip-state.js';
+import { audioHitStartsFromHex, audioTakeHitsFromHex, resetAudioHitStarts } from './audio-clip-state.js';
 import { mlog } from '../log.js';
 import { AUTO_LANES } from './constants.js';
 
@@ -220,6 +220,7 @@ export function parseStatus(s: string, served = Infinity): void {
         else if (key === 'occ') occFromHex(val);
         else if (key === 'aocc') audioOccFromHex(val);
         else if (key === 'ahs') audioHitStartsFromHex(val);
+        else if (key === 'aht') audioTakeHitsFromHex(val);
         else if (key === 'legs') legsFromStr(val);
         else if (key === 'plk' || key === 'vox' || key === 'hpit') clipLightsField(key, val);
         else if (key === 'nh') seqState.noteHash = val;

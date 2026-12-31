@@ -6,6 +6,7 @@
 import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, audioSlices, SIZES_MS } from './audio-clip-state.js';
 import { audioLockKnob, audioLockRecValue, audioLockRest, audioLockValue } from './audio-locks.js';
 import { audioFluxShown, audioKnobLit, audioPageKnobs } from './audio-clip-page.js';
+import { anyStepHeld } from './step-edit.js';
 import { CUTOFF, DECAY, ENV, GAIN, GRAIN, idle, LEN, PITCH, RATE, rateOf, RATES, RESO, RTIM, RTIMS, RTRG, rtrgOf, RTRGS, SIZE, SLICES, START, TYPE,
          WARP } from './audio-knobs.js';
 
@@ -71,7 +72,8 @@ export function audioCells(empty: boolean, nowMs = Date.now()): AudioCell[] {
     return audioPageKnobs().map((k) => {
         const lit = !empty && audioKnobLit(k, nowMs);
         const locks = !empty && audioLockKnob(k), lock = locks ? audioLockRecValue(k) ?? audioLockValue(k) : null;
-        const rest = locks && (k === START || k === LEN) ? audioLockRest(k, audioClipSettings()) : null;
+        /* While Rec rolls the two show the clip's until they are touched. */
+        const rest = locks && (k === START || k === LEN) && (lit || anyStepHeld()) ? audioLockRest(k, audioClipSettings()) : null;
         return { name: k === GRAIN && lit && audioFluxShown() ? 'FLUX' : NAMES[k],
                  value: empty || idle(k, audioClipMode()) ? NONE : valueOf(k, lock ?? rest), lit, lock: lock !== null };
     });

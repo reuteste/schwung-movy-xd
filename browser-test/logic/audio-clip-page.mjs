@@ -141,16 +141,15 @@ _log('\nTest: the knobs edit the clip, one undo step a touch');
         turn(SHAPE.warp, -1); eq('WARP', readout(T), 'WARP BEATS');
         turn(SHAPE.warp, -1); turn(SHAPE.warp, -1); eq('and back to tape', readout(T), 'WARP OFF');
 
-        /* What has no job in LOOP says so and does nothing. */
-        se.seqEngineTick();
-        const n0 = eng.ops.length;
-        turn(SHAPE.slices, 1); turn(SHAPE.size, -1); cp.audioClipTouch(SHAPE.size, true, T); cp.audioClipTouch(SHAPE.size, false, T);
-        se.seqEngineTick();
-        ok('SLICES and SIZE do nothing on a LOOP clip', !eng.ops.slice(n0).some((o) => o.startsWith('aclip')));
-        eq('and show a dash', cells(), 'SLICES -,SIZE -,WARP OFF,GRAIN 35%,TYPE BP,RESO 35%,ENV -45%,DEC 2.0 S');
+        /* SLICES and SIZE on a LOOP clip: its notes' places, and its sixteenths. */
+        turn(SHAPE.slices, 1); eq('SLICES cuts a LOOP clip at its hits too', readout(T), 'SLICES HITS 1');
+        turn(SHAPE.size, -1); eq('and SIZE shortens it', readout(T), 'SIZE 500 MS');
+        ok('as the engine has it', went('aclip 4 21 1', 'aclip 4 10 1', 'aclip 4 11 1'));
+        turn(SHAPE.size, 1); turn(SHAPE.slices, -1);
+        ok('and back', went('aclip 4 21 0', 'aclip 4 11 0'));
         for (const m of [0, 1, 2]) {
-            const idle = kn.PAGES.map((p) => p.filter((k) => kn.idle(k, m)).length).join('+');
-            eq(`${sl.MODES[m]}: knobs without a job on the two pages`, idle, ['0+2', '0+1', '0+2'][m]);
+            const idle = kn.PAGES.flat().filter((k) => kn.idle(k, m));
+            eq(`${sl.MODES[m]}: the knobs without a job`, idle.join(), ['', String(kn.SLICES), ''][m]);
         }
         eq('sixteen knobs, each once', new Set(kn.PAGES.flat()).size, 16);
 
@@ -176,10 +175,12 @@ _log('\nTest: the knobs edit the clip, one undo step a touch');
         eq('one to the right: at the loudest hits', readout(T + 9000), 'SLICES HITS 1');
         for (let i = 0; i < 12; i++) cp.audioClipTurn(SHAPE.slices, 1, false, T + 9000);
         eq('to the quietest', readout(T + 9000), 'SLICES HITS 9');
-        ok('as the engine has it', went('aclip 4 3 3', 'aclip 4 10 1', 'aclip 4 10 9'));
+        ok('as the engine has it', went('aclip 4 21 1', 'aclip 4 10 1', 'aclip 4 10 9'));
         for (let i = 0; i < 12; i++) cp.audioClipTurn(SHAPE.slices, -1, false, T + 9000);
-        ok('and back to 16', readout(T + 9000) === 'SLICES 16' && went('aclip 4 3 2'));
-        eq('WARP and GRAIN have no job there', cells().split(',').filter((c) => c.endsWith(' -')).join(), 'WARP -,GRAIN -');
+        ok('and back to 16', readout(T + 9000) === 'SLICES 16' && went('aclip 4 21 0'));
+        eq('every knob has a job there', cells().split(',').filter((c) => c.endsWith(' -')).join(), '');
+        cp.audioClipStatus('0,0,0,1,0,0,60,20,0,0,-1,16,5', T + 20000);
+        eq('KEYS is not cut', ce.audioCells(false, T + 30000).filter((c) => c.value === '-').map((c) => c.name).join(), 'SLICES');
         cp.audioClipStatus([was.gain, was.cents, +was.reverse, +was.oneshot, was.offset, was.warp, was.grain, was.flux].join(','), T + 60000);
 
         /* START and LEN. */
@@ -420,7 +421,7 @@ _log('\nTest: a STEPS clip plays slices like a drum track (R5 F)');
         /* HITS (R5 I): the fourth pad cuts the slices at the hits. */
         eq('HITS is dark while they are equal', pads.audioPadColor(MODE_PAD(3), 4), 70);
         pads.audioPadEvent(MODE_PAD(3), true);
-        ok('the pad HITS cuts them there', sent('aclip 4 3 3'));
+        ok('the pad HITS cuts them there', sent('aclip 4 21 1'));
         cp.audioClipStatus('0,0,0,3,0,0,60,20,16,16,-1,5', Date.now() + 1000);
         eq('still SLICE', [sl.audioClipMode(), cp.audioClipSettings().hits].join(), '2,true');
         eq('HITS is orange (X16)', pads.audioPadColor(MODE_PAD(3), 4), 3);
@@ -435,7 +436,7 @@ _log('\nTest: a STEPS clip plays slices like a drum track (R5 F)');
         pads.audioPadEvent(MODE_PAD(2), true);
         ok('SLICE again changes nothing', !since(n).some((o) => o.startsWith('aclip')));
         pads.audioPadEvent(MODE_PAD(3), true);
-        ok('HITS again: equal ones', sent('aclip 4 3 2'));
+        ok('HITS again: equal ones', sent('aclip 4 21 0'));
         cp.resetAudioClipPage();   // the pads wrote at the real time: let the reports in
         cp.audioClipStatus('0,0,0,2,0,0,60,20,16,16,-1,16', 0);
         eq('16 slices again', pads.audioPadColor(S(5), 4) !== 0, true);
@@ -574,7 +575,9 @@ _log('\nTest: a STEPS clip plays slices like a drum track (R5 F)');
 
         cp.audioClipJog(1);   // SHAPE stays up under a held step
         eq('SHAPE keeps its page', cp.audioPageName(), 'SHAPE');
-        eq('SIZE has nothing to do in a LOOP', ce.audioCells(false)[SHAPE.size].value, '-');
+        lock(SHAPE.size, -1);
+        ok('SIZE locks a LOOP clip\'s step', sent('aset 4 104 4 1 1'));
+        ss.heldAudioLocks.delete(104); ss.heldAudioTurns.delete(104);
         cp.audioClipStatus('0,0,0,2,0,0,60,20,0,16,-1,16', Date.now() + 9000);   // SLICE
         lock(SHAPE.size, -1);
         ok('SIZE locks the step', sent('aset 4 104 4 1 1'));

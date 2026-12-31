@@ -222,7 +222,7 @@ fn it_is_saved_and_older_sets_load_without_it() {
     assert_eq!(c.locks, e.tracks[1].clips[0].locks);
     assert!(e.status().contains(",0,-1,6,9"), "{}", e.status());
     let line = blob.lines().find(|l| l.starts_with("at 1 0")).unwrap().to_string();
-    let old = line.rsplitn(4, ' ').last().unwrap().to_string();
+    let old = line.rsplitn(5, ' ').last().unwrap().to_string();
     let mut e3 = Engine::new(44100, 12000);
     assert!(crate::persist::load(&mut e3, &blob.replace(&line, &old)));
     assert_eq!((e3.tracks[1].clips[0].audio.rate, e3.tracks[1].clips[0].audio.rtrg), (0, 0));
@@ -230,4 +230,114 @@ fn it_is_saved_and_older_sets_load_without_it() {
     apply_batch(&mut e, "aclip 1 19 1;aclip 1 20 99;aclip 1 18 7", &mut out);
     let a = e.tracks[1].clips[0].audio;
     assert_eq!((a.rtrg, a.rtim, a.rate), (0, 10, 1), "clamped, and once is off");
+}
+
+/// SIZE in a LOOP clip: how long each sixteenth, or each strike, is heard.
+#[test]
+fn size_cuts_a_loops_sixteenths() {
+    let mut e = clip(0, "aclip 1 11 9;play");   // 80 ms, 15.4 ticks
+    let v = listen(&mut e, 200.0);
+    for s in 0..8 {
+        let t = s as f64 * 24.0;
+        assert!(near(at(&v, t + 5.0), t + 5.0) && at(&v, t + 17.0).is_none(), "sixteenth {s}");
+    }
+    let s = starts(&v);
+    assert!(s[1..].windows(2).all(|w| (w[1] - w[0] - 24.0).abs() < 0.11), "each begins on its own: {s:?}");
+    // As long as a sixteenth, or longer, it is the plain loop.
+    let (mut a, mut b) = (clip(0, "play"), clip(0, "aclip 1 11 5;play"));
+    assert!(listen(&mut a, BAR).iter().zip(listen(&mut b, BAR)).all(|((_, x), (_, y))| *x == y));
+    // On a step only, and on each strike.
+    let mut e = clip(0, "aset 1 104 4 9 1;play");
+    let v = listen(&mut e, 200.0);
+    assert!(near(at(&v, 90.0), 90.0) && near(at(&v, 100.0), 100.0) && at(&v, 114.0).is_none() && near(at(&v, 122.0), 122.0));
+    let mut e = clip(0, "aclip 1 11 13;aclip 1 19 2;aclip 1 20 5;play");   // 30 ms, 5.8 ticks, 2 x 1/16
+    let v = listen(&mut e, 100.0);
+    assert!(near(at(&v, 26.0), 2.0) && at(&v, 31.0).is_none() && near(at(&v, 50.0), 50.0));
+}
+
+#[test]
+fn hold_goes_round_what_size_leaves_of_a_sixteenth() {
+    let mut e = clip(0, "aclip 1 17 1;aclip 1 11 17;play");   // 12 ms, 2.3 ticks
+    let v = listen(&mut e, 80.0);
+    let p = v.iter().find(|x| x.0 > 40.0).unwrap().1.unwrap();
+    assert!(p.looped && (p.at.win_start - 24.0).abs() < 1e-9 && (p.at.win_len - 2.304).abs() < 1e-6, "{p:?}");
+    assert!(v.iter().skip(1).all(|(_, p)| p.is_some()), "without a gap");
+}
+
+/// WARP on slices and keys: as long as at their own pitch, at any tempo.
+#[test]
+fn warp_keeps_a_hits_length() {
+    let first = |mode: u8, ops: &str| {
+        let mut e = clip(mode, ops);
+        let v = listen(&mut e, if mode == 1 { 3.0 } else { 2.0 } * BAR);
+        let on = v.iter().filter(|(_, p)| p.is_some()).count() as f64 * 128.0 * 192.0 / 44100.0;
+        (v.iter().find_map(|(_, p)| *p).unwrap(), on)
+    };
+    for (warp, long, speed) in [(0, 24.0, 2.0), (1, 48.0, 2.0), (2, 48.0, 2.0)] {
+        let (p, on) = first(2, &format!("ltog 1 0 36 127;aclip 1 1 1200;aclip 1 5 {warp};play"));
+        assert!((on - long).abs() < 2.0 && p.speed == speed && p.warp == warp, "WARP {warp}: {on} ticks, {p:?}");
+    }
+    // Held, a key an octave up lasts as long as the root key does, not on tape.
+    for (note, warp, long, speed) in [(48, 2, 2.0 * BAR, 1.0), (60, 2, 2.0 * BAR, 2.0), (60, 1, 2.0 * BAR, 2.0), (60, 0, BAR, 2.0)] {
+        let (p, on) = first(1, &format!("aclip 1 5 {warp};ahit 1 {note} 100"));
+        assert!((on - long).abs() < 2.0 && p.speed == speed && p.once, "{note}, WARP {warp}: {on}");
+    }
+    // RATE still makes it shorter, without the pitch.
+    let (p, on) = first(2, "ltog 1 0 36 127;aclip 1 18 1;aclip 1 5 1;play");
+    assert!((on - 24.0).abs() < 2.0 && p.speed == 1.0 && p.run == 2.0, "{on} {p:?}");
+    let mut e = clip(2, "aclip 1 17 1;aclip 1 11 25;aclip 1 5 2");   // HOLD, SIZE 1 ms
+    let mut out = Vec::new();
+    apply_batch(&mut e, "ahit 1 0 100", &mut out);
+    assert_eq!(listen(&mut e, 10.0).last().unwrap().1.unwrap().at.win_len, 1.0, "its voices need a tick to go round");
+}
+
+/// What a MODE did not hear before 0.46.0 is taken off an older Set's clips.
+#[test]
+fn an_older_set_sounds_as_it_did() {
+    let old = |line: &str, notes: &str| {
+        let mut e = Engine::new(44100, 12000);
+        assert!(crate::persist::load(&mut e, &format!("movy1\ncl 1 0 32 0 {notes}\n{line}\nlk 1 0 104:4:9;106:4:1;100:4:50\n")));
+        let c = e.tracks[1].clips[0].clone();
+        (c.audio, c.locks.iter().map(|l| l.lane).collect::<Vec<_>>())
+    };
+    let tail = "60 20 0 32 5 9 0 80 20 0 40 1";   // SIZE 80 ms, LOOP on
+    let (a, l) = old(&format!("at 1 0 5 0 0 0 0 0 1 {tail}"), "x");
+    assert_eq!((a.size, a.looped, a.warp, l), (0, false, 1, vec![100]), "LOOP heard WARP, not SIZE and LOOP");
+    let (a, l) = old(&format!("at 1 0 5 0 0 0 2 0 1 {tail}"), "x");
+    assert_eq!((a.size, a.looped, a.warp, l), (9, true, 0, vec![104, 106, 100]), "slices the other way round");
+    assert_eq!(old(&format!("at 1 0 5 0 0 0 1 0 1 {tail}"), "0:24:60:100:0").0.warp, 0, "keys, as slices");
+    assert_eq!(old(&format!("at 1 0 5 0 0 0 1 0 1 {tail}"), "x").0.warp, 1, "a part that plays once heard WARP");
+    // One of this version keeps them.
+    let mut e = clip(0, "aclip 1 11 9;aclip 1 17 1;aset 1 104 4 9 1");
+    let mut back = Engine::new(44100, 12000);
+    assert!(crate::persist::load(&mut back, &crate::persist::serialize(&e)));
+    assert_eq!((back.tracks[1].clips[0].audio, &back.tracks[1].clips[0].locks), (e.tracks[1].clips[0].audio, &e.tracks[1].clips[0].locks));
+    let mut out = Vec::new();
+    apply_batch(&mut e, "aclip 1 11 0;aclip 1 17 0", &mut out);
+    assert!(crate::persist::load(&mut back, &crate::persist::serialize(&e)));
+    assert_eq!(back.tracks[1].clips[0].locks.len(), 1, "a lock alone too");
+}
+
+/// SLICES in a LOOP clip: its places are the hits.
+#[test]
+fn a_loops_places_are_its_hits() {
+    let hits = [0.0f32, 36.0, 96.0, 250.0];   // ticks: steps 0, 1.5, 4, 10.4
+    let mut e = clip(0, "aclip 1 21 1;ltog 1 8 38 127;ltog 1 12 41 127");   // place 2 on step 8, place 5 on step 12
+    let feed = |e: &mut Engine| {
+        let (take, _) = e.audio_hits_take(1, 0).expect("a LOOP clip asks for them");
+        e.audio_hits_feed(1, 0, take, 7, &hits);
+    };
+    feed(&mut e);
+    assert!(e.status().contains(" ahs=0000001800400") && e.status().contains(" aht="), "{}", e.status());
+    let mut out = Vec::new();
+    apply_batch(&mut e, "play", &mut out);
+    let v = listen(&mut e, 330.0);
+    assert!(near(at(&v, 8.0 * 24.0 + 5.0 + HIT), 96.0 + 5.0), "to the third hit: {:?}", at(&v, 197.0));
+    assert!(near(at(&v, 12.0 * 24.0 + 5.0), 12.0 * 24.0 + 5.0), "there is no sixth: the loop goes on");
+    // Kept through MODE and back, and in the Set.
+    apply_batch(&mut e, "stop;aclip 1 3 1;aclip 1 3 0", &mut out);
+    assert!(e.tracks[1].clips[0].audio.hits);
+    let mut back = Engine::new(44100, 12000);
+    assert!(crate::persist::load(&mut back, &crate::persist::serialize(&e)));
+    assert!(back.tracks[1].clips[0].audio.hits && back.tracks[1].clips[0].audio.mode() == 0);
 }

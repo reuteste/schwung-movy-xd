@@ -4,10 +4,12 @@
  *
  * The engine reports them as `acl=<gain>,<cents>,<rev>,<mode>,<off>,<warp>,
  * <grain>,<flux>,<sl start>,<sl len>,<sounding>,<slices>,<sens>,<size>,
- * <filter type>,<cutoff>,<reso>,<env>,<decay>,<loop>,<rate>,<rtrg>,<rtim>`; a value written here wins over
- * a report for a moment, so the display does not jump back while the engine
- * catches up. The engine's MODE has four values: 0 LOOP, 1 KEYS, and SLICE as
- * 2 (cut into 16 equal slices) or 3 (at its recording's hits, 16 at most).
+ * <filter type>,<cutoff>,<reso>,<env>,<decay>,<loop>,<rate>,<rtrg>,<rtim>,<hits>`; a value written here wins
+ * over a report for a moment, so the display does not jump back while the
+ * engine catches up. The engine's MODE has four values: 0 LOOP, 1 KEYS, and
+ * SLICE as 2 (cut into 16 equal slices) or 3 (at its recording's hits, 16 at
+ * most). <hits> says the same in LOOP, for the places its notes jump to, and
+ * is kept in every mode.
  *
  * The region: a LOOP or KEYS clip plays its loop window, which starts on a
  * bar, plus `offset` steps. A STEPS clip cuts its own slice region into 16
@@ -45,7 +47,7 @@ let wroteAt = -1e9;
 
 /** `acl=`: the watched audio clip's settings. */
 export function audioClipStatus(val: string, nowMs = Date.now()): void {
-    const [g, c, r, o, f, w, gr, fx, ss, sl, snd, n, se, sz, ft, cu, re, en, de, lo, ra, rg, rm] = val.split(',').map(Number);
+    const [g, c, r, o, f, w, gr, fx, ss, sl, snd, n, se, sz, ft, cu, re, en, de, lo, ra, rg, rm, hi] = val.split(',').map(Number);
     const or = (v: number, d: number): number => (Number.isFinite(v) ? v : d);
     const sounding = Number.isFinite(snd) ? snd : -1;
     const slices = Number.isFinite(n) ? n : SLICES;
@@ -55,7 +57,7 @@ export function audioClipStatus(val: string, nowMs = Date.now()): void {
     if (nowMs - wroteAt < HOLD_MS) { clip = { ...clip, sounding, slices }; return; }
     clip = { gain: g || 0, cents: c || 0, reverse: r === 1, oneshot: o === 1, steps: o >= EQUAL, offset: f || 0, warp: w || 0,
              grain: gr || DEFAULTS.grain, flux: Number.isFinite(fx) ? fx : DEFAULTS.flux,
-             slStart: ss || 0, slLen: sl || 0, sounding, hits: o === HITS, slices,
+             slStart: ss || 0, slLen: sl || 0, sounding, hits: o === HITS || hi === 1, slices,
              sens: se >= 1 && se <= 9 ? se : DEFAULTS.sens,
              size: or(sz, DEFAULTS.size), fType: or(ft, DEFAULTS.fType), cutoff: or(cu, DEFAULTS.cutoff),
              reso: or(re, DEFAULTS.reso), env: or(en, DEFAULTS.env), decay: or(de, DEFAULTS.decay), looped: lo === 1,
@@ -68,22 +70,16 @@ export function audioClipSettings(): AudioClipSettings { return clip; }
 export function audioClipMode(): number { return clip.steps ? MODE_SLICE : clip.oneshot ? MODE_KEYS : 0; }
 const engineMode = (): number => (clip.steps ? (clip.hits ? HITS : EQUAL) : +clip.oneshot);
 
-/* Clips (track, slot) whose slices were cut at the hits when they left SLICE:
- * they come back as they were. */
-const hitCut = new Set<string>();
-const clipKey = (t: number): string => t + ':' + (seqState.session[t]?.selected ?? 0);
-
-/** MODE as the pads and the menu have it. */
+/** MODE as the pads and the menu have it. SLICE is cut as SLICES says. */
 export function audioSetMode(t: number, mode: number, nowMs = Date.now()): void {
     if (mode === audioClipMode()) return;
-    if (clip.steps) { if (clip.hits) hitCut.add(clipKey(t)); else hitCut.delete(clipKey(t)); }
-    audioSetField(t, 3, mode === MODE_SLICE ? (hitCut.has(clipKey(t)) ? HITS : EQUAL) : mode, nowMs);
+    audioSetField(t, 3, mode === MODE_SLICE ? (clip.hits ? HITS : EQUAL) : mode, nowMs);
 }
 
 /** SLICES: 0 for 16 equal ones, 1-9 for the hits, from only the loudest on. */
 export function audioSlices(): number { return clip.hits ? clip.sens : 0; }
 export function audioSetSlices(t: number, v: number, nowMs = Date.now()): void {
-    audioSetField(t, 3, v > 0 ? HITS : EQUAL, nowMs);
+    if (v > 0 !== clip.hits) audioWriteField(t, 21, +(v > 0), { ...clip, hits: v > 0, slices: SLICES }, nowMs);
     if (v > 0 && v !== clip.sens) audioWriteField(t, 10, v, { ...clip, sens: v }, nowMs);
 }
 
@@ -110,7 +106,7 @@ export function audioSetField(t: number, f: 1 | 2 | 3, v: number, nowMs = Date.n
     /* The engine moves the region between the loop and the slices (audio_steps.rs
      * `audio_set_mode`); the mirror does the same until it reports. */
     const steps = v >= EQUAL;
-    let next = { ...clip, oneshot: v === 1, steps, hits: v === HITS, slices: SLICES };
+    let next = { ...clip, oneshot: v === 1, steps, hits: steps ? v === HITS : clip.hits, slices: SLICES };
     if (steps && !clip.steps) {
         next = { ...next, slStart: audioRegionStart(), slLen: seqState.lenSteps, offset: 0 };
         mirrorRegion(0, seqState.lenSteps);
@@ -154,15 +150,32 @@ function mirrorRegion(start: number, len: number): void {
     noteLocalWrite('len');
 }
 
-/* `ahs=`: the slice starts of a clip cut at its hits, in steps of the take (X15). Cleared
- * at every status parse, as `aocc` is: a status without it has none. */
-let hitStarts: number[] = [];
-export function audioHitStartsFromHex(hex: string): void {
-    hitStarts = [];
-    for (let i = 0; i + 4 <= hex.length; i += 4) hitStarts.push(parseInt(hex.substr(i, 4), 16) / 16);
-}
-export function resetAudioHitStarts(): void { if (hitStarts.length) hitStarts = []; }
+/* `ahs=`: where a clip cut at its hits is cut, in steps of the take (X15), and
+ * on a LOOP clip `aht=`, the same for the whole take, which its pads pick from.
+ * Cleared at every status parse, as `aocc` is: a status without them has none. */
+let hitStarts: number[] = [], takeHits: number[] = [];
+const stepsOf = (hex: string): number[] => Array.from({ length: hex.length >> 2 }, (_, i) => parseInt(hex.substr(i * 4, 4), 16) / 16);
+export function audioHitStartsFromHex(hex: string): void { hitStarts = stepsOf(hex); }
+export function audioTakeHitsFromHex(hex: string): void { takeHits = stepsOf(hex); }
+export function resetAudioHitStarts(): void { if (hitStarts.length) hitStarts = []; if (takeHits.length) takeHits = []; }
 export function audioHitStarts(): readonly number[] { return hitStarts; }
+
+/** Where the clip is cut, in steps of the take, then where the region ends: a
+ *  SLICE clip's slices, or the places a LOOP clip's notes jump to. At the hits,
+ *  or on the even grid (16 equal ones, or until the hits are in). */
+export function audioCuts(): number[] {
+    const start = audioRegionStart(), len = audioRegionLen();
+    if (clip.oneshot || len <= 0) return [];
+    const even = Array.from({ length: SLICES }, (_, i) => start + (i * len) / SLICES);
+    return [...(clip.hits && hitStarts.length ? hitStarts : even), start + len];
+}
+
+/** Part `n` of a LOOP clip's whole take, which its pads pick, as [from, to] in
+ *  steps, or null past the last hit. */
+export function audioTakePart(n: number, takeSteps: number): [number, number] | null {
+    if (!clip.hits || !takeHits.length) return [(n * takeSteps) / SLICES, ((n + 1) * takeSteps) / SLICES];
+    return n < takeHits.length ? [takeHits[n], takeHits[n + 1] ?? takeSteps] : null;
+}
 
 /** Where slice `n` of a SLICE clip starts, in steps of the take: at
  *  its hit, or on the even grid (STEPS, and HITS until the hits are in). */
@@ -171,8 +184,7 @@ export function audioSliceStart(n: number): number {
 }
 
 export function resetAudioClipState(): void {
-    hitCut.clear();
-    hitStarts = [];
+    resetAudioHitStarts();
     clip = DEFAULTS;
     wroteAt = -1e9;
 }

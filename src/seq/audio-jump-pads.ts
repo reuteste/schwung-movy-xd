@@ -1,7 +1,8 @@
 /* audio-jump-pads.ts — a LOOP clip's jumps (R5 G2).
  *
  * A LOOP clip's notes move its playhead (seq-core engine/audio_jump.rs):
- * pitch SLICE_PITCH + n jumps to 1/16 n of the region, SLICE_PITCH + 16 + k
+ * pitch SLICE_PITCH + n jumps to 1/16 n of the region (SLICES: or to its hit
+ * n, and there is none past the last), SLICE_PITCH + 16 + k
  * loops eighth k of it, for as long as the note lasts; then the loop slips
  * back in time. The step row edits one place at a time, as a drum lane: the
  * one last entered.
@@ -18,7 +19,7 @@
  * jump, so it is recorded on the 1/16 the jump plays from, as long as it. */
 
 import { TRACK_COUNT } from '../track/ref.js';
-import { audioRegionLen, audioRegionStart } from './audio-clip-state.js';
+import { audioCuts, audioRegionLen, audioRegionStart } from './audio-clip-state.js';
 import { setAudioRepeat } from './audio-view.js';
 import { PAD_MIN } from './constants.js';
 import { seqCmd } from './engine.js';
@@ -93,6 +94,7 @@ export function audioJumpPadEvent(t: number, i: number, on: boolean, vel: number
     }
     const enter = entering();
     if (place < PLACES && !enter) return false;
+    if (place < PLACES && place >= audioCuts().length - 1) return true;
     const pitch = SLICE_PITCH + place;
     const rec = rolling() && !anyStepHeld();
     held.set(i, { place, vel, rec });

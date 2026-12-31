@@ -241,7 +241,7 @@ log('\nscreens: an audio track');
     const seen = [1, 1, 1].map(() => { turn(JOG, 1); advance(1); return [...open(), ...bar()].join(); });
     eq('there the jog turns the pages, without the row, and stops at the last', seen,
        new Array(3).fill(`${VIEW_KNOBS},false,SHAPE,${SYNTH_CHAIN_INDEX},SHAPE,1,2`));
-    eq('a knob with nothing to do shows a dash', cells(), ['SLICES -', 'SIZE -', 'WARP OFF', 'GRAIN 60 MS', 'TYPE OFF', 'RESO 20%', 'ENV 0%', 'DEC 55 MS']);
+    eq('every knob of SHAPE has a job in LOOP', cells(), ['SLICES 16', 'SIZE FULL', 'WARP OFF', 'GRAIN 60 MS', 'TYPE OFF', 'RESO 20%', 'ENV 0%', 'DEC 55 MS']);
     touch(2, true); advance(1);
     eq('the touched one is lit in place', cells()[2], 'WARP OFF!');
     touch(2, false);

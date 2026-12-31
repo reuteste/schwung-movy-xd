@@ -9,8 +9,9 @@
  *   T3 each slice sounds on its step, all of it as from its pad, and nothing
  *      sounds anywhere else
  *   T4 every turn of a knob counts: a lock on a step just pressed, LEN on the clip
- *   T5 every mode while it plays, a pad held across the change, and RTRG at
- *      its fastest: it sounds, no block comes late, and it is quiet after a stop
+ *   T5 every mode while it plays, a pad held across the change, RTRG at its
+ *      fastest with each WARP, and a LOOP clip cut short by SIZE: it sounds, no
+ *      block comes late, and it is quiet after a stop
  *   T6 Delete + a pad leaves a LOOP clip
  *   T7 closed and opened again: the notes, the settings and the sound
  */
@@ -226,13 +227,22 @@ scenario('audio-track', async (t) => {
         await dev.hold(slicePad(1), async () => { await t.tx.frames(60); await mode(m); });
         if (await peak(1600, 200) < 200) quiet.push(String(m));
     }
-    /* RTRG at its fastest, in every mode: a new start every 1/64 triplet. */
+    /* RTRG at its fastest, in every mode and with each WARP: a new start every
+     * 1/64 triplet, with WARP on each a voice of its own. */
     await t.tx.engineSet('cmd', 'aclip 0 17 1;aclip 0 20 10');
-    for (const m of [0, 1, 2]) {
-        await mode(m);
-        await dev.hold(slicePad(1), async () => { if (await peak(700, 200) < 200) quiet.push(`${m} struck`); });
+    for (const w of [0, 1, 2]) {
+        await t.tx.engineSet('cmd', `aclip 0 5 ${w}`);
+        for (const m of [0, 1, 2]) {
+            await mode(m);
+            await dev.hold(slicePad(1), async () => { if (await peak(700, 200) < 200) quiet.push(`${m} struck, WARP ${w}`); });
+        }
     }
-    await t.tx.engineSet('cmd', 'aclip 0 17 0;aclip 0 20 0');
+    /* SIZE and SLICES on a LOOP clip: its sixteenths cut to 30 ms, at the hits. */
+    await mode(0);
+    await t.tx.engineSet('cmd', 'aclip 0 17 0;aclip 0 20 0;aclip 0 11 13;aclip 0 21 1');
+    if (await peak(1600, 200) < 200) quiet.push('LOOP with SIZE');
+    await t.tx.engineSet('cmd', 'aclip 0 5 0;aclip 0 11 0;aclip 0 21 0');
+    await mode(2);
     const more = await late() - from;
     await dev.tap.cc(CC_PLAY);
     await t.tx.frames(1500);

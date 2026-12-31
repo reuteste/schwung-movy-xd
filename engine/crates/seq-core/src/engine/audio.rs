@@ -45,6 +45,10 @@ pub struct AudioPlay {
     /// Master ticks since a STEPS hit ended in this block (audio_steps.rs),
     /// so the bank fades out on that frame; None when none did.
     pub ends: Option<f64>,
+    /// How fast the position runs with WARP on, in clip ticks a tick (RATE).
+    pub run: f64,
+    /// It plays its window once, not round and round.
+    pub once: bool,
 }
 
 /// A playing audio clip's launch: which slot, the pass a one-shot plays in,
@@ -91,6 +95,8 @@ pub struct AudioTracks {
     pub(super) rolls: [Option<super::roll::AudioRoll>; NUM_TRACKS],
     /// Per track and clip: a HITS clip's slices (audio_hits.rs).
     pub(super) hit_slices: [[super::audio_hits::HitSlices; crate::track::CLIPS_PER_TRACK]; NUM_TRACKS],
+    /// Per track: the hits of the selected LOOP clip's whole take.
+    pub(super) take_hits: [super::audio_hits::HitSlices; NUM_TRACKS],
     /// Per track: a LOOP clip's jump (audio_jump.rs).
     pub(super) jumps: [Option<super::audio_jump::Jump>; NUM_TRACKS],
     /// Per track: the locked LOOP step playing (audio_locks.rs).
@@ -266,11 +272,12 @@ impl Engine {
         self.audio.repeats[t] = Some(Repeat { start: start as f64 * tps, len: len as f64 * tps, at });
     }
 
-    /// ` acl=<gain>,<cents>,<reverse>,<mode>,<offset>,<warp>,<grain>,<flux>,<sl_start>,<sl_len>,<sounding>,<slices>,<sens>,<size>,<type>,<cutoff>,<reso>,<env>,<decay>,<loop>`
+    /// ` acl=<gain>,<cents>,<reverse>,<mode>,<offset>,<warp>,<grain>,<flux>,<sl_start>,<sl_len>,<sounding>,<slices>,<sens>,<size>,<type>,<cutoff>,<reso>,<env>,<decay>,<loop>,<rate>,<rtrg>,<rtim>,<hits>`
     /// for the watched track's clip when it is an audio track, else nothing
     /// (the clip page; `sounding`: the STEPS slice playing, or -1; `slices`:
-    /// how many a STEPS clip has, 16 but on a HITS clip), then on a HITS clip
-    /// ` ahs=<4 hex a slice>` (audio_hit_starts), then ` aocc=<64 hex>`,
+    /// how many a STEPS clip has, 16 but on a HITS clip), then on a clip cut
+    /// at its hits ` ahs=<4 hex a slice>`, and on a LOOP clip ` aht=`, the
+    /// same for its whole take (audio_hit_starts), then ` aocc=<64 hex>`,
     /// every event's steps, while the step row shows one lane.
     pub(super) fn audio_clip_status(&self) -> String {
         if !self.audio.is_audio(self.watch_track) {
@@ -284,9 +291,13 @@ impl Engine {
             s.push_str(&format!(",{v}"));
         }
         /* X15: a HITS clip's slice starts for the screen's marks. */
-        if let Some(h) = self.audio_hit_starts(w) {
+        if let Some((h, all)) = self.audio_hit_starts(w) {
             s.push_str(" ahs=");
             s.push_str(&h);
+            if !all.is_empty() {
+                s.push_str(" aht=");
+                s.push_str(&all);
+            }
         }
         /* The step row edits one lane (a slice, a jump place): every event,
          * so the others show too. */
@@ -374,7 +385,7 @@ impl Engine {
         let (speed, run) = (a.voice(), a.run());
         let (num, den) = (c.scale_num.max(1) as f64, c.scale_den.max(1) as f64);
         let k = den / num;
-        let play = |at: LoopPos| AudioPlay { take: c.audio_take, at, speed, reverse: a.reverse, gain: a.factor(), warp: a.warp, grain: a.grain, flux: a.flux, filter: a.filter, looped: false, jumped: self.audio_jumped(t), ends: None };
+        let play = |at: LoopPos| AudioPlay { take: c.audio_take, at, speed, reverse: a.reverse, gain: a.factor(), warp: a.warp, grain: a.grain, flux: a.flux, filter: a.filter, looped: false, jumped: self.audio_jumped(t), ends: None, run: a.warp_run(), once: a.oneshot };
         if let Some(r) = self.audio.repeats[t] {
             let rel = ((self.audio_elapsed(t, self.audio.shots[t].anchor) - r.at) * run).rem_euclid(r.len);
             return Some(play(LoopPos { slot, pos: (r.start + rel) * k, win_start: r.start * k, win_len: r.len * k }));
@@ -386,51 +397,69 @@ impl Engine {
         /* RTRG (audio_retrig.rs): `el` clip ticks into its strike; where the
          * strike began in this block the bank switches, as for a jump. */
         let block = self.audio.steps.block();
-        let struck = |p: AudioPlay, el: f64| AudioPlay { jumped: p.jumped.or((el * k < block).then_some(el * k)), ..p };
-        let w0 = start + a.offset as f64 * crate::TICKS_PER_STEP as f64;
+        let struck = |p: AudioPlay, el: f64| if el * k < block { AudioPlay { jumped: p.jumped.or(Some(el * k)), ..p } } else { p };
+        // Heard until `over` clip ticks ago, or still.
+        let until = |p: AudioPlay, over: f64| (over * k < block).then_some(AudioPlay { ends: (over >= 0.0).then_some(over * k), ..p });
+        let start = start + a.offset as f64 * STEP;
         if a.oneshot {
             let s = &self.audio.shots[t];
             if s.slot != Some(slot) || track.cycle != s.cycle {
                 return None;
             }
             let Some(el) = a.strikes(len / run).map(|r| r.at(rel).since) else {
-                return (rel * run < len).then(|| play(LoopPos { slot, pos: (w0 + rel * run) * k, win_start: w0 * k, win_len: len * k }));
+                return (rel * run < len).then(|| play(LoopPos { slot, pos: (start + rel * run) * k, win_start: start * k, win_len: len * k }));
             };
-            let p = struck(play(LoopPos { slot, pos: (w0 + (el * run).min(len - 1e-6)) * k, win_start: w0 * k, win_len: len * k }), el);
-            let over = (el - len / run) * k;
-            return (over < block).then_some(AudioPlay { ends: (over >= 0.0).then_some(over), ..p });
+            let p = struck(play(LoopPos { slot, pos: (start + (el * run).min(len - 1e-6)) * k, win_start: start * k, win_len: len * k }), el);
+            return until(p, el - len / run);
         }
-        let start = w0;
         // A jump step (audio_jump.rs) plays from its place, at its level.
         if let Some((at, g)) = self.audio_jump_at(t, slot, len, run) {
             let p = play(LoopPos { slot, pos: (start + at) * k, win_start: start * k, win_len: len * k });
             return Some(AudioPlay { gain: p.gain * g, ..p });
         }
-        // A locked step (audio_locks.rs): its 1/16 at its settings, from where
-        // the loop was when it began.
-        if let Some((l, rs)) = self.audio_step_lock(t, slot) {
-            let b = l.apply(a);
-            let into = (rel - rs).rem_euclid(len);
-            let (el, hits) = b.strikes(crate::TICKS_PER_STEP as f64).map_or((into, false), |r| (r.at(into).since, true));
-            // START: a place in the region, else where the loop is.
-            let from = l.from().map_or(rs * run, |f| f * len);
-            let pos = start + (from + el * b.run()).rem_euclid(len);
-            let p = play(LoopPos { slot, pos: pos * k, win_start: start * k, win_len: len * k });
-            let p = AudioPlay { speed: b.voice(), reverse: b.reverse, gain: b.factor(), filter: b.filter, ..p };
-            let p = if hits { struck(p, el) } else { p };
-            // LEN: how much of a sixteenth is heard.
-            let Some(over) = l.len().map(|n| (el - n * crate::TICKS_PER_STEP as f64) * k) else { return Some(p) };
-            return (over < block).then_some(AudioPlay { ends: (over >= 0.0).then_some(over), ..p });
+        /* What sounds now began `el` clip ticks ago at `from` in the region: a
+         * locked step (audio_locks.rs), a strike, or with SIZE a sixteenth. */
+        let lock = self.audio_step_lock(t, slot);
+        let b = lock.map_or(a, |(l, _)| l.apply(a));
+        // SIZE: how much of it is heard, None for all.
+        let size = b.size_ms().map(|ms| ms as f64 / 1000.0 * self.ticks_per_second() / k);
+        let (from, el, every) = match (lock, a.group(rel)) {
+            (Some((l, rs)), _) => {
+                let into = (rel - rs).rem_euclid(len);
+                let strikes = b.strikes(STEP);
+                // START: a place in the region, else where the loop is.
+                (l.from().map_or(rs * run, |f| f * len), strikes.map_or(into, |r| r.at(into).since), strikes.map(|r| r.every))
+            }
+            (None, Some((g0, r))) => (g0 * run, r.at(rel - g0).since, Some(r.every)),
+            (None, None) => {
+                let s0 = (rel / STEP).floor() * STEP;
+                (s0 * run, rel - s0, None)
+            }
+        };
+        let size = size.filter(|s| *s < every.unwrap_or(STEP));
+        if lock.is_none() && every.is_none() && size.is_none() {
+            return Some(play(LoopPos { slot, pos: (start + (rel * run).rem_euclid(len)) * k, win_start: start * k, win_len: len * k }));
         }
-        if let Some((g0, r)) = a.group(rel) {
-            let el = r.at(rel - g0).since;
-            let pos = start + (g0 * run + el * run).rem_euclid(len);
-            return Some(struck(play(LoopPos { slot, pos: pos * k, win_start: start * k, win_len: len * k }), el));
-        }
-        let pos = start + (rel * run).rem_euclid(len);
-        Some(play(LoopPos { slot, pos: pos * k, win_start: start * k, win_len: len * k }))
+        let run = b.run();
+        let w0 = start + from.rem_euclid(len);
+        let whole = |pos: f64| LoopPos { slot, pos: (start + (pos - start).rem_euclid(len)) * k, win_start: start * k, win_len: len * k };
+        /* HOLD without a time of its own goes round what SIZE leaves, as a
+         * slice does (audio_steps.rs). */
+        let round = size.filter(|_| b.looped && b.rtim == 0).map(|s| (s * run).max(b.min_part(self.ticks_per_second()) / k).min(start + len - w0));
+        let at = match round {
+            Some(part) => LoopPos { slot, pos: (w0 + (el * run).rem_euclid(part)) * k, win_start: w0 * k, win_len: part * k },
+            None => whole(w0 + el * run),
+        };
+        let p = AudioPlay { speed: b.voice(), reverse: b.reverse, gain: b.factor(), filter: b.filter, looped: round.is_some(), run: b.warp_run(), ..play(at) };
+        let p = if every.is_some() || size.is_some() { struck(p, el) } else { p };
+        // LEN: how much of a sixteenth is heard.
+        let len = lock.and_then(|(l, _)| l.len()).map_or(f64::MAX, |n| n * STEP);
+        let heard = if round.is_some() { len } else { len.min(size.unwrap_or(f64::MAX)) };
+        until(p, el - heard)
     }
 }
+
+const STEP: f64 = crate::TICKS_PER_STEP as f64;
 
 #[cfg(test)]
 mod tests {
@@ -575,7 +604,8 @@ mod tests {
         assert!(blob.contains("at 1 0 5 24 700 1 1 3 2 200 35"), "{blob}");
         // A line from before GRAIN and FLUX loads with their defaults.
         let mut e3 = eng();
-        assert!(crate::persist::load(&mut e3, &blob.replace("at 1 0 5 24 700 1 1 3 2 200 35", "at 1 0 5 24 700 1 1 3 1")));
+        let line = blob.lines().find(|l| l.starts_with("at 1 0 5")).unwrap();
+        assert!(crate::persist::load(&mut e3, &blob.replace(line, "at 1 0 5 24 700 1 1 3 1")));
         let old = e3.tracks[1].clips[0].audio;
         assert_eq!((old.warp, old.grain, old.flux), (1, 60, 20));
         let mut e2 = eng();
