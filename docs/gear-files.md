@@ -6,6 +6,9 @@ file per synth. Your own go into `UserLibrary/Movy-XD/Gear` on the Move (over th
 [engine/crates/gear/module/gear](../engine/crates/gear/module/gear). If both have a file of the same name, yours is
 used.
 
+Files for 87 more synths and effects, most of them made from Ctrlr panels, are in
+[movy-xd-gear](https://github.com/reuteste/movy-xd-gear). None of them was tried on the real device yet.
+
 ```json
 { "name": "My synth", "channel": 1, "plays": "keys", "gap_ms": 0,
   "pages": [
