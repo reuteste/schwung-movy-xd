@@ -5,7 +5,8 @@
  *
  * Covers:
  *   S1 an export ends by itself, without a dropped block
- *   S2 the folder holds the Live Set, its project folder, and a WAV a track
+ *   S2 the folder holds the Live Set, its project folder, a WAV a track, and
+ *      the mix, with the volume knob all the way down
  *   S3 every file the Live Set names is there, at its full length
  *   S4 every pattern is a looping clip in the Session, inside its file, in the
  *      row of its scene
@@ -41,9 +42,9 @@ scenario('stems', async (t) => {
     await dev.deployUi();
     await dev.open(probe);
     await t.tx.frames(300);
-    /* The mix is taken behind the master volume, which is the user's and may be 0. */
+    /* The knob is not in the files: all the way down, the mix is there (S2). */
     const vol = await t.tx.engineGet('mfx:vol');
-    await t.tx.engineSetQueued('mfx:vol', '1.0000');
+    await t.tx.engineSetQueued('mfx:vol', '0.0000');
     await ssh(`rm -rf ${DIR}`);
     t.need.register(async () => {
         await t.tx.engineSetQueued('mfx:vol', vol);

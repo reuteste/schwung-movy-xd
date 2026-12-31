@@ -1,14 +1,15 @@
 //! The stem tap (F0): the audio thread's half of the stem ring.
 //!
 //! `chain_slots.rs::render` calls `track` beside each `mix_into`, `ret`
-//! beside each send return's `finish`, and `master` where the resample taps
-//! take the master. Every tap writes the block at the gains its mix uses —
+//! beside each send return's `finish`, and `master` between the master FX and
+//! the master volume, as Link does. Every tap writes the block at the gains its mix uses —
 //! `mixer::apply_gains`, the same rounding as `mix_into` — so a track's stem
 //! is exactly what that track adds to the master: post-fader, post-pan,
 //! post-mute. Unarmed, each call is one bool test.
 
 use std::sync::Arc;
 
+use crate::master_chain::Limiter;
 use crate::mixer::{apply_gains, TrackMix};
 use crate::stem_ring::{Block, Header, StemRing, CH_MASTER, CH_RETURN0};
 
@@ -20,6 +21,8 @@ pub struct StemTap {
     /// Tapping this block (`begin` ran with a ring).
     on: bool,
     want_master: bool,
+    /// The master's own ceiling at full volume: the output's rides the knob.
+    limiter: Limiter,
     /// Between an export's scenes: nothing is recorded, but how loud is it?
     listening: bool,
     level: f32,
@@ -37,6 +40,7 @@ impl StemTap {
     pub fn attach(&mut self, ring: Arc<StemRing>, master: bool) {
         self.ring = Some(ring);
         self.want_master = master;
+        self.limiter = Limiter::new();
         self.cur = None;
     }
 
@@ -121,11 +125,17 @@ impl StemTap {
         }
     }
 
-    /// The master, after its FX and limiter, before the volume knob.
+    /// The master after its FX, before the volume knob and the limiter that
+    /// shares its pass: the file gets the ceiling here, as at full volume.
     #[inline]
     pub fn master(&mut self, src: &[i16]) {
         if self.on && self.want_master {
             self.write(CH_MASTER, src, 1.0, 1.0);
+            if let Some(b) = self.cur {
+                let b = unsafe { &mut *b };
+                let n = (b.h.frames as usize * 2).min(src.len());
+                self.limiter.process(&mut b.data[CH_MASTER][..n], 1.0);
+            }
         } else if self.listening {
             self.heed(src, 1.0);
         }

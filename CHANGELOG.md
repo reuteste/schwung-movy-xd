@@ -12,6 +12,15 @@ far. Earlier work is summarised in the timeline below for context.
 > sequencer engine's `ENGINE_VERSION` are tracked separately. Versions below
 > refer to the app unless noted.
 
+## [0.45.1] — 2026-12-31
+
+### Fixed
+
+- **The volume knob is no longer in the stems' file of the whole mix.** It is always as loud as
+  with the knob all the way up. With the knob low the file was quiet, and at 0 there was none.
+- `scripts/ctrlr-to-gear.mjs` takes controls of a Ctrlr panel that have an empty SysEx message
+  and a script that sends for them. It left them out.
+
 ## [0.45.0] — 2026-12-31
 
 ### Added

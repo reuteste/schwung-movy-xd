@@ -2203,17 +2203,17 @@ impl ChainSlots {
         let t_master = self.cost.start();
         /* Every block: its volume and limiter are on the output whether or not
          * an FX is loaded, so the block always counts. */
-        /* Movy Master is tapped between the FX and the limiter, which is
-         * where the master volume lives: the knob is for monitoring and must
-         * not ride the recording. */
+        /* Movy Master and the stems' master are tapped between the FX and the
+         * limiter, which is where the master volume lives: the knob is for
+         * monitoring and must not ride the recording. */
         self.punch.before_fx(&out[..frames]);
         self.master.run_fx(&mut out[..frames]);
         self.punch.render(&mut out[..frames]);
         self.link.tap(crate::link_shm::CH_MASTER, &out[..frames]);
+        self.stems.master(&out[..frames]);
         self.master.limit(&mut out[..frames]);
         // An audio track resampling the master records this (resample.rs).
         self.audio.taps.master(&out[..frames]);
-        self.stems.master(&out[..frames]);
         self.audio.taps.end();
         self.bus_meter.fold(crate::bus_meter::MASTER_METER, &out[..frames], 1.0);
         self.link.finish_block();

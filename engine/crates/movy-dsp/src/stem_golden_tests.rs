@@ -89,3 +89,38 @@ fn an_unarmed_tap_leaves_the_render_untouched() {
     assert_eq!(render(None), render(Some(Arc::new(StemRing::new(2)))), "tapping changes no sample");
     let _: StemTap = StemTap::default();
 }
+
+/// The knob is for listening: the file of the mix is the same at any volume, and what is heard is not.
+#[test]
+fn the_volume_knob_is_not_in_the_master_stem() {
+    let take = |vol: &str| {
+        let mut slots = ChainSlots::new();
+        /* Loud enough for the limiter: 1500 * 22 is above the ceiling. */
+        for t in 0..6 {
+            slots.fake_chain_for_test(t, chain(3), "fake");
+            slots.set_mix(t, TrackMix { gain: 3.7, ..TrackMix::default() });
+        }
+        slots.master_param("vol", vol);
+        let ring = Arc::new(StemRing::new(8));
+        slots.stems.attach(ring.clone(), true);
+        let (mut file, mut heard) = (Vec::new(), Vec::new());
+        for seq in 0..4u64 {
+            let mut out = vec![0i16; SCRATCH_SAMPLES];
+            slots.stems.begin(crate::stem_ring::Header { seq, frames: 128, ..Default::default() });
+            slots.render(&mut out);
+            slots.stems.end();
+            file.push(ring.peek().unwrap().channel(CH_MASTER).map(|s| s.to_vec()));
+            heard.push(out);
+            ring.release();
+        }
+        (file, heard)
+    };
+    let (full, loud) = take("1");
+    assert!(loud.iter().flatten().any(|s| s.unsigned_abs() > 29_000), "the limiter has something to do");
+    assert!(full.iter().zip(&loud).all(|(f, l)| f.as_ref() == Some(l)), "at full volume the file is what is heard");
+    for vol in ["0.25", "0"] {
+        let (file, heard) = take(vol);
+        assert!(file == full, "the same file at volume {vol}");
+        assert!(heard != loud, "the output follows the knob");
+    }
+}

@@ -69,6 +69,12 @@ pub struct Limiter {
     last_gain: Option<f32>,
 }
 
+impl Default for Limiter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Limiter {
     pub fn new() -> Self {
         Self { env: 1.0, last_gain: None }
