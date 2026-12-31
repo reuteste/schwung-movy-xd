@@ -77,8 +77,30 @@ const NEW = {
         start(dumped('8w8')); st({ len: 16, occ: occ(0, 4, 8, 12) }); tap(CC.CLICK); run(40);
         press(CC.SHIFT); run(4); press(TRACK[0]); release(TRACK[0]); release(CC.SHIFT); run(20); for (let i = 0; i < 8; i++) { jog(-1); run(6); } snap(700, ['shift', 'track1']);
         tap(CC.CLICK); run(20); fresh(); snap(700, ['jog']);
-        for (let i = 0; i < 4; i++) { jog(1); run(20); fresh(); snap(700, ['jog']); }
+        for (let i = 0; i < 5; i++) { jog(1); run(20); fresh(); snap(700, ['jog']); }
         for (let i = 0; i < 3; i++) tap(CC.BACK);
+    },
+    /* TYPE goes to EXT, the synth is chosen, and its filter is turned */
+    ext: (h) => {
+        const { start, st, occ, engine, files, press, release, tap, jog, run, fresh, snap, touch, turn, untouch, wait, CC } = h;
+        const NAME = 'Korg minilogue xd', gear = JSON.parse(readFileSync(new URL(`../engine/crates/gear/module/gear/${NAME}.json`, import.meta.url), 'utf8'));
+        const key = (p, c) => (p.name + '_' + c.name).toLowerCase().replace(/[^a-z0-9]+/g, '_'), pages = gear.pages, first = [...pages.filter((p) => p.name === 'Filter'), ...pages.filter((p) => p.name !== 'Filter')];
+        const params = {
+            synth_module: 'movy-gear', 'synth:name': NAME, 'synth:gear_file': NAME, 'synth:gear_channel': '1', 'synth:gear_clock': '0', 'synth:gear_error': '',
+            'synth:chain_params': JSON.stringify(first.flatMap((p) => p.params.map((c) => ({ key: key(p, c), name: c.name, ...(c.options ? { type: 'enum', options: c.options } : { type: 'int', min: 0, max: 127, step: 1 }) })))),
+            'synth:ui_hierarchy': JSON.stringify({ levels: { root: { name: NAME, params: first.map((p, i) => ({ level: 'p' + i, label: p.name })), knobs: [] }, ...Object.fromEntries(first.map((p, i) => ['p' + i, { name: p.name, knobs: p.params.map((c) => key(p, c)) }])) } }),
+            ...Object.fromEntries(first.flatMap((p) => p.params.map((c) => ['synth:' + key(p, c), String(c.default ?? 0)]))),
+        };
+        files({ [`/data/UserData/schwung/modules/tools/movy-xd/movy-gear/gear/${NAME}.json`]: JSON.stringify(gear), '/data/UserData/UserLibrary/Movy-XD/Gear/Bass box.json': '{}', '/data/UserData/UserLibrary/Movy-XD/Gear/My synth.json': '{}' });
+        start({}); st({ len: 16, occ: occ(0, 3, 6, 8, 11, 14) }); run(40); fresh();
+        press(CC.SHIFT); run(4); press(TRACK[0]); release(TRACK[0]); release(CC.SHIFT); run(20); for (let i = 0; i < 8; i++) { jog(-1); run(6); } snap(700, ['shift', 'track1']);
+        tap(CC.CLICK); run(20); snap(300, ['jog']); for (let i = 0; i < 5; i++) { jog(1); run(20); fresh(); snap(i === 4 ? 900 : 130, ['jog']); }
+        tap(CC.CLICK); run(20); fresh(); snap(500, ['jog']); jog(1); run(12); snap(900, ['jog']);
+        tap(CC.CLICK); for (const [k, v] of Object.entries(params)) for (const c of ['', 'ch0:']) engine.params[c + k] = v;
+        for (let i = 0; i < 40; i++) { wait(50); run(4); } h.reload(0); run(60); fresh(); snap(900, ['jog']);
+        tap(CC.CLICK); for (let i = 0; i < 10; i++) { wait(50); run(4); } fresh(); snap(800, ['jog']);
+        for (const [k, d, n] of [[0, -8, 12], [1, 8, 10], [0, 8, 5]]) { const on = ['knob' + (k + 1)]; touch(k); run(6); for (let i = 0; i < n; i++) { turn(k, d); wait(30); run(6); snap(90, on); } snap(500, on); untouch(k); run(10); snap(250); }
+        snap(600); for (let i = 0; i < 3; i++) tap(CC.BACK);
     },
     /* one chord is saved: hold an empty pad, play notes, let go. Then the row is played */
     chords: (h) => {
@@ -206,7 +228,7 @@ const VS = {
 };
 
 /* the picture that stands for the whole, as a part of its time */
-const STILL = { slices: .3, types: .7, chords: .4, macro: .8, punch: .6, sounds: .75, stems: .45, count: .1, returns: .3, 'vs-chain': .3, 'vs-step': .85 };
+const STILL = { ext: .6, slices: .3, types: .7, chords: .4, macro: .8, punch: .6, sounds: .75, stems: .45, count: .1, returns: .3, 'vs-chain': .3, 'vs-step': .85 };
 
 /* ---- drawing ------------------------------------------------------------------------------------------------------------ */
 const same = (f) => JSON.stringify([f.px.join(''), f.pads, f.steps, f.tracks, f.held, f.play, f.rec]);

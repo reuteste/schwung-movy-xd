@@ -36,6 +36,9 @@ Three scenarios run only when they are named, because they load the box or leave
 tracks with filters and short slices, measured) and `stems` (an export with its Live Set; a copy lands in
 `.test-out/stems`). Run them before a release that touches the render pool, audio tracks or the export.
 
+`MOVY_PREBUILT=1` runs what lies in `dist/`. After `build-module.sh` that is the release build of movy-host, which has no
+`UI_EVAL`: `set-migrate`, `sets`, `testbus` and `power` then fail. Run `scripts/build-host.sh` first.
+
 ## What the harness can do
 
 Everything below is in `test-device/`; reach for it before writing anything new.

@@ -29,6 +29,7 @@
 import { createVirtualSource, type VirtualCellSpec } from '../renderer/schwung-virtual-source.js';
 import type { PageParamSource } from '../renderer/schwung-page-source.js';
 import { SEND_BUSES } from '../chain/config.js';
+import { trackIsExt } from '../track/track-type.js';
 import { applyMixFieldAbs } from './mix-apply.js';
 import { posOf, returnCell } from './return-cell.js';
 import { readReturnLive, returnOf } from './return-io.js';
@@ -67,7 +68,8 @@ export function mixCell(track: number, field: MixFieldName,
         type: 'float', min: 0, max: 1, step: 1 / 64, rawPerDetent: 1,
         get: () => fieldFrac(field, valueOf(readMix(track), field)).toFixed(4),
         set: (v: string) => applyMixFieldAbs(track, field, fieldFromFrac(field, clamp01(Number(v)))),
-        format: (raw) => raw === null ? null : label.format(fieldFromFrac(field, clamp01(Number(raw)))),
+        /* An EXT track's sound does not come through here. */
+        format: (raw) => raw === null ? null : trackIsExt(track) ? '-' : label.format(fieldFromFrac(field, clamp01(Number(raw)))),
     };
 }
 

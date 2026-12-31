@@ -12,10 +12,19 @@ far. Earlier work is summarised in the timeline below for context.
 > sequencer engine's `ENGINE_VERSION` are tracked separately. Versions below
 > refer to the app unless noted.
 
-## [Unreleased]
+## [0.45.0] — 2026-12-31
 
 ### Added
 
+- **Tracks for external gear.** The new track type `EXT` plays a synth on the USB-A port and has
+  its controls on the knobs, as CC, 14-bit CC, NRPN or SysEx. Clips, locks, LFOs, macros, MIDI
+  effects, undo and saved sounds work as with any synth. The track's menu has `DEVICE`,
+  `PLAYS AS`, `CHANNEL`, `CLOCK` and `RESEND`. A control is sent only once you have changed it,
+  so the sound in the synth stays as it is, and what you changed is sent again when the Set opens.
+- **A file per synth** says which controls it has. The Korg minilogue xd comes with Movy XD, each
+  control read back from a real one. Your own files go into `UserLibrary/Movy-XD/Gear`;
+  `docs/gear-files.md` has the format, and `scripts/ctrlr-to-gear.mjs` makes one from a panel of
+  the editor Ctrlr.
 - **Punch-in effects.** `PUNCH`, a new last place of the master chain, turns the pads into
   effects for the whole mix: repeats, reverse, scatter, tape stop, filters, gates, crushers,
   throws into the sends, switches for the master effects, `DRY`, and the macros. An effect is

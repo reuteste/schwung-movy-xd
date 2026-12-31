@@ -1,6 +1,6 @@
 {
-  "version": "0.44.0",
-  "download_url": "https://github.com/reuteste/schwung-movy-xd/releases/download/v0.44.0/movy-xd-module.tar.gz",
+  "version": "0.45.0",
+  "download_url": "https://github.com/reuteste/schwung-movy-xd/releases/download/v0.45.0/movy-xd-module.tar.gz",
   "name": "Movy XD",
-  "description": "16-track sequencer + Elektron-style knob UI, with audio tracks, macros and stems. A fork of Movy"
+  "description": "16-track sequencer + Elektron-style knob UI, with audio tracks, external gear, macros and stems. A fork of Movy"
 }

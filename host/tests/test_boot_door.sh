@@ -92,6 +92,16 @@ check "...and Movy's own files are unchanged" test "$before" = "$(cd "$L/Movy" &
 echo mine > "$L/Movy-XD/library.json"; echo '{}' > "$T/mod/prefs.json"; run
 check "a later start copies nothing over" test "$(cat "$L/Movy-XD/library.json" "$T/mod/prefs.json" | tr '\n' ' ')" = "mine {} "
 
+# ---- the EXT tracks' synth module, where a chain finds it ----
+M="$T/modules"; gear="$M/sound_generators/movy-gear"; mkdir -p "$T/mod/movy-gear" "$M/sound_generators"
+run() { MOVY_SHM="$T/shm" MOVY_MODULES="$M" "$T/mod/standalone" >/dev/null 2>&1; args >/dev/null; }
+run; check "movy-gear is linked into Schwung's synths" test "$gear" -ef "$T/mod/movy-gear"
+run; check "...once" test ! -e "$T/mod/movy-gear/movy-gear"
+rm "$gear"; ln -s /nowhere "$gear"
+run; check "...and put right when it points elsewhere" test "$gear" -ef "$T/mod/movy-gear"
+rm "$gear"; rmdir "$M/sound_generators"
+run; check "no Schwung synth folder: nothing is made" test ! -e "$M/sound_generators"
+
 # ---- controls: the absence checks can fire ----
 printf 'export DOOR=boot\n' > "$T/c1"; code "$T/c1" | grep -qE 'export[[:space:]]+DOOR' \
     && ok "control: an exported door IS detected" || bad "control: the export check is inert"

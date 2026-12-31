@@ -11,14 +11,16 @@
  * Unfreeze with the transport running stops it (the synth reload blocks the
  * audio, lib.rs `unfrz`), and TYPE → AUDIO on a track with a synth or clips
  * unloads the synth and MIDI FX (seq/audio-track.ts): both ask first
- * (seq/list-input.ts). An audio track has nothing to freeze. */
+ * (seq/list-input.ts). TYPE → EXT goes on to the list of devices
+ * (gear/gear-list.ts), and away from it unloads the device. An audio and an EXT
+ * track have nothing to freeze. */
 
 import { seqState } from './state.js';
 import { isFrozen, freezeConfirm } from './freeze.js';
 import type { ListVM } from '../renderer/list-view.js';
 import { listAsk, listMove, listOpened, listQuestion } from './list-input.js';
 import { countDetents } from './detent.js';
-import { appState, VIEW_CHAIN, VIEW_KNOBS } from '../app/state.js';
+import { appState, VIEW_CHAIN } from '../app/state.js';
 import { selectTrack } from '../track/focus.js';
 import { openSoundList, saveSoundFlow } from '../sound/sound-menu.js';
 import { TRACK_TYPES, TYPE_LABELS, type TrackType, trackType, noteToOf, noteToChoices, isNoteDestination,
@@ -28,7 +30,10 @@ import { recordUiOp } from '../undo/record.js';
 import { audioNeedsConfirm, makeAudioTrack } from './audio-track.js';
 import { TYPE_HINTS } from './type-picker-vm.js';
 import { PADS_MODES, type PadsMode } from '../keyboard/pads-mode.js';
-import { belowRow, belowChoices, belowCurrent, belowHint, belowSet, belowRowsVM, belowSig, padsRow, rowCount } from './track-menu-below.js';
+import { forgetExt } from './track-menu-ext.js';
+import { leaveAudioPages, leaveExtTrack } from '../gear/ext-track.js';
+import { openGearList } from '../gear/gear-list.js';
+import { belowAction, belowVerb, belowRow, belowChoices, belowCurrent, belowHint, belowSet, belowRowsVM, belowSig, padsRow, rowCount } from './track-menu-below.js';
 
 /* `pick` >= 0 while a TYPE or NOTES TO value is being chosen: an index into
  * `choices()`. */
@@ -40,6 +45,7 @@ export function trackMenuActive(): boolean { return state.track >= 0; }
 export function trackMenuTrack(): number { return state.track; }
 export function openTrackMenu(track: number): void {
     listOpened();
+    forgetExt();
     state.track = track;
     turned.length = 0;
     state.row = ROW_FREEZE;   // freeze stays one click; TYPE is a jog up
@@ -98,6 +104,7 @@ export function trackMenuKnob(delta: number): void {
 
 export function closeTrackMenu(): void { state.track = -1; state.pick = -1; }
 
+const noSound = (t: number): boolean => trackType(t) === 'audio' || trackType(t) === 'ext';
 function stops(): boolean { return isFrozen(state.track) && seqState.playing; }
 
 /** Freeze or unfreeze, and land on the track: a freeze shows its waveform
@@ -114,10 +121,11 @@ function freezeRow(t: number, name: string): void {
 export function trackMenuClick(name: string): void {
     const t = state.track;
     if (t < 0) return;
+    if (belowRow(state.row) && belowAction(t, state.row, closeTrackMenu)) return;
     if (state.row === ROW_TYPE || state.row === ROW_NOTETO || belowRow(state.row)) { pickClick(t, name !== ''); return; }
     if (state.row === ROW_SAVE) { closeTrackMenu(); saveSoundFlow(t); return; }
     if (state.row === ROW_LOAD) { closeTrackMenu(); openSoundList(t); return; }
-    if (trackType(t) === 'audio') return;   // nothing to freeze
+    if (noSound(t)) return;   // nothing to freeze
     if (!stops()) { freezeRow(t, name); return; }
     listAsk({ verb: 'UNFREEZE', name: 'T' + (t + 1), note: 'PLAY STOPS',
               run: () => freezeRow(t, name), live: () => state.track === t && state.row === ROW_FREEZE && stops() });
@@ -140,6 +148,14 @@ function pickClick(t: number, synthLoaded: boolean): void {
                   live: () => state.track === t && state.row === ROW_TYPE && state.pick >= 0 });
         return;
     }
+    if (state.row === ROW_TYPE && v !== current()) {
+        if (v === 'ext') { closeTrackMenu(); openGearList(t); return; }
+        if (current() === 'ext') {
+            listAsk({ verb: 'UNLOAD', name: 'THE DEVICE', run: () => { state.pick = -1; leaveExtTrack(t, v as TrackType); },
+                      live: () => state.track === t && state.row === ROW_TYPE && state.pick >= 0 });
+            return;
+        }
+    }
     state.pick = -1;
     if (v !== undefined && v !== current()) setValue(t, v, CLOSE.IMMEDIATE);
 }
@@ -151,11 +167,7 @@ function setValue(t: number, v: string | number, close: number): void {
     const before = JSON.stringify(trackTypeSnapshot());
     const isType = state.row === ROW_TYPE;
     if (isType) {
-        /* The pages of its waveform go with the type; there is no synth yet to show instead. */
-        if (trackType(t) === 'audio') {
-            if (appState.trackView[t] === VIEW_KNOBS) appState.trackView[t] = VIEW_CHAIN;
-            if (appState.activeTrack.index === t && appState.currentView === VIEW_KNOBS) appState.currentView = VIEW_CHAIN;
-        }
+        leaveAudioPages(t);
         setTrackType(t, v as typeof TRACK_TYPES[number]);
     }
     else if (!setNoteTo(t, v as number)) return;
@@ -185,6 +197,7 @@ export function buildTrackMenuVM(): ListVM {
         sending ? 'Follows ' + noteToLabel(noteToOf(t)) + ', which plays its notes.' : TYPE_HINTS[trackType(t)],
         isNoteDestination(t) ? 'Another track sends its notes here.' : 'Plays this track\'s notes on another track\'s synth.',
         isAudio ? 'An audio track plays its recordings: nothing to freeze.'
+            : trackType(t) === 'ext' ? 'The sound is the synth\'s: nothing here to freeze.'
             : frozen ? 'Brings the synth back.' + (stops() ? ' Stops play.' : '') : 'Records every clip. Saves CPU.',
         'Saves this track\'s sound under a name.', 'Puts a saved sound on this track.',
     ][row];
@@ -196,7 +209,7 @@ export function buildTrackMenuVM(): ListVM {
                 : sending ? '(' + noteToLabel(noteToOf(t)) + ')' : typeName(trackType(t)) },
             { name: 'NOTES TO', value: pn !== null ? '< ' + noteToLabel(pn as number) + ' >'
                 : isNoteDestination(t) ? '-' : noteToLabel(noteToOf(t)) },
-            { name: frozen ? 'UNFREEZE' : 'FREEZE', value: isAudio ? '-' : '>' },
+            { name: frozen ? 'UNFREEZE' : 'FREEZE', value: noSound(t) ? '-' : '>' },
             { name: 'SAVE SOUND', value: '>' },
             { name: 'LOAD SOUND', value: '>' },
             ...belowRowsVM(t, row, pb),
@@ -204,7 +217,7 @@ export function buildTrackMenuVM(): ListVM {
         selected: row,
         help,
         hints: picking ? [['JOG', 'CHANGE'], ['CLICK', 'SET']]
-            : [['CLICK', row === ROW_TYPE || row === ROW_NOTETO || belowRow(row) ? 'CHANGE' : row === ROW_FREEZE ? 'START' : 'OPEN'], ['BACK', 'CLOSE']],
+            : [['CLICK', row === ROW_TYPE || row === ROW_NOTETO ? 'CHANGE' : belowRow(row) ? belowVerb(t, row) : row === ROW_FREEZE ? 'START' : 'OPEN'], ['BACK', 'CLOSE']],
         ask: listQuestion(),
     };
 }

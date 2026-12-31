@@ -1,0 +1,93 @@
+{
+  "name": "Korg minilogue xd",
+  "from": "Korg's MIDI implementation, revision 1.01; every control read back from the synth",
+  "channel": 1,
+  "pages": [
+    { "name": "VCO 1", "params": [
+      { "name": "Wave", "options": ["SQR", "TRI", "SAW"], "default": 2, "cc": 50, "send": [0, 64, 127] },
+      { "name": "Octave", "options": ["16'", "8'", "4'", "2'"], "default": 1, "cc": 48, "send": [0, 42, 84, 127] },
+      { "name": "Pitch", "default": 64, "cc": 34 },
+      { "name": "Shape", "cc": 36 },
+      { "name": "Level", "default": 127, "cc": 39 }
+    ] },
+    { "name": "VCO 2", "params": [
+      { "name": "Wave", "options": ["SQR", "TRI", "SAW"], "default": 2, "cc": 51, "send": [0, 64, 127] },
+      { "name": "Octave", "options": ["16'", "8'", "4'", "2'"], "default": 1, "cc": 49, "send": [0, 42, 84, 127] },
+      { "name": "Pitch", "default": 64, "cc": 35 },
+      { "name": "Shape", "cc": 37 },
+      { "name": "Level", "cc": 40 },
+      { "name": "Cross Mod", "cc": 41 },
+      { "name": "Sync", "options": ["OFF", "ON"], "cc": 80, "send": [0, 127] },
+      { "name": "Ring", "options": ["OFF", "ON"], "cc": 81, "send": [0, 127] }
+    ] },
+    { "name": "Multi", "params": [
+      { "name": "Type", "options": ["NOISE", "VPM", "USER"], "cc": 53, "send": [0, 64, 127] },
+      { "name": "Noise", "options": ["HIGH", "LOW", "PEAK", "DECIM"], "nrpn": 17, "bytes": 1 },
+      { "name": "VPM", "options": ["SIN1", "SIN2", "SIN3", "SIN4", "SAW1", "SAW2", "SQU1", "SQU2", "FAT1", "FAT2", "AIR1", "AIR2", "DECAY1", "DECAY2", "CREEP", "THROAT"], "nrpn": 18, "bytes": 1 },
+      { "name": "User", "options": ["USER 1", "USER 2", "USER 3", "USER 4", "USER 5", "USER 6", "USER 7", "USER 8", "USER 9", "USER 10", "USER 11", "USER 12", "USER 13", "USER 14", "USER 15", "USER 16"], "nrpn": 19, "bytes": 1 },
+      { "name": "Shape", "cc": 54 },
+      { "name": "Shift Shape", "cc": 104 },
+      { "name": "Level", "cc": 33 },
+      { "name": "Octave", "options": ["16'", "8'", "4'", "2'"], "default": 1, "nrpn": 58, "bytes": 1 }
+    ] },
+    { "name": "Filter", "params": [
+      { "name": "Cutoff", "default": 127, "cc": 43 },
+      { "name": "Resonance", "cc": 44 },
+      { "name": "Drive", "options": ["0%", "50%", "100%"], "cc": 84, "send": [0, 64, 127] },
+      { "name": "Keytrack", "options": ["0%", "50%", "100%"], "cc": 83, "send": [0, 64, 127] },
+      { "name": "Multi Route", "options": ["PRE", "POST"], "nrpn": 59, "bytes": 1 }
+    ] },
+    { "name": "Amp EG", "params": [
+      { "name": "Attack", "cc": 16 },
+      { "name": "Decay", "default": 64, "cc": 17 },
+      { "name": "Sustain", "default": 127, "cc": 18 },
+      { "name": "Release", "cc": 19 },
+      { "name": "Velocity", "nrpn": 57, "bytes": 1 }
+    ] },
+    { "name": "EG", "params": [
+      { "name": "Attack", "cc": 20 },
+      { "name": "Decay", "default": 64, "cc": 21 },
+      { "name": "Int", "default": 64, "cc": 22 },
+      { "name": "Target", "options": ["CUTOFF", "PITCH2", "PITCH"], "cc": 23, "send": [0, 64, 127] },
+      { "name": "Velocity", "nrpn": 56, "bytes": 1 },
+      { "name": "Legato", "options": ["OFF", "ON"], "nrpn": 60, "bytes": 1 }
+    ] },
+    { "name": "LFO", "params": [
+      { "name": "Wave", "options": ["SQR", "TRI", "SAW"], "default": 1, "cc": 57, "send": [0, 64, 127] },
+      { "name": "Mode", "options": ["1-SHOT", "NORMAL", "BPM"], "default": 1, "cc": 58, "send": [0, 64, 127] },
+      { "name": "Rate", "default": 64, "cc": 24 },
+      { "name": "Int", "default": 64, "cc": 26 },
+      { "name": "Target", "options": ["CUTOFF", "SHAPE", "PITCH"], "cc": 56, "send": [0, 64, 127] },
+      { "name": "Key Sync", "options": ["OFF", "ON"], "nrpn": 52, "bytes": 1 },
+      { "name": "Voice Sync", "options": ["OFF", "ON"], "nrpn": 53, "bytes": 1 }
+    ] },
+    { "name": "Mod FX", "params": [
+      { "name": "On", "options": ["OFF", "ON"], "cc": 92, "send": [0, 127] },
+      { "name": "Type", "options": ["CHORUS", "ENSEMBLE", "PHASER", "FLANGER", "USER"], "cc": 88, "send": [0, 38, 64, 84, 127] },
+      { "name": "Sub Type", "options": ["1", "2", "3", "4", "5", "6", "7", "8"], "cc": 96, "send": [0, 16, 32, 48, 64, 80, 96, 127] },
+      { "name": "Time", "default": 64, "cc": 28 },
+      { "name": "Depth", "default": 64, "cc": 29 }
+    ] },
+    { "name": "Delay", "params": [
+      { "name": "On", "options": ["OFF", "ON"], "cc": 93, "send": [0, 127] },
+      { "name": "Type", "options": ["STEREO", "MONO", "PING PONG", "HIPASS", "TAPE", "ONE TAP", "STEREO BPM", "MONO BPM", "PING BPM", "HIPASS BPM", "TAPE BPM", "DOUBLING", "USER 1", "USER 2", "USER 3", "USER 4", "USER 5", "USER 6", "USER 7", "USER 8"], "cc": 89, "send": [0, 7, 13, 20, 26, 32, 39, 45, 52, 58, 64, 71, 77, 84, 90, 96, 103, 109, 116, 127] },
+      { "name": "Time", "default": 64, "cc": 105 },
+      { "name": "Depth", "default": 64, "cc": 106 },
+      { "name": "Dry/Wet", "default": 64, "cc": 107 }
+    ] },
+    { "name": "Reverb", "params": [
+      { "name": "On", "options": ["OFF", "ON"], "cc": 94, "send": [0, 127] },
+      { "name": "Type", "options": ["HALL", "SMOOTH", "ARENA", "PLATE", "ROOM", "EARLY REF", "SPACE", "RISER", "SUBMARINE", "HORROR", "USER 1", "USER 2", "USER 3", "USER 4", "USER 5", "USER 6", "USER 7", "USER 8"], "cc": 90, "send": [0, 8, 15, 22, 29, 36, 43, 50, 57, 64, 72, 79, 86, 93, 100, 107, 117, 127] },
+      { "name": "Time", "default": 64, "cc": 108 },
+      { "name": "Depth", "default": 64, "cc": 109 },
+      { "name": "Dry/Wet", "default": 64, "cc": 110 }
+    ] },
+    { "name": "Voice", "params": [
+      { "name": "Mode", "options": ["ARP LATCH", "ARP", "CHORD", "UNISON", "POLY"], "default": 4, "nrpn": 16, "bytes": 1 },
+      { "name": "Depth", "cc": 27 },
+      { "name": "Portamento", "cc": 5 },
+      { "name": "Porta Mode", "options": ["AUTO", "ON"], "nrpn": 61, "bytes": 1 },
+      { "name": "Porta BPM", "options": ["OFF", "ON"], "nrpn": 62, "bytes": 1 }
+    ] }
+  ]
+}

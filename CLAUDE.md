@@ -95,6 +95,10 @@ mirror in the UI.
   with `cargo test`) + `movy-dsp` (`cdylib` → `dsp.so`, implements schwung's
   `plugin_api_v2`; every FFI entry point catches panics so an engine bug can
   never abort movy-host). Spec/design: `plans/2026-06-12-sequencer-*.md`.
+- **EXT tracks — `engine/crates/gear/`:** a synth module of its own (`movy-gear`,
+  its own `dsp.so`) that sends MIDI to external gear instead of making sound; it
+  reads the files of `docs/gear-files.md`. `standalone/launch.sh` links it into
+  `sound_generators`, `chain_gear.rs` keeps its chain awake, `src/gear/` is the UI.
 - **UI — `src/seq/`:** `engine.ts` (the only IPC: one batched `cmd`
   set_param/tick, and status read from movy-host's per-block snapshot,
   parsed in `engine-status.ts`), `state.ts` (mirror), `router.ts`

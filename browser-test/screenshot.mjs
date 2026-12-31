@@ -48,7 +48,7 @@ const PRESETS = [
     'ai_preview_orig', 'ai_preview_opt1', 'ai_preview_opt3', 'ai_preview_var8', 'ai_preview_scrolled', 'ai_hold_progress_50', 'ai_hold_variation_50', 'ai_hold_double_50', 'ai_hold_newclip_50',
     'cpu-movy-tracks', 'cpu-unsplit-module', 'cpu-overscale',
     'cpu-empty', 'cpu-sends', 'cpu-sends-quiet', 'cpu-master', 'cpu-frozen', 'leave_modal',
-    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_pads', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'audio_setup_loop', 'audio_setup_shot', 'audio_setup_hits', 'audio_shape_view', 'audio_empty',
+    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_type_ext', 'track_menu_ext', 'gear_list', 'track_menu_pads', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'audio_setup_loop', 'audio_setup_shot', 'audio_setup_hits', 'audio_shape_view', 'audio_empty',
     'line_screen', 'line_tied', 'line_hop', 'line_write', 'line_empty', 'line_far', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
     'undo_empty', 'undo_unavailable', 'clip-undo-toast', 'track_volume_unity',
     'track_volume_quiet', 'track_volume_min', 'track_volume_max', 'master_volume',
@@ -109,7 +109,7 @@ const BASE = {
     'flags-top': 'test8', 'flags-scrolled': 'test8', gen_preview_knob: 'test8',
     ai_preview_orig: 'test8', ai_preview_opt1: 'test8', ai_preview_opt3: 'test8', ai_preview_var8: 'test8', ai_preview_scrolled: 'test8', ai_hold_progress_50: 'test8', ai_hold_variation_50: 'test8', ai_hold_double_50: 'test8', ai_hold_newclip_50: 'test8',
                                                                             lfo_chain: 'test8',         lfo_assign_toast: 'test8',
-    leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', track_menu_pads: 'test8', track_menu_pressure: 'test8', sound_list: 'test8', macro_ranges: 'test8', macro_list_add: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
+    leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', track_menu_type_ext: 'test8', track_menu_ext: 'test8', gear_list: 'test8', track_menu_pads: 'test8', track_menu_pressure: 'test8', sound_list: 'test8', macro_ranges: 'test8', macro_list_add: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
     line_screen: 'test8', line_tied: 'test8', line_hop: 'test8', line_write: 'test8', line_empty: 'test8', line_far: 'test8',
     audio_setup_loop: 'test8', audio_setup_shot: 'test8', audio_setup_hits: 'test8', audio_shape_view: 'test8', audio_empty: 'test8',
     chain_row: 'test8', chain_row_empty: 'test8', chain_row_step: 'test8', chain_row_audio: 'test8', chain_row_long: 'test8', chain_row_master: 'test8', chain_row_master_end: 'test8',
@@ -214,6 +214,7 @@ const { openTrackMenu, trackMenuJog, trackMenuClick, buildTrackMenuVM, closeTrac
 const { buildBrowseVM, buildFileBrowseVM } = await import('../dist/esm/browser/browse-vm.js');
 const { browserState } = await import('../dist/esm/browser/state.js');
 const { buildVersionsPageVM } = await import('../dist/esm/seq/versions-page-vm.js');
+const { buildGearListVM } = await import('../dist/esm/gear/gear-list.js');
 const { buildSoundListVM } = await import('../dist/esm/sound/sound-menu.js');
 const { listAsk, listOpened } = await import('../dist/esm/seq/list-input.js');
 const { buildSetsPageVM } = await import('../dist/esm/seq/sets-page-vm.js');
@@ -283,7 +284,7 @@ const { seqState, resetSeqState }      = await import('../dist/esm/seq/state.js'
 const { appState }                     = await import('../dist/esm/app/state.js');
 const { keyboardState }                = await import('../dist/esm/keyboard/state.js');
 const { resetStepRec, stepRecDownAt, stepRecPad, stepRecPadRelease } = await import('../dist/esm/seq/step-rec.js');
-const { resetTrackTypes, setTrackType } = await import('../dist/esm/track/track-type.js');
+const { resetTrackTypes, restoreTrackTypes, setTrackType, trackTypeSnapshot } = await import('../dist/esm/track/track-type.js');
 const { seedLineForTest }  = await import('../dist/esm/seq/line.js');
 const { lend, resetLent }  = await import('../dist/esm/seq/line-lent.js');
 const { chooseStep, resetChosenStep } = await import('../dist/esm/seq/chosen-step.js');
@@ -857,6 +858,32 @@ function applyView(preset) {
             const vm = buildTypePickerVM(2, 'mono', 'auto', true);
             lastRender = () => renderTypePicker(vm);
             lastRender();
+            break;
+        }
+        /* The same with the cursor on the last of the six. */
+        case 'track_menu_type_ext': {
+            const vm = buildTypePickerVM(2, 'ext', 'ext', false);
+            lastRender = () => renderTypePicker(vm);
+            lastRender();
+            break;
+        }
+        /* An EXT track's rows. */
+        case 'track_menu_ext': {
+            const types = trackTypeSnapshot();
+            setTrackType(2, 'ext');
+            openTrackMenu(2);
+            for (let i = 0; i < 5; i++) trackMenuJog(1);
+            const vm = buildTrackMenuVM();
+            closeTrackMenu();
+            restoreTrackTypes(types);
+            const values = { DEVICE: 'Korg minilogue xd', CHANNEL: '1', CLOCK: 'OFF' };
+            showList({ ...vm, rows: vm.rows.map((r) => ({ ...r, value: values[r.name] ?? r.value })) });
+            break;
+        }
+        /* DEVICE: the synths there are files for. */
+        case 'gear_list': {
+            showList({ ...buildGearListVM(), tab: '3', selected: 2,
+                       rows: ['Bass box', 'Drum module', 'Korg minilogue xd', 'My synth'].map((name, i) => ({ name, sign: i === 1 ? 'here' : undefined })) });
             break;
         }
         case 'track_menu_pads': {

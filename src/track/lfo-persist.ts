@@ -23,6 +23,15 @@ export function lfoStateKeys(): string[] {
     return keys;
 }
 
+/** A packed snapshot in which no LFO moves a param of `component`: its module
+ *  goes. The others keep their target. */
+export function withoutLfosOn(component: string, saved: string[] | undefined): string[] | undefined {
+    if (!saved) return undefined;
+    const n = LFO_KEYS.length, at = LFO_KEYS.indexOf('target');
+    const gone: Partial<Record<typeof LFO_KEYS[number], string>> = { enabled: '0', target: '', target_param: '' };
+    return saved.map((v, i) => (saved[Math.floor(i / n) * n + at] === component ? gone[LFO_KEYS[i % n]] ?? v : v));
+}
+
 /** A packed snapshot as write pairs, or null when it is not one this build can
  *  honour — refused whole rather than half-applied.
  *

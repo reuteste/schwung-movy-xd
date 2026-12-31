@@ -1,0 +1,18 @@
+{
+  "id": "movy-gear",
+  "name": "External Gear",
+  "abbrev": "EXT",
+  "version": "0.1.0",
+  "description": "Plays and controls a synth on the USB-A port. Movy XD loads it for its EXT tracks.",
+  "author": "Movy XD",
+  "license": "MIT",
+  "component_type": "sound_generator",
+  "api_version": 2,
+  "dsp": "dsp.so",
+  "capabilities": {
+    "audio_out": true,
+    "midi_in": true,
+    "midi_out": true,
+    "chainable": true
+  }
+}

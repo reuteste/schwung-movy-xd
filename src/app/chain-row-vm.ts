@@ -22,7 +22,7 @@ import { punchLatchCount } from '../punch/punch-state.js';
 import { seqState } from '../seq/state.js';
 import { stepPageAvailable, stepPageState } from '../seq/step-page.js';
 import { componentPort } from '../track/registry.js';
-import { trackIsAudio } from '../track/track-type.js';
+import { trackIsAudio, trackIsExt } from '../track/track-type.js';
 
 const VIRTUAL: Record<string, SlotIcon> = { lfo: 'mod', 'mfx:lfo': 'mod', mix: 'mix', mastermix: 'mix', macros: 'knobs', punch: 'pads' };
 const STEP: ChainPlace = { place: 'STEP', name: 'STEP', icon: 'steps' };
@@ -78,6 +78,10 @@ export function buildChainRowVM(): ChainRowVM {
     if (audio) {
         const name = audioTakeSteps(track) > 0 ? MODES[audioClipMode()] : 'EMPTY CLIP';
         places[slots.findIndex((s) => s.componentKey === 'synth')] = { place: 'AUDIO', name, icon: 'sampler' };
+    }
+    if (!master && trackIsExt(track)) {
+        const i = slots.findIndex((s) => s.componentKey === 'synth');
+        places[i] = { ...places[i], place: 'EXT' };
     }
     /* An effect Shift has kept on is heard on every page: the row says so. */
     if (master && punchLatchCount() > 0) {

@@ -9,6 +9,7 @@ import { synthModelOf } from '../app/state.js';
 import { closeTrackMenu, trackMenuActive, trackMenuClick, trackMenuJog, trackMenuKnob, trackMenuTrack,
          trackMenuPicking, trackMenuCancelPick } from './track-menu.js';
 import { closeSoundList, soundListActive, soundListClick, soundListJog } from '../sound/sound-menu.js';
+import { gearListMidi } from '../gear/gear-list.js';
 import { listShiftHeld } from './list-input.js';
 import { PAD_MIN } from './constants.js';
 import { padsPlayNotes } from './router-pads.js';
@@ -38,6 +39,7 @@ export function trackMenuMidi(data: number[]): boolean {
     const type = data[0] & 0xF0, d1 = data[1], d2 = data[2];
     const press = (type === 0x90 || type === 0xB0) && d2 > 0;
     if (soundListActive()) return soundListMidi(type, d1, d2);
+    if (gearListMidi(data)) return true;
     if (!trackMenuActive()) return false;
     if (type === 0xB0 && d1 === MoveBack && d2 > 0) {
         if (trackMenuPicking()) trackMenuCancelPick(); else closeTrackMenu();

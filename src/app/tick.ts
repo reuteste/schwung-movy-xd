@@ -134,6 +134,8 @@ import { frozenPlayheadTick } from '../seq/frozen-playhead.js';
 import { freezeScreenSig } from '../seq/freeze-screen.js';
 import { freezeToastTrack } from '../seq/freeze-toast.js';
 import { drawFreezeToast } from '../renderer/freeze-toast-view.js';
+import { buildGearListVM, gearListActive } from '../gear/gear-list.js';
+import { extTrackTick } from '../gear/ext-track.js';
 import { trackMenuActive } from '../seq/track-menu.js';
 import { drawTrackMenu, trackMenuPadsTick } from '../seq/track-menu-draw.js';
 import { buildSoundListVM, soundListActive, soundListTick } from '../sound/sound-menu.js';
@@ -760,6 +762,7 @@ function tickBody(): void {
     mapTick(Date.now());
     macroPageTick(MASTER_PAGE_TRACK);
     soundTick();
+    extTrackTick();
     soundListTick(textEntryActive());
     previewSettleTick();
     const mixerOwner = mixerPageActive() ? pageOwnerForComponent(MIXER_COMPONENT) : null;
@@ -1145,7 +1148,7 @@ function tickBody(): void {
         const freezeToast = freezeToastTrack();
         const stemsView = stemsExportView();
         viewCovered = !!vol || quantOverlayActive() || undoToastActive() || leaveModalActive() || !!stemsView || stemsMenuActive()
-            || trackMenuActive() || soundListActive() || macroListActive() || freezeToast >= 0;
+            || trackMenuActive() || gearListActive() || soundListActive() || macroListActive() || freezeToast >= 0;
         if (mapActive() && mapBarsHere()) {
             const bar = buildMapBarVM((seqState.sessionMode ? masterModel : activeModel)?.getModuleName() ?? '');
             drawMapHeader(bar);
@@ -1167,6 +1170,7 @@ function tickBody(): void {
          * while open), both under the leave dialog. */
         if (freezeToast >= 0) drawFreezeToast('T' + (freezeToast + 1));
         if (trackMenuActive()) drawTrackMenu();
+        else if (gearListActive()) renderList(buildGearListVM());
         else if (soundListActive()) renderList(buildSoundListVM());
         else if (macroListActive()) renderList(buildMacroListVM());
         /* A stems export owns the screen; the power dialog still draws over it. */
@@ -1281,7 +1285,7 @@ function tickBody(): void {
     // per-tick clear would take its label row.
     const isFullScreenView = isBrowseView || appState.currentView === VIEW_CPU
         || appState.currentView === VIEW_SETS || appState.currentView === VIEW_FLAGS || appState.currentView === VIEW_VERSIONS
-        || trackMenuActive() || soundListActive() || macroListActive() || textEntryActive();
+        || trackMenuActive() || gearListActive() || soundListActive() || macroListActive() || textEntryActive();
     // The strip repaints outside the dirty-frame block, so anything
     // that owns the whole screen has to be excluded here or the strip draws back
     // over it a few milliseconds later.

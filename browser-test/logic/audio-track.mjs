@@ -25,8 +25,8 @@ const toAudio = (synth) => {
     menu.openTrackMenu(2);
     menu.trackMenuJog(-1); menu.trackMenuJog(-1);
     menu.trackMenuClick(synth);
-    for (let i = 0; i < 6; i++) menu.trackMenuJog(1);
-    eq('AUDIO is the last TYPE', menu.buildTrackMenuVM().rows[0].value, '< AUDIO >');
+    for (let i = 0; i < 4; i++) menu.trackMenuJog(1);
+    eq('AUDIO is the fifth TYPE', menu.buildTrackMenuVM().rows[0].value, '< AUDIO >');
     menu.trackMenuClick(synth);
 };
 

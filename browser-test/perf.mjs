@@ -865,6 +865,34 @@ _origLog('\nTest: freeze per-tick cost');
         uninstallMockEngine();
     }
     {
+        /* An EXT track (gear/ext-track.ts): its module is asked when the menu
+         * opens, not per tick, and the menu and the device list are plain lists. */
+        const { installMockEngine, uninstallMockEngine } = await import('./mock-engine.mjs');
+        const tt = await import('../dist/esm/track/track-type.js');
+        const menu = await import('../dist/esm/seq/track-menu.js');
+        const gl = await import('../dist/esm/gear/gear-list.js');
+        const { extTrackTick } = await import('../dist/esm/gear/ext-track.js');
+        const { renderList } = await import('../dist/esm/renderer/list-view.js');
+        const eng = installMockEngine();
+        Object.assign(eng.params, { 'ch6:synth_module': 'movy-gear', 'ch6:synth:name': 'Korg minilogue xd', 'ch6:synth:gear_channel': '1' });
+        tt.setTrackType(6, 'ext');
+        menu.openTrackMenu(6);
+        for (let i = 0; i < 4; i++) menu.trackMenuJog(1);
+        menu.buildTrackMenuVM(); menu.trackMenuSig();
+        const gets = eng.getParamCalls, t0 = performance.now();
+        for (let tick = 0; tick < 1000; tick++) { menu.trackMenuSig(); extTrackTick(); }
+        check('EXT menu: engine gets over 1000 ticks', eng.getParamCalls - gets, 0);
+        check('EXT menu: ms per tick', (performance.now() - t0) / 1000, 0.05, ' ms');
+        fillRectCount = 0; renderList(menu.buildTrackMenuVM());
+        check('EXT menu fill_rect per repaint', fillRectCount, 800);
+        menu.closeTrackMenu();
+        const rows = Array.from({ length: 80 }, (_, i) => ({ name: 'Korg minilogue xd ' + i }));
+        fillRectCount = 0; renderList({ ...gl.buildGearListVM(), tab: '7', rows, selected: 40 });
+        check('DEVICE list fill_rect per repaint (80 devices)', fillRectCount, 800);
+        tt.resetTrackTypes();
+        uninstallMockEngine();
+    }
+    {
         const { freezeScreenSig } = await import('../dist/esm/seq/freeze-screen.js');
         const { seqState } = await import('../dist/esm/seq/state.js');
         fz.freezeStatusField('frz', '8');

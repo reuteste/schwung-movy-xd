@@ -6,7 +6,7 @@
 
 **A 16-track groovebox for Ableton Move, with parameter locks. A fork of [Movy](https://github.com/DimaDake/schwung-movy) by megadake.**
 
-Movy XD turns [Ableton Move](https://www.ableton.com/move/) into a groovebox for [Schwung](https://github.com/charlesvestal/schwung) modules, in the style of Elektron's machines. Load synths, drums and effects, put their parameters on the knobs, and sequence them on 16 tracks. Hold a step, turn a knob, and that step gets its own value. It runs in place of Move's own software and needs no computer. This fork adds audio tracks, chord pads, macros, stems and [more](#new-since-movy), each shown below.
+Movy XD turns [Ableton Move](https://www.ableton.com/move/) into a groovebox for [Schwung](https://github.com/charlesvestal/schwung) modules, in the style of Elektron's machines. Load synths, drums and effects, put their parameters on the knobs, and sequence them on 16 tracks. Hold a step, turn a knob, and that step gets its own value. It runs in place of Move's own software and needs no computer. This fork adds audio tracks, tracks for external synths, chord pads, macros, stems and [more](#new-since-movy), each shown below.
 
 ### [📖 Read the manual](https://reuteste.github.io/schwung-movy-xd/manual/) &nbsp;·&nbsp; [⬇️ Download](https://github.com/reuteste/schwung-movy-xd/releases/latest) &nbsp;·&nbsp; [🚀 Install](#install) &nbsp;·&nbsp; [🎛️ First beat](#your-first-beat) &nbsp;·&nbsp; [✨ New since Movy](#new-since-movy)
 
@@ -33,7 +33,7 @@ Movy XD is made from Movy 0.38.1 and keeps everything it does. This is what it a
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="manual/images/new/shape.gif" width="100%" alt="LOOP is switched on, SIZE goes down to 1 ms, then a low-pass filter closes"><br><b>Slices that loop</b><br>Turn on <code>LOOP</code>, and a slice goes round while you hold its pad. <code>SIZE</code> makes it shorter, down to one millisecond. A filter can follow the loudness.<br><i>In Movy: no slices.</i></td>
-<td width="50%" valign="top"><img src="manual/images/new/types.gif" width="100%" alt="The five track types in a list, with a dim preview on the pads"><br><b>Track types</b><br>Make any track a keyboard, drums, a one-note synth or audio. The pads show it before you choose.<br><i>In Movy: the synth alone decides what the track is.</i></td>
+<td width="50%" valign="top"><img src="manual/images/new/types.gif" width="100%" alt="The track types in a list, with a dim preview on the pads"><br><b>Track types</b><br>Make any track a keyboard, drums, a one-note synth, audio or external gear. The pads show it before you choose.<br><i>In Movy: the synth alone decides what the track is.</i></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="manual/images/new/chords.gif" width="100%" alt="Four notes are saved on an empty pad as D minor 7, then five chords are played"><br><b>Chord pads</b><br>Hold an empty pad and play notes, and the pad keeps the chord. Movy XD can also make the chords from the key.<br><i>In Movy: a pad plays one note.</i></td>
@@ -53,7 +53,7 @@ Movy XD is made from Movy 0.38.1 and keeps everything it does. This is what it a
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="manual/images/new/punch.gif" width="100%" alt="Pads repeat the mix in 16ths and close a filter, then the filter stays on"><br><b>Punch-in effects</b><br>The pads repeat, filter, gate or stop the whole mix while you hold them. Press harder for more.<br><i>In Movy: no effects on the pads.</i></td>
-<td width="50%"></td>
+<td width="50%" valign="top"><img src="manual/images/new/ext.gif" width="100%" alt="A track is set to EXT, the Korg minilogue xd is chosen, and its filter is turned"><br><b>Tracks for external gear</b><br>Play a synth on the USB port with clips, locks, LFOs and macros, its controls on the knobs. The Korg minilogue xd is there. For others you <a href="docs/gear-files.md">write a small file</a> with their CC, NRPN or SysEx numbers.<br><i>In Movy: no track type for it.</i></td>
 </tr>
 </table>
 

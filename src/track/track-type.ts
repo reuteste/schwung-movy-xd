@@ -12,6 +12,9 @@
  * One hop only: a track that sends cannot itself be a destination.
  *
  * AUDIO (R5, seq/audio-track.ts) reaches the engine as `taud`.
+ *
+ * EXT (gear/ext-track.ts): a synth outside the Move, which cannot say whether
+ * it is a kit or plays one note at a time, so PLAYS AS says it.
  * Both are saved with the Set (seq/ui-state.ts) and undoable (the 'tracktype'
  * UI field). The engine is told each destination as `ch<N>:noteto`
  * (`noteToSyncTick`), and delivers that track's notes there. */
@@ -21,9 +24,11 @@ import type { DrumConfig } from '../types/param.js';
 import { setDrumOverride, type DrumOverride } from '../model/drum-override.js';
 import { markUiStateDirty } from '../seq/ui-dirty.js';
 
-export type TrackType = 'auto' | 'instr' | 'drum' | 'mono' | 'audio';
-export const TRACK_TYPES: readonly TrackType[] = ['auto', 'instr', 'drum', 'mono', 'audio'];
-export const TYPE_LABELS: Record<TrackType, string> = { auto: 'AUTO', instr: 'INSTR', drum: 'DRUM', mono: 'MONO', audio: 'AUDIO' };
+export type TrackType = 'auto' | 'instr' | 'drum' | 'mono' | 'audio' | 'ext';
+export const TRACK_TYPES: readonly TrackType[] = ['auto', 'instr', 'drum', 'mono', 'audio', 'ext'];
+/** PLAYS AS, an EXT track's. */
+export type ExtPlays = 'keys' | 'drum' | 'mono';
+export const TYPE_LABELS: Record<TrackType, string> = { auto: 'AUTO', instr: 'INSTR', drum: 'DRUM', mono: 'MONO', audio: 'AUDIO', ext: 'EXT' };
 
 /** DRUM on a synth with no drum voices: a 4x4 rack on the left half, pad 1 =
  *  note 36 (GM kick) upward, nothing pad-scoped (drum-grid.ts). */
@@ -31,6 +36,7 @@ export const PLAIN_KIT: DrumConfig = { padCount: 16, padNoteStart: 36, rawMidi: 
 
 const types: TrackType[] = new Array(TRACK_COUNT).fill('auto');
 const noteTo: number[] = new Array(TRACK_COUNT).fill(-1);
+const plays: ExtPlays[] = new Array(TRACK_COUNT).fill('keys');
 
 export function trackType(t: number): TrackType { return types[t] ?? 'auto'; }
 /** The track whose synth plays `t`'s notes: `t` itself unless NOTES TO is set. */
@@ -40,10 +46,17 @@ export function noteDest(t: number): number {
 }
 /** Whether `t` plays one note at a time: its own TYPE, or its destination's
  *  (the TYPE follows the notes). */
-export function trackIsMono(t: number): boolean { return trackType(noteDest(t)) === 'mono'; }
+export function trackIsMono(t: number): boolean {
+    const d = noteDest(t);
+    return trackType(d) === 'mono' || (trackIsExt(d) && plays[d] === 'mono');
+}
 
 /** AUDIO (R5): records its input into clips; no synth, no notes. */
 export function trackIsAudio(t: number): boolean { return trackType(t) === 'audio'; }
+
+/** EXT: its synth is outside the Move, so it has no sound here. */
+export function trackIsExt(t: number): boolean { return trackType(t) === 'ext'; }
+export function extPlays(t: number): ExtPlays { return plays[t] ?? 'keys'; }
 
 /** NOTES TO as set: -1 = OWN. */
 export function noteToOf(t: number): number { return noteTo[t] ?? -1; }
@@ -68,6 +81,12 @@ export function setTrackType(t: number, ty: TrackType): void {
     markUiStateDirty();
 }
 
+export function setExtPlays(t: number, p: ExtPlays): void {
+    if (t < 0 || t >= TRACK_COUNT || plays[t] === p) return;
+    plays[t] = p;
+    markUiStateDirty();
+}
+
 /** Set `t`'s destination (-1 = OWN). Refuses a chain (see `noteToChoices`). */
 export function setNoteTo(t: number, d: number): boolean {
     if (t < 0 || t >= TRACK_COUNT) return false;
@@ -80,20 +99,24 @@ export function setNoteTo(t: number, d: number): boolean {
 
 /* ── saving and undo ─────────────────────────────────────────────────────── */
 
-export function trackTypeSnapshot(): { types: TrackType[]; noteTo: number[] } {
-    return { types: types.slice(), noteTo: noteTo.slice() };
+export function trackTypeSnapshot(): { types: TrackType[]; noteTo: number[]; plays: ExtPlays[] } {
+    return { types: types.slice(), noteTo: noteTo.slice(), plays: plays.slice() };
 }
 
 export function restoreTrackTypes(o: unknown): void {
     types.fill('auto');
     noteTo.fill(-1);
-    const v = o as { types?: unknown; noteTo?: unknown } | null;
+    plays.fill('keys');
+    const v = o as { types?: unknown; noteTo?: unknown; plays?: unknown } | null;
     if (!v || typeof v !== 'object') return;
     if (Array.isArray(v.types)) {
         for (let t = 0; t < TRACK_COUNT; t++) {
             const ty = v.types[t];
             if (TRACK_TYPES.indexOf(ty) >= 0) types[t] = ty;
         }
+    }
+    if (Array.isArray(v.plays)) {
+        for (let t = 0; t < TRACK_COUNT; t++) if (v.plays[t] === 'drum' || v.plays[t] === 'mono') plays[t] = v.plays[t];
     }
     if (Array.isArray(v.noteTo)) {
         for (let t = 0; t < TRACK_COUNT; t++) {
@@ -192,7 +215,7 @@ export function installTrackTypeResolver(synthOf: (t: number) => DrumSource | nu
         }
         const ty = trackType(t);
         if (ty === 'auto') return null;
-        if (ty === 'instr' || ty === 'mono' || ty === 'audio') return { cfg: null, names: [], roles: [] };
+        if (ty === 'instr' || ty === 'mono' || ty === 'audio' || (ty === 'ext' && plays[t] !== 'drum')) return { cfg: null, names: [], roles: [] };
         /* DRUM: a synth's own kit stands; one without voices gets the plain kit. */
         if (synthOf(t)?.getNativeDrumConfig()) return null;
         return { cfg: PLAIN_KIT, names: [], roles: [] };

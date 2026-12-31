@@ -75,6 +75,7 @@ import { drumPadOn, padFocusWrite } from '../keyboard/drum-handler.js';
 import { drumNoteOfPad, drumNoteOfPhys } from '../keyboard/drum-grid.js';
 import { padsPlayNotes } from '../seq/router-pads.js';
 import { padMuteGesture } from '../mixer/pad-mutes.js';
+import { browseChainSlot } from '../gear/gear-door.js';
 import { openBrowser, loadSelectedModule } from '../browser/handler.js';
 import { openFileBrowser, navigateFileBrowser, activateFileBrowserItem, cancelFileBrowser } from '../browser/file-handler.js';
 import { AUDIO_BROWSE_KEY, AUDIO_EXTS, audioBrowseCursor, audioBrowseStart } from '../seq/audio-browse.js';
@@ -1218,7 +1219,7 @@ export function onMidiMessageInternal(data: number[]): void {
                 const isEmpty = activeModel()?.getViewModel().isEmpty ?? false;
                 // LFO and MIX have no module to add/swap — a click always drills.
                 if (!isVirtualSlot(CHAIN_SLOTS[chainIndex()]) && (appState.shiftHeld || isEmpty)) {
-                    openBrowser(CHAIN_SLOTS[chainIndex()], appState.activeTrack.index, () => activeModel()?.reload());
+                    browseChainSlot(CHAIN_SLOTS[chainIndex()], appState.activeTrack.index, () => activeModel()?.reload());
                     appState.browseOrigin = VIEW_CHAIN;
                 } else {
                     appState.currentView = VIEW_KNOBS;
@@ -1227,7 +1228,7 @@ export function onMidiMessageInternal(data: number[]): void {
             } else if (!isVirtualSlot(CHAIN_SLOTS[chainIndex()])) {
                 // VIEW_KNOBS, Shift held (or no page to pick a section of) →
                 // module browser. LFO and MIX have no module to swap.
-                openBrowser(CHAIN_SLOTS[chainIndex()], appState.activeTrack.index, () => activeModel()?.reload());
+                browseChainSlot(CHAIN_SLOTS[chainIndex()], appState.activeTrack.index, () => activeModel()?.reload());
                 appState.browseOrigin = VIEW_KNOBS;
             }
         }

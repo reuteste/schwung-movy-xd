@@ -1,4 +1,4 @@
-/* The SELECT TYPE screen and the one for PADS (seq/type-picker-vm.ts): the five
+/* The SELECT TYPE screen and the one for PADS (seq/type-picker-vm.ts): the
  * choices down the left, each with a 7×5 icon, the cursor row inverted, a dot on the current
  * type; the description of the type under the cursor in the column beside.
  * The bottom rows are the hints'. */
@@ -11,7 +11,8 @@ import { drawBits } from './primitives.js';
 import { wrapWords } from './wrap.js';
 import { W, TOAST_Y } from './layout.js';
 
-const ROW_H = 9;
+/* Five rows with room between them, six without. */
+const ROOMY = 5;
 const LIST_TOP = 12;
 const LIST_MIN = 50;
 const LABEL_X = 12, DOT_ROOM = 8;
@@ -19,7 +20,7 @@ const LINE_H = FONT_HEIGHT + 2;
 export const DESC_LINES = Math.floor((TOAST_Y - LIST_TOP) / LINE_H);
 
 /* Rows of 7 pixels, bit 6 = leftmost: a keyboard, a 3×2 pad grid, a note, a
- * waveform; pads in shifted rows, keys under chords, stacked notes, switches. */
+ * waveform; pads in shifted rows, keys under chords, stacked notes, switches, a MIDI socket. */
 const ICON_BITS: Record<TypeIcon, number[]> = {
     keys: [0b1111111, 0b1010101, 0b1010101, 0b1111111, 0b1111111],
     drum: [0b1101101, 0b1101101, 0b0000000, 0b1101101, 0b1101101],
@@ -29,6 +30,7 @@ const ICON_BITS: Record<TypeIcon, number[]> = {
     own: [0b1101011, 0b1101011, 0b0000000, 0b1010101, 0b1111111],
     chords: [0b0111110, 0b0000000, 0b0111110, 0b0000000, 0b0111110],
     switches: [0b1110111, 0b1010111, 0b1110111, 0b0000000, 0b1111111],
+    din: [0b0111110, 0b1000001, 0b1010101, 0b1000001, 0b0111110],
 };
 
 export function renderTypePicker(vm: TypePickerVM): void {
@@ -37,11 +39,12 @@ export function renderTypePicker(vm: TypePickerVM): void {
     const descX = listW + 5;
     drawTabHeader(vm.tab, vm.title, '');
     fill_rect(0, 7, W, 1, 1);
+    const tight = vm.rows.length > ROOMY, rowH = tight ? 8 : 9, top = tight ? 10 : LIST_TOP;
     for (let i = 0; i < vm.rows.length; i++) {
         const row = vm.rows[i];
-        const y = LIST_TOP + i * ROW_H;
+        const y = top + i * rowH;
         const fg = row.selected ? 0 : 1;
-        if (row.selected) roundFill(0, y - 2, listW, ROW_H, 1);
+        if (row.selected) roundFill(0, y - (tight ? 1 : 2), listW, tight ? 7 : rowH, 1);
         drawBits(2, y, ICON_BITS[row.icon], 7, fg);
         fontPrint(LABEL_X, y, row.label, fg);
         if (row.current) fill_rect(listW - 5, y + 1, 3, 3, fg);

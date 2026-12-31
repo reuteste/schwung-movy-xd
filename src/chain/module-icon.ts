@@ -12,7 +12,7 @@ const OF: Partial<Record<SlotIcon, string>> = {
     kick:    'omega',
     keys:    'frodhes wurl pianoteq quilt',
     voice:   'belt belt-in tinyvoice vocoder monksynth chimera',
-    plug:    'linein airplay streamrtsp webstream radiogarden work-in smack-in',
+    plug:    'linein airplay streamrtsp webstream radiogarden work-in smack-in movy-gear',
     space:   'cloudseed haze shimmerwash',
     delay:   'double-tap ruminant',
     again:   'magneto forgetful wayward',

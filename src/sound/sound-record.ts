@@ -18,6 +18,7 @@ import { lfoPairs, lfoStateKeys } from '../track/lfo-persist.js';
 import { portFor } from '../track/registry.js';
 import { releaseAllLive } from '../keyboard/release.js';
 import { seqState } from '../seq/state.js';
+import { GEAR_MODULE } from '../gear/gear-files.js';
 import { mlog } from '../log.js';
 
 export interface SoundComponent { c: string; m: string; s?: string; }
@@ -51,7 +52,7 @@ export function captureSound(track: number, name: string, nowMs: number = Date.n
     }
     const lfo = lfoStateKeys().map((k) => port.getParam(k) ?? '');
     const synth = comp.find((c) => c.c === 'synth');
-    return { v: 1, name, saved: nowMs, synth: synth ? moduleName('synth', synth.m) : '',
+    return { v: 1, name, saved: nowMs, synth: !synth ? '' : synth.m === GEAR_MODULE ? port.getParam('synth:name') || '' : moduleName('synth', synth.m),
              comp, lfo: lfo.some((v) => v !== '') ? lfo : undefined };
 }
 

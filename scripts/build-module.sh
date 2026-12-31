@@ -51,7 +51,7 @@ node build/device.mjs
 # which runs arbitrary JS in the UI.
 MOVY_RELEASE=1 ./scripts/build-host.sh
 ./scripts/build-link.sh         # movy-link, the GPL Ableton Link peer (THIRD_PARTY_LICENSES.md)
-./scripts/lib/check-needed-libs.sh dist/movy-host dist/movy-heal dist/movy-link dist/dsp.so dist/chain-host.so
+./scripts/lib/check-needed-libs.sh dist/movy-host dist/movy-heal dist/movy-link dist/dsp.so dist/chain-host.so dist/movy-gear/dsp.so
 ./scripts/build-schwung-js.sh   # the pinned schwung JS movy-host loads → dist/schwung-js
 
 rm -rf "dist/${MODULE_ID}"
@@ -60,6 +60,7 @@ cp module.json ui.js "dist/dsp.so" "dist/chain-host.so" "dist/movy-host" "dist/m
 # The MIT notice travels with every copy: most of this is megadake's Movy.
 cp LICENSE THIRD_PARTY_LICENSES.md "dist/${MODULE_ID}/"
 cp -R dist/schwung-js "dist/${MODULE_ID}/schwung"
+cp -R dist/movy-gear "dist/${MODULE_ID}/movy-gear"
 # The standalone module (plan WP8): schwung's Tools menu runs `standalone`, the
 # boot picker runs boot-entry.sh (module.json's boot_target), both the same body.
 cp standalone/launch.sh "dist/${MODULE_ID}/standalone"
@@ -128,6 +129,13 @@ if [[ "$PINNED_JS" != "$WANT_JS" || "$WANT_JS" = 0 ]]; then
     exit 1
 fi
 echo "(tarball carries $PINNED_JS pinned schwung JS files, $(head -1 dist/schwung-js/PIN))"
+# Without its module, or the files it knows devices by, an EXT track is empty.
+GEAR=$(tar -tzf "dist/${MODULE_ID}-module.tar.gz" | grep -c "^${MODULE_ID}/movy-gear/\(dsp.so\|module.json\|gear/.*\.json\)$" || true)
+WANT_GEAR=$(($(ls engine/crates/gear/module/gear/*.json | wc -l) + 2))
+if [[ "$GEAR" != "$WANT_GEAR" ]]; then
+    echo "ERROR: tarball carries $GEAR files of movy-gear, expected $WANT_GEAR" >&2
+    exit 1
+fi
 # A file the store unpacks without its x bit is a Tools entry that does nothing
 # and a boot row that falls through to stock (the manager chmods only the
 # boot_target's exec).

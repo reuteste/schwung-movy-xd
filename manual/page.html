@@ -81,7 +81,7 @@ footer{padding-block:26px 40px;font-size:14px;color:var(--soft);border-top:1px s
 {{panel lock | Ableton Move with Movy XD: step 7 is held and knob 1 is turned, the screen shows the filter cutoff of OB-Xd with the value of this step}}
 <ul class="key"><li><b class="n">1</b> Hold a step</li><li><b class="n">2</b> Turn a knob. The step now has its own value, a lock.</li><li>Version {{version}}, tested with Schwung 1.12.0</li></ul>
 </div></header>
-<nav aria-label="Chapters"><div class="in"><a href="#install">Install</a><a href="#start">Quick start</a><a href="#tracks">Tracks, sounds</a><a href="#pads">Pads</a><a href="#steps">Steps, clips</a><a href="#locks">Locks</a><a href="#motion">LFOs, macros</a><a href="#recording">Recording</a><a href="#audio">Audio tracks</a><a href="#session">Session, songs</a><a href="#mixer">Mixer</a><a href="#generators">Generators</a><a href="#sets">Sets, settings</a><a href="#changes">New since Movy</a><a href="#controls">All controls</a><a href="#messages">Messages</a><a href="#limits">Limits</a></div></nav>
+<nav aria-label="Chapters"><div class="in"><a href="#install">Install</a><a href="#start">Quick start</a><a href="#tracks">Tracks, sounds</a><a href="#pads">Pads</a><a href="#steps">Steps, clips</a><a href="#locks">Locks</a><a href="#motion">LFOs, macros</a><a href="#recording">Recording</a><a href="#audio">Audio tracks</a><a href="#external">External gear</a><a href="#session">Session, songs</a><a href="#mixer">Mixer</a><a href="#generators">Generators</a><a href="#sets">Sets, settings</a><a href="#changes">New since Movy</a><a href="#controls">All controls</a><a href="#messages">Messages</a><a href="#limits">Limits</a></div></nav>
 <main>
 
 <section id="install"><div class="in"><h2>Install</h2>
@@ -160,10 +160,10 @@ Mute | On a drum track, **Mute** + **pad** | Mutes the voice in all clips of the
 Shift | **Shift** + **track button** | Opens the menu of this track. Turn and click the **jog wheel**, **Back** closes it.
 Knobs | In the track menu, turn **knob 1** | Changes the row that is chosen, without a click.
 }}
-<dl class="knobs"><dt>TYPE</dt><dd>What the track is, see below.</dd><dt>NOTES TO</dt><dd>Plays the synth of another track instead of its own, so several tracks can share one synth or one drum kit. The clips, the speed and the mute stay with each track. `OWN` goes back.</dd><dt>SAVE SOUND</dt><dd>Saves the whole chain with all settings and both LFOs, a drum kit with its samples. Type a name, or take the one you are offered.</dd><dt>LOAD SOUND</dt><dd>Your saved sounds, see below.</dd><dt>FREEZE</dt><dd>Records the track to save processing power, see <a href="#freeze">Freeze</a>.</dd><dt>PADS</dt><dd>What the pads of this track are: `KEYS 4TH` or `PIANO`, which hold for all tracks, or chords, `OWN CHORDS`, `KEY CHORDS` or `BUILD`, see <a href="#chords">Chord pads</a>. The pads show it dimly while you turn. Drum and `MONO` tracks have pads of their own.</dd><dt>PRESSURE</dt><dd>What the synth hears when you press a pad harder while you hold it. `POLY` sends it for the note under your finger, `CHANNEL` for all notes of the track, `OFF` not at all. The synth decides what it does with it, and some do nothing. Try `CHANNEL` if `POLY` has no effect.</dd><dt>INPUT</dt><dd>On <a href="#audio">audio tracks</a>, with `IN GAIN` and `MONITOR`.</dd></dl>
+<dl class="knobs"><dt>TYPE</dt><dd>What the track is, see below.</dd><dt>NOTES TO</dt><dd>Plays the synth of another track instead of its own, so several tracks can share one synth or one drum kit. The clips, the speed and the mute stay with each track. `OWN` goes back.</dd><dt>SAVE SOUND</dt><dd>Saves the whole chain with all settings and both LFOs, a drum kit with its samples. Type a name, or take the one you are offered.</dd><dt>LOAD SOUND</dt><dd>Your saved sounds, see below.</dd><dt>FREEZE</dt><dd>Records the track to save processing power, see <a href="#freeze">Freeze</a>.</dd><dt>PADS</dt><dd>What the pads of this track are: `KEYS 4TH` or `PIANO`, which hold for all tracks, or chords, `OWN CHORDS`, `KEY CHORDS` or `BUILD`, see <a href="#chords">Chord pads</a>. The pads show it dimly while you turn. Drum and `MONO` tracks have pads of their own.</dd><dt>PRESSURE</dt><dd>What the synth hears when you press a pad harder while you hold it. `POLY` sends it for the note under your finger, `CHANNEL` for all notes of the track, `OFF` not at all. The synth decides what it does with it, and some do nothing. Try `CHANNEL` if `POLY` has no effect.</dd><dt>INPUT</dt><dd>On <a href="#audio">audio tracks</a>, with `IN GAIN` and `MONITOR`.</dd><dt>DEVICE</dt><dd>On <a href="#external">`EXT` tracks</a>, with `PLAYS AS`, `CHANNEL`, `CLOCK` and `RESEND`.</dd></dl>
 <h3>Track types</h3>
 <p>While you turn through the types, the pads show dimly what they would become.</p>
-<dl class="knobs"><dt>AUTO</dt><dd>A drum track if the synth has drum voices, otherwise a keyboard.</dd><dt>INSTR</dt><dd>Always a keyboard.</dd><dt>DRUM</dt><dd>Always drums. A synth without drum voices gets 16 pads, and pad 1 plays C1.</dd><dt>MONO</dt><dd>One note at a time, for basses and leads. A chord plays its lowest note. The upper pads <a href="#mono">shape the line</a>.</dd><dt>AUDIO</dt><dd>Records and plays audio. The synth and the MIDI effects are unloaded, but Movy XD asks you first.</dd></dl>
+<dl class="knobs"><dt>AUTO</dt><dd>A drum track if the synth has drum voices, otherwise a keyboard.</dd><dt>INSTR</dt><dd>Always a keyboard.</dd><dt>DRUM</dt><dd>Always drums. A synth without drum voices gets 16 pads, and pad 1 plays C1.</dd><dt>MONO</dt><dd>One note at a time, for basses and leads. A chord plays its lowest note. The upper pads <a href="#mono">shape the line</a>.</dd><dt>AUDIO</dt><dd>Records and plays audio. The synth and the MIDI effects are unloaded, but Movy XD asks you first.</dd><dt>EXT</dt><dd>Plays and controls a synth outside Move, see <a href="#external">External gear</a>.</dd></dl>
 <h3 id="sounds">Loading a sound</h3>
 {{do
 Jog wheel | In `LOAD SOUND`, rest on a sound | Loads it for you to try, with the pads or a running clip. Click keeps it, **Back** gives you the old sound back.
@@ -171,7 +171,7 @@ Capture | In `LOAD SOUND`, **Capture** | Renames the sound.
 Delete | In `LOAD SOUND`, **Delete**, then click | Deletes the sound. **Undo** cannot bring it back. Tracks that use it keep their own copy.
 }}
 <p>A new sound replaces the chain. Clips, automation, level, pan and sends stay.</p>
-</div><div class="stackd">{{screen track_menu | The menu of a track}}{{screen track_menu_type | The five track types}}{{screen track_menu_pads | The row PADS: what the pads of the track are}}{{screen sound_list | The list of saved sounds}}</div></div>
+</div><div class="stackd">{{screen track_menu | The menu of a track}}{{screen track_menu_type | The track types}}{{screen track_menu_pads | The row PADS: what the pads of the track are}}{{screen sound_list | The list of saved sounds}}</div></div>
 <h3 id="freeze">Freeze</h3>
 <div class="two"><div>
 <p>A frozen track plays recordings of its clips, and its synth and effects are unloaded. It sounds the same and needs almost no processing power.</p>
@@ -415,6 +415,33 @@ Knobs | On an audio track, hold a **step**, turn `GAIN`, `PITCH`, `REV`, `LOOP`,
 </div><div class="stackd">{{pads audio loop | `LOOP`: 16 slices on the left, the first one plays. On the right the modes, the length, and the eighths of the part.}}{{pads audio steps | `STEPS`: slice 5 plays, slice 1 is selected. On the right the speeds for repeating.}}</div></div>
 </div></section>
 
+<section id="external"><div class="in"><h2>External gear</h2>
+<div class="two"><div>
+<p>An `EXT` track plays a synth that is connected to Move, and has its controls on the knobs. Clips, locks, LFOs, macros, MIDI effects, **Undo** and saved sounds work as with any other synth.</p>
+<ol><li>Connect the synth to the USB-A port of Move, directly or with a USB-MIDI interface.</li><li>Press **Shift** + **track button** and set `TYPE` to `EXT`.</li><li>Choose your synth in the list. The Korg minilogue xd is there. For any other one you <a href="#gearfile">add a file</a>.</li><li>Set `CHANNEL` in the same menu to the MIDI channel of the synth.</li></ol>
+<p>The synth keeps its own sound: a knob sends nothing until you turn it, lock it or give it an LFO. Before that it shows a value from the file, not the one in the synth. When you open a Set, the controls that you have changed are sent again.</p>
+<p>You hear the synth from its own output. Movy XD does not get its sound, so the track has no effects, no freeze and no stem, and the mixer shows a dash for its level.</p>
+{{do
+Track buttons | On an `EXT` track, **Shift** + **track button** | Opens the menu with the five rows for the synth.
+Jog wheel | In the menu, click `DEVICE` | Opens the list of synths. A click on one puts it on the track.
+Jog wheel | In the menu, click `RESEND` | Sends every control you have changed again, for example after you chose another sound on the synth.
+}}
+<dl class="knobs"><dt>PLAYS AS</dt><dd>What the pads are: `KEYS`, `DRUM`, or `MONO` for one note at a time, with the pads that <a href="#mono">shape the line</a>.</dd><dt>CHANNEL</dt><dd>The MIDI channel of the synth, 1 to 16</dd><dt>CLOCK</dt><dd>`ON` sends the tempo, start and stop to the synth, for its own sequencer, arpeggiator or delay. If several tracks have it `ON`, only one of them sends it.</dd></dl>
+<h3 id="gearfile">Add a synth</h3>
+<p>Each synth is one text file. It says which knobs there are and what each of them sends: a MIDI CC, an NRPN or a SysEx message. The numbers are in the MIDI chart of the synth, mostly at the end of its manual.</p>
+<pre>{ "name": "My synth", "channel": 1, "pages": [
+  { "name": "FILTER", "params": [
+    { "name": "Cutoff", "cc": 74 },
+    { "name": "Resonance", "max": 127, "nrpn": 16 },
+    { "name": "Drive", "max": 63, "syx": "F0 42 3y 03 41 0F xx F7" },
+    { "name": "Mode", "options": ["LOW", "HIGH"], "cc": 80,
+      "send": [0, 127] }
+  ] } ] }</pre>
+<p>Save it as `My synth.json`. On the computer open <a href="http://move.local:7700/files">move.local:7700/files</a> and put it into `UserLibrary/Movy-XD/Gear`. Movy XD makes this folder when you open the list for the first time. The synth is then in the list. If something in the file is wrong, the screen says which knob it is.</p>
+<p><a href="https://github.com/reuteste/schwung-movy-xd/blob/main/docs/gear-files.md">The format of these files</a> has everything a file can say, and how to make one from a panel of the editor Ctrlr.</p>
+</div><div class="stackd">{{screen track_menu_type_ext | `EXT` in the list of track types}}{{screen gear_list | The list of synths}}{{screen track_menu_ext | The rows for the synth in the menu of the track}}</div></div>
+</div></section>
+
 <section id="session"><div class="in"><h2>Session and songs</h2>
 <div class="two"><div>
 {{do
@@ -573,12 +600,14 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <div class="gifs">
 <article>{{gif audio | A recording fills the screen from the left, then plays as a loop of two bars}}
 <h3><a href="#audio">Audio tracks</a></h3><p>Record Move's input, another track or the whole mix, or load WAV and AIFF files. The recording plays as a loop, in slices or as a keyboard, and keeps its pitch when the tempo changes.</p><p class="small">In Movy: no audio tracks.</p></article>
+<article>{{gif ext | A track is set to `EXT`, the Korg minilogue xd is chosen, and its filter is turned}}
+<h3><a href="#external">Tracks for external gear</a></h3><p>Play a synth on the USB port with clips, locks, LFOs and macros. Its controls are on the knobs, as CC, NRPN or SysEx.</p><p class="small">In Movy: no track type for it.</p></article>
 <article>{{gif slices | Steps play slices of a drum loop, one after the other}}
 <h3><a href="#audio">Slices on steps</a></h3><p>Cut a recording into 16 equal parts, or where its hits are. Every step plays its own slice, with its own pitch, gain and direction.</p><p class="small">In Movy: no slices.</p></article>
 <article>{{gif shape | `LOOP` is switched on, `SIZE` goes down to 1 ms, then a low-pass filter closes}}
 <h3><a href="#audio">Slices that loop</a></h3><p>With `LOOP` on, a slice goes round while you hold its pad. `SIZE` makes it shorter, down to one millisecond. A filter can follow the loudness.</p><p class="small">In Movy: no slices.</p></article>
-<article>{{gif types | The five track types in a list, with a dim preview on the pads}}
-<h3><a href="#type">Track types</a></h3><p>Make any track a keyboard, a drum kit, a one-note synth or an audio track. The pads show it before you choose.</p><p class="small">In Movy: the synth alone decides what the track is.</p></article>
+<article>{{gif types | The track types in a list, with a dim preview on the pads}}
+<h3><a href="#type">Track types</a></h3><p>Make any track a keyboard, a drum kit, a one-note synth, an audio track or one for a synth outside Move. The pads show it before you choose.</p><p class="small">In Movy: the synth alone decides what the track is.</p></article>
 <article>{{gif chords | Four notes are saved on an empty pad as D minor 7, then five chords are played}}
 <h3><a href="#chords">Chord pads</a></h3><p>Hold an empty pad and play notes, and the pad keeps the chord. Movy XD can also make the chords from the key.</p><p class="small">In Movy: a pad plays one note.</p></article>
 <article>{{gif build | While a chord is held, a 7th, a 9th, an inversion and a bass note are added}}
@@ -645,6 +674,9 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <table class="stack"><thead><tr><th>Move says</th><th>What to do</th></tr></thead><tbody>
 <tr><td>`32 AUTOMATION LANES — FULL`</td><td>A track can have locks and automation on 32 different knobs. Hold **Delete** and touch a knob whose locks you no longer need.</td></tr>
 <tr><td>`T5: AMINO DID NOT LOAD`</td><td>The module could not start on this track. Some run only a few times at once, Amino four times. Load another module, or remove one of the others.</td></tr>
+<tr><td>`MY SYNTH.JSON IS MISSING`</td><td>This Set uses an <a href="#external">external synth</a> whose file is not on Move. Copy it to `UserLibrary/Movy-XD/Gear` and choose the synth again.</td></tr>
+<tr><td>`FILTER / CUTOFF: …`</td><td>There is a mistake in the <a href="#gearfile">file of a synth</a>. It names the page and the knob, and what is wrong with it.</td></tr>
+<tr><td>`EXT NEEDS A RESTART OF MOVY XD`</td><td>Close Movy XD and open it again, once.</td></tr>
 <tr><td>`HOLD TO GENERATE`</td><td>Hold **Shift** and **step 14** until the bar is full.</td></tr>
 <tr><td>`PASTED WITHOUT CUTOFF +2`</td><td>You pasted a clip or step on another track, and its automation is for knobs this track does not have, or its 32 are full. The notes are there. `+2` means two more knobs.</td></tr>
 <tr><td>`NOTHING TO QUANTIZE`<br>`NOTHING TO DOUBLE`</td><td>The clip has no notes.</td></tr>
@@ -667,7 +699,7 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td>`ENGINE MISMATCH`<br>`ENGINE DID NOT START`</td><td>Something is missing from the installation. Install Movy XD again. Your Sets stay.</td></tr>
 </tbody></table>
 <h3 id="problems">If something is wrong</h3>
-<dl class="knobs" style="grid-template-columns:minmax(0,1fr);gap:2px"><dt>Movy XD does not react</dt><dd style="margin-bottom:14px">Hold **Shift**, touch the **volume knob** and click the **jog wheel**. Movy XD saves if it can, and closes. Then open it again.</dd><dt>The pads make no sound</dt><dd style="margin-bottom:14px">Check that the track has a synth, that no track is muted or solo (**Mute** is brightly lit then), and that the track and the master are turned up.</dd><dt>It crackles</dt><dd style="margin-bottom:14px">Look at the <a href="#cpu">processing power</a>. Near 100 % a Set has too much to do.</dd><dt>The speaker of Move sounds thin</dt><dd style="margin-bottom:14px">In Schwung's Global Settings, at Audio, set Spkr EQ to On.</dd><dt>A new module is not in the browser</dt><dd style="margin-bottom:14px">Close Movy XD and open it again.</dd><dt>My Sets from Movy are missing</dt><dd style="margin-bottom:14px">Move had too little space for a copy. Free some, close Movy XD, and rename the folder `/data/UserData/UserLibrary/Movy-XD` on Move. When you open Movy XD again, it copies them once more. Sets you made in Movy XD are in the renamed folder.</dd><dt>A knob jumps backwards</dt><dd style="margin-bottom:14px">This can happen with a worn knob. Make an empty file `/data/UserData/schwung/knob_direction_filter` on Move and open Movy XD again. To filter only some knobs, write their numbers into it, such as `1,4`.</dd></dl>
+<dl class="knobs" style="grid-template-columns:minmax(0,1fr);gap:2px"><dt>Movy XD does not react</dt><dd style="margin-bottom:14px">Hold **Shift**, touch the **volume knob** and click the **jog wheel**. Movy XD saves if it can, and closes. Then open it again.</dd><dt>An external synth plays, but its knobs do nothing</dt><dd style="margin-bottom:14px">Check `CHANNEL`, and that the synth is set to receive controls. On the minilogue xd this is `MIDI Rx CC` in its global settings.</dd><dt>An external synth plays every note twice</dt><dd style="margin-bottom:14px">Its keyboard reaches Move, which plays it back. Set the synth to Local Off.</dd><dt>The pads make no sound</dt><dd style="margin-bottom:14px">Check that the track has a synth, that no track is muted or solo (**Mute** is brightly lit then), and that the track and the master are turned up.</dd><dt>It crackles</dt><dd style="margin-bottom:14px">Look at the <a href="#cpu">processing power</a>. Near 100 % a Set has too much to do.</dd><dt>The speaker of Move sounds thin</dt><dd style="margin-bottom:14px">In Schwung's Global Settings, at Audio, set Spkr EQ to On.</dd><dt>A new module is not in the browser</dt><dd style="margin-bottom:14px">Close Movy XD and open it again.</dd><dt>My Sets from Movy are missing</dt><dd style="margin-bottom:14px">Move had too little space for a copy. Free some, close Movy XD, and rename the folder `/data/UserData/UserLibrary/Movy-XD` on Move. When you open Movy XD again, it copies them once more. Sets you made in Movy XD are in the renamed folder.</dd><dt>A knob jumps backwards</dt><dd style="margin-bottom:14px">This can happen with a worn knob. Make an empty file `/data/UserData/schwung/knob_direction_filter` on Move and open Movy XD again. To filter only some knobs, write their numbers into it, such as `1,4`.</dd></dl>
 <p>For anything else, <a href="https://github.com/reuteste/schwung-movy-xd/issues">open an issue</a> with what you pressed, the modules on the tracks, and your versions of Movy XD and Schwung.</p>
 </div></section>
 
@@ -677,6 +709,7 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <li>Processing power usually ends before the tracks do. Six or seven tracks with ordinary synths are typical, light modules and frozen tracks allow more.</li>
 <li>Locks and automation on 32 knobs per track.</li>
 <li>Freezing needs clips of at most 60 seconds, and 200 MB for all frozen tracks together.</li>
+<li>`EXT` tracks send to the USB-A port, all at the speed of a MIDI cable. Notes go first, so many fast LFOs become coarser. Locks and LFOs reach the first 256 controls of a synth.</li>
 <li>Smart Double works with loops of up to 8 bars.</li>
 <li>**Capture** keeps notes, not the knobs you turned.</li>
 <li>Stems end when you stop, so a reverb that rings on is cut off.</li>

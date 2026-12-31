@@ -77,6 +77,18 @@ import_movy() {
 }
 import_movy
 
+# The synth module behind the EXT tracks comes with Movy XD, but a chain loads
+# synths from one folder only. A link, so an update replaces it by itself and
+# an uninstall leaves nothing that loads.
+MODULES=${MOVY_MODULES:-/data/UserData/schwung/modules}   # overridable for tests/test_boot_door.sh
+if [ -d "$DIR/movy-gear" ] && [ -d "$MODULES/sound_generators" ]; then
+    gear=$MODULES/sound_generators/movy-gear
+    if [ "$(readlink "$gear" 2>/dev/null)" != "$DIR/movy-gear" ]; then
+        rm -f "$gear" 2>/dev/null
+        ln -s "$DIR/movy-gear" "$gear" || echo "launch: cannot link movy-gear; EXT tracks stay silent"
+    fi
+fi
+
 # The boot selector starts nothing for its targets (schwung docs/BOOT_TARGETS.md),
 # and the Tools door's launch-standalone.sh leaves both running, so this is a
 # no-op there. The module store (updates) and the screen mirror need them.

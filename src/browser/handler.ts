@@ -8,6 +8,7 @@ import { mlog } from '../log.js';
 import { beginEdit, endEdit, CLOSE } from '../undo/group.js';
 import { addModuleOp } from '../undo/group-ops.js';
 import { platform } from '../platform/index.js';
+import { GEAR_MODULE } from '../gear/gear-files.js';
 import { listOpened } from '../seq/list-input.js';
 
 const MODULES_BASE = '/data/UserData/schwung/modules';
@@ -58,7 +59,8 @@ export function openBrowser(slot: ChainSlot, paramSlot: number, reload: () => vo
     browserState.componentKey = slot.componentKey;
     browserState.paramSlot    = paramSlot;
     browserState.reload       = reload;
-    browserState.modules      = [{ id: '', name: 'NONE' }, ...scanModules(slot)];
+    /* A device outside the Move is an EXT track's, picked from a list of its own. */
+    browserState.modules      = [{ id: '', name: 'NONE' }, ...scanModules(slot).filter((m) => m.id !== GEAR_MODULE)];
     browserState.browseIndex  = 0;
     const activeId = componentPort(paramSlot, slot.componentKey)
         .getParam(moduleReadKey(slot.componentKey)) || '';

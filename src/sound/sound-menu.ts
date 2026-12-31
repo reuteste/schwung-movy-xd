@@ -19,6 +19,7 @@ import { listMove, listOpened, listQuestion } from '../seq/list-input.js';
 import { selectTrack } from '../track/focus.js';
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { recordUiOp } from '../undo/record.js';
+import { typeFollowsSynth } from '../gear/ext-track.js';
 import { mlog } from '../log.js';
 import { applySound, captureSound, missingModules, type SoundRecord } from './sound-record.js';
 import { previewKeep, previewCancel, previewListOpened, previewLoading, previewMissing, previewPlaying, previewRefusal, previewTick,
@@ -88,6 +89,8 @@ export function loadSound(track: number, rec: SoundRecord, folder = ''): void {
                 detail: rec.name.toUpperCase(), close: CLOSE.IMMEDIATE, seq: false });
     const missing = kept?.loaded ? missingModules(rec) : applySound(track, rec);
     recordUiOp('sound', JSON.stringify({ t: track, rec: before }), JSON.stringify({ t: track, rec }));
+    const synth = rec.comp.find((c) => c.c === 'synth');
+    typeFollowsSynth(track, synth?.m ?? '', synth?.s);
     endEdit();
     rereadTrack(track);
     seqToast(missing.length ? 'Missing: ' + missing.join(', ') : rec.name);

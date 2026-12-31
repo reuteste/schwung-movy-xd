@@ -37,6 +37,11 @@ scp "$DIR"/src/module-configs/*.json "ableton@$HOST:$REMOTE/configs/"
 scp "$DIR/dist/dsp.so" "ableton@$HOST:$REMOTE/dsp.so.new"
 scp "$DIR/dist/chain-host.so" "ableton@$HOST:$REMOTE/chain-host.so.new"
 ssh "ableton@$HOST" "mv $REMOTE/dsp.so.new $REMOTE/dsp.so && mv $REMOTE/chain-host.so.new $REMOTE/chain-host.so"
+# The EXT tracks' synth module (standalone/launch.sh links it into place): a
+# whole new directory, for the same reason.
+ssh "ableton@$HOST" "rm -rf $REMOTE/movy-gear.new"
+scp -qr "$DIR/dist/movy-gear" "ableton@$HOST:$REMOTE/movy-gear.new"
+ssh "ableton@$HOST" "rm -rf $REMOTE/movy-gear && mv $REMOTE/movy-gear.new $REMOTE/movy-gear"
 deploy_host "$HOST"
 echo "deployed to $HOST"
 if ssh "ableton@$HOST" "pidof movy-host" >/dev/null 2>&1; then

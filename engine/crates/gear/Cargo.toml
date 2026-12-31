@@ -1,0 +1,10 @@
+[package]
+name = "gear"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+# rlib beside the cdylib so `cargo test` has something to run (as movy-dsp).
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]

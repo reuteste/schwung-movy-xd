@@ -60,8 +60,13 @@ SO="$DIR/engine/target/$TARGET/release/libmovy_dsp.so"
 mkdir -p "$DIR/dist"
 cp "$SO" "$DIR/dist/dsp.so"
 
+# The synth module behind the EXT tracks, with the gear files it brings.
+rm -rf "$DIR/dist/movy-gear"
+cp -R "$DIR/engine/crates/gear/module" "$DIR/dist/movy-gear"
+cp "$DIR/engine/target/$TARGET/release/libgear.so" "$DIR/dist/movy-gear/dsp.so"
+
 # Device glibc ceiling (davebox rule): symbols must be <= GLIBC 2.35.
-MAXGLIBC=$("$TARGET-nm" -D "$DIR/dist/dsp.so" | grep -o "GLIBC_[0-9.]*" | sort -uV | tail -1)
+MAXGLIBC=$({ "$TARGET-nm" -D "$DIR/dist/dsp.so"; "$TARGET-nm" -D "$DIR/dist/movy-gear/dsp.so"; } | grep -o "GLIBC_[0-9.]*" | sort -uV | tail -1)
 case "$MAXGLIBC" in
     GLIBC_2.3[6-9]*|GLIBC_2.[4-9]*|GLIBC_3*) echo "ERROR: $MAXGLIBC exceeds device glibc 2.35"; exit 1 ;;
 esac

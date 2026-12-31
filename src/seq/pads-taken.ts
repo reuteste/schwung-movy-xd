@@ -5,11 +5,12 @@
  * the pads back for as long as one of these is up. The rename keyboard was the
  * one that was missing, and a pad sounded under it. */
 
+import { gearListActive } from '../gear/gear-list.js';
 import { macroListActive } from '../macro/macro-ranges.js';
 import { textEntryActive } from '../renderer/text-entry-lib.js';
 import { stemsModalActive } from './stems-modal.js';
 import { trackMenuActive } from './track-menu.js';
 
 export function padsTaken(): boolean {
-    return trackMenuActive() || textEntryActive() || macroListActive() || stemsModalActive();
+    return trackMenuActive() || gearListActive() || textEntryActive() || macroListActive() || stemsModalActive();
 }

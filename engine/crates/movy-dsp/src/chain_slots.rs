@@ -34,6 +34,8 @@ use crate::render_plan::{worth_fanning_out, Planner};
 use crate::render_pool::{drain_voices, Pre, RenderPool, Tap, Task, VoiceTask, MAX_TAPS, NO_TAPS};
 use crate::voice_send::{VoiceSends, VOICE_SENDS};
 
+#[path = "chain_gear.rs"]
+mod gear;
 #[path = "chain_away.rs"]
 mod away;
 
@@ -320,6 +322,8 @@ pub struct ChainSlots {
     /// Where a frozen track's chain instance is destroyed: off the audio
     /// thread (chain_reaper.rs). Started by `configure`.
     reaper: crate::chain_reaper::Reaper,
+    /// Tracks that play external gear (chain_gear.rs).
+    gear: [bool; MOVY_CHAINS],
 }
 
 impl ChainSlots {
@@ -398,6 +402,7 @@ impl ChainSlots {
             freeze_events: [None; MOVY_CHAINS],
             stems: crate::stem_tap::StemTap::default(),
             reaper: crate::chain_reaper::Reaper::new(),
+            gear: [false; MOVY_CHAINS],
         }
     }
 
@@ -989,6 +994,7 @@ impl ChainSlots {
                 }
             }
         }
+        self.gear_leaves(req.slot, &req.component);
         self.pin.on_load(req.slot, &req.component, &req.module);
         let t_set = std::time::Instant::now();
         if let Some(inst) = self.slots[req.slot].as_mut() {
@@ -999,6 +1005,7 @@ impl ChainSlots {
                 inst.set_param(&format!("{}:state", req.component), state);
             }
         }
+        self.gear_arrives(req.slot, &req.component, &req.module);
         self.check_load(req.slot, &req.component, &req.module);
         if let Some(inst) = self.slots[req.slot].as_mut() {
             inst.refresh_ears(&self.module_dir);
@@ -1593,6 +1600,7 @@ impl ChainSlots {
         for (component, _) in &self.desired[t] {
             self.pin.on_load(t, component, "");
         }
+        self.gear_leaves(t, "synth");
         if let Some(inst) = self.slots[t].take() {
             if inst.is_away() {
                 self.forget_away(t);
@@ -1910,6 +1918,7 @@ impl ChainSlots {
         // path builds its whole task list up front, so a decision that depended
         // on this block's own output could not be honoured there.
         let digesting = self.digest.running();
+        self.gear_stays_awake();
         /* An audio track's chain renders no synth: its buffer is filled here
          * with the take it plays and the input it monitors, and its FX
          * process that (audio_bank.rs). The buffer is filled every block, so
@@ -2865,6 +2874,7 @@ impl ChainSlots {
         }
         for i in 0..MOVY_CHAINS {
             self.slots[i] = None;
+            self.gear[i] = false;
             self.idle.forget(i);
         }
         for a in self.audible.iter_mut() {

@@ -128,8 +128,8 @@ _log('\nTest: the track menu picks, sets and undoes');
         {
             const vm = tp.buildTypePickerVM(0, 'drum', 'auto', true);
             eq('the track in the tab', vm.tab, '1');
-            eq('five types, in order', vm.rows.map((r) => r.label).join(' '), 'AUTO INSTR DRUM MONO AUDIO');
-            eq('icons: AUTO resolves to the kit', vm.rows.map((r) => r.icon).join(' '), 'drum keys drum note wave');
+            eq('six types, in order', vm.rows.map((r) => r.label).join(' '), 'AUTO INSTR DRUM MONO AUDIO EXT');
+            eq('icons: AUTO resolves to the kit', vm.rows.map((r) => r.icon).join(' '), 'drum keys drum note wave din');
             eq('AUTO on a melodic synth shows keys', tp.buildTypePickerVM(0, 'auto', 'auto', false).rows[0].icon, 'keys');
             eq('the cursor row', vm.rows.findIndex((r) => r.selected), 2);
             eq('the dot on the current type', vm.rows.findIndex((r) => r.current), 0);
@@ -175,10 +175,10 @@ _log('\nTest: the track menu picks, sets and undoes');
         /* PRESSURE, below LOAD SOUND: pads send poly aftertouch unless told. */
         menu.openTrackMenu(0);
         for (let i = 0; i < 9; i++) menu.trackMenuJog(1);
-        const press = () => menu.buildTrackMenuVM().rows[below.ROW_PRESSURE];
+        const press = () => menu.buildTrackMenuVM().rows[below.ROW_PADS + 1];
         const { wrapWords } = await import('../../dist/esm/renderer/wrap.js');
         const { HELP_LINES, HELP_W } = await import('../../dist/esm/renderer/list-view.js');
-        const fits = pp.PRESSURE_MODES.map((_, v) => wrapWords(below.belowHint(0, below.ROW_PRESSURE, v), HELP_W).length <= HELP_LINES);
+        const fits = pp.PRESSURE_MODES.map((_, v) => wrapWords(below.belowHint(0, below.ROW_PADS + 1, v), HELP_W).length <= HELP_LINES);
         eq('every PRESSURE hint fits its band', fits.join(), 'true,true,true');
         eq('PRESSURE is the last row', `${press().name} ${press().value} ${menu.trackMenuRow()}`, 'PRESSURE POLY 6');
         menu.trackMenuClick(''); menu.trackMenuJog(1);

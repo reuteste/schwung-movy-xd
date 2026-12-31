@@ -5,11 +5,12 @@
 import { isFrozen } from './freeze.js';
 import { freezeToastTrack } from './freeze-toast.js';
 import { trackMenuSig } from './track-menu.js';
+import { gearListSig } from '../gear/gear-list.js';
 import { soundListSig } from '../sound/sound-menu.js';
 import { frozenViewSig } from './frozen-view-vm.js';
 import { trackIsAudio } from '../track/track-type.js';
 
 export function freezeScreenSig(activeTrack: number, nowMs: number): string {
-    return trackMenuSig() + soundListSig() + '|' + freezeToastTrack(nowMs) + '|'
+    return trackMenuSig() + gearListSig() + soundListSig() + '|' + freezeToastTrack(nowMs) + '|'
         + (isFrozen(activeTrack) || trackIsAudio(activeTrack) ? frozenViewSig(activeTrack) : '');
 }
