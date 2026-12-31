@@ -53,7 +53,7 @@ Movy XD is made from Movy 0.38.1 and keeps everything it does. This is what it a
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="manual/images/new/punch.gif" width="100%" alt="Pads repeat the mix in 16ths and close a filter, then the filter stays on"><br><b>Punch-in effects</b><br>The pads repeat, filter, gate or stop the whole mix while you hold them. Press harder for more.<br><i>In Movy: no effects on the pads.</i></td>
-<td width="50%" valign="top"><img src="manual/images/new/ext.gif" width="100%" alt="A track is set to EXT, the Korg minilogue xd is chosen, and its filter is turned"><br><b>Tracks for external gear</b><br>Play a synth on the USB port with clips, locks, LFOs and macros, its controls on the knobs. The Korg minilogue xd is there. For 87 more synths and effects there are <a href="https://github.com/reuteste/movy-xd-gear">ready-made files</a>, not tried on hardware yet. For others you <a href="docs/gear-files.md">write a small file</a> with their CC, NRPN or SysEx numbers.<br><i>In Movy: no track type for it.</i></td>
+<td width="50%" valign="top"><img src="manual/images/new/ext.gif" width="100%" alt="A track is set to EXT, the Korg minilogue xd is chosen, and its filter is turned"><br><b>Tracks for external gear</b><br>Play a synth on the USB port with clips, locks, LFOs and macros, its controls on the knobs. The Korg minilogue xd is there. For 373 more synths, drum machines and effects there are <a href="https://github.com/reuteste/movy-xd-gear">ready-made files</a>, not tried on hardware yet. For others you <a href="docs/gear-files.md">write a small file</a> with their CC, NRPN or SysEx numbers.<br><i>In Movy: no track type for it.</i></td>
 </tr>
 </table>
 
