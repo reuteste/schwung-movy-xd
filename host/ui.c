@@ -3,6 +3,7 @@
 
 #include "deltas.h"
 #include "display.h"
+#include "fetch.h"
 #include "globals.h"
 #include "js_display.h"
 #include "js_host_common.h"
@@ -129,6 +130,7 @@ int ui_run(const char *ui_path) {
     }
     __atomic_store_n(&g_mh_ui_running, 0, __ATOMIC_RELEASE);
     if (JS_IsFunction(ctx, cb.unload)) ui_js_call(ctx, cb.unload, NULL, 0, "onUnload");
+    mh_fetch_cancel();
     ui_eval_stop(ctx);
     mh_log("ui: stopped (rc %d)", rc);
     JS_FreeValue(ctx, cb.init); JS_FreeValue(ctx, cb.tick); JS_FreeValue(ctx, cb.midi_int);

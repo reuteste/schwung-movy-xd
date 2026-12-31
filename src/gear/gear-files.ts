@@ -28,6 +28,12 @@ export function listGear(): string[] {
     return [...new Set([...names(GEAR_DIR), ...names(OWN_DIR)])].sort((a, b) => a.localeCompare(b));
 }
 
+/** Whose file a device is played from: the user's, the one movy brings, or none. */
+export function gearFileOwner(file: string): 'user' | 'movy' | null {
+    if (platform.fileExists(GEAR_DIR + '/' + file + '.json')) return 'user';
+    return platform.fileExists(OWN_DIR + '/' + file + '.json') ? 'movy' : null;
+}
+
 /** How `file` says its device is played; keys when it does not. */
 export function gearPlays(file: string): ExtPlays {
     try {

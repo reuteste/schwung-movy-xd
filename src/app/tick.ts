@@ -136,6 +136,7 @@ import { freezeToastTrack } from '../seq/freeze-toast.js';
 import { drawFreezeToast } from '../renderer/freeze-toast-view.js';
 import { buildGearListVM, gearListActive } from '../gear/gear-list.js';
 import { extTrackTick } from '../gear/ext-track.js';
+import { onlineTick } from '../gear/gear-online.js';
 import { trackMenuActive } from '../seq/track-menu.js';
 import { drawTrackMenu, trackMenuPadsTick } from '../seq/track-menu-draw.js';
 import { buildSoundListVM, soundListActive, soundListTick } from '../sound/sound-menu.js';
@@ -765,6 +766,7 @@ function tickBody(): void {
     macroPageTick(MASTER_PAGE_TRACK);
     soundTick();
     extTrackTick();
+    onlineTick();
     soundListTick(textEntryActive());
     previewSettleTick();
     const mixerOwner = mixerPageActive() ? pageOwnerForComponent(MIXER_COMPONENT) : null;

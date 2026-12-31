@@ -139,6 +139,7 @@ import { run as run_chords_x6 } from './logic/chords-x6.mjs';
 import { run as run_chords_per_track } from './logic/chords-per-track.mjs';
 import { run as run_audio_track } from './logic/audio-track.mjs';
 import { run as run_ext_track } from './logic/ext-track.mjs';
+import { run as run_gear_online } from './logic/gear-online.mjs';
 import { run as run_ctrlr_to_gear } from './logic/ctrlr-to-gear.mjs';
 import { run as run_audio_clip_page } from './logic/audio-clip-page.mjs';
 import { run as run_audio_screen } from './logic/audio-screen.mjs';
@@ -289,6 +290,7 @@ const SUITES = [
     run_chords_per_track,
     run_audio_track,
     run_ext_track,
+    run_gear_online,
     run_ctrlr_to_gear,
     run_audio_clip_page,
     run_audio_screen,

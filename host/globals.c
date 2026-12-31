@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "globals.h"
+#include "fetch.h"
 #include "js_host_common.h"
 #include "mkdir_p.h"
 #include "log.h"
@@ -51,6 +52,27 @@ static JSValue js_host_ensure_dir(JSContext *ctx, JSValueConst this_val, int arg
     return JS_NewBool(ctx, ok);
 }
 
+/* Downloads (fetch.h). The names are movy's own: schwung's host_http_* fork. */
+#define CURL "/data/UserData/schwung/bin/curl"
+static JSValue js_host_fetch(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    const char *url = argc > 0 ? JS_ToCString(ctx, argv[0]) : NULL;
+    const char *path = argc > 1 ? JS_ToCString(ctx, argv[1]) : NULL;
+    int ok = url && path && validate_path(path) && mh_fetch_start(CURL, url, path) == 0;
+    if (!ok) mh_log("host_fetch: %s did not start", url ? url : "?");
+    if (url) JS_FreeCString(ctx, url);
+    if (path) JS_FreeCString(ctx, path);
+    return JS_NewBool(ctx, ok);
+}
+static JSValue js_host_fetch_result(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    int r = mh_fetch_poll();
+    if (r > 0) mh_log("host_fetch: curl ended with %d", r);
+    return JS_NewInt32(ctx, r);
+}
+static JSValue js_host_fetch_cancel(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    mh_fetch_cancel();
+    return JS_UNDEFINED;
+}
+
 static JSValue js_shadow_load_ui_module(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     const char *path = argc > 0 ? JS_ToCString(ctx, argv[0]) : NULL;
     if (!path) return JS_FALSE;
@@ -81,6 +103,9 @@ void globals_register(JSContext *ctx) {
     MH_FN(g, "host_power_off", js_host_power_off, 0);
     MH_FN(g, "shadow_load_ui_module", js_shadow_load_ui_module, 1);
     MH_FN(g, "host_ensure_dir", js_host_ensure_dir, 1);
+    MH_FN(g, "host_fetch", js_host_fetch, 2);
+    MH_FN(g, "host_fetch_result", js_host_fetch_result, 0);
+    MH_FN(g, "host_fetch_cancel", js_host_fetch_cancel, 0);
     /* Read by movy as globalThis.overtakeParked; only a host that parks a
      * tool under Move sets it. */
     JS_SetPropertyStr(ctx, g, "overtakeParked", JS_FALSE);

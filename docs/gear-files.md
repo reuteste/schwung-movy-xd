@@ -146,8 +146,11 @@ all: many have a setting for it.
 
 - [Korg minilogue xd](../engine/crates/gear/module/gear/Korg%20minilogue%20xd.json) comes with Movy XD and is a good
   file to copy from. If you put a file of the same name into your own folder, yours is used.
-- [movy-xd-gear](https://github.com/reuteste/movy-xd-gear) has files for 373 more synths, drum machines and effects. None of them was
-  tried on the real device yet, so please [say how it went](https://github.com/reuteste/movy-xd-gear/issues).
+- [movy-xd-gear](https://github.com/reuteste/movy-xd-gear) has files for 373 more synths, drum machines and effects.
+  You get them on the Move itself: in the list of synths, click `MORE DEVICES`, then the maker and the device. Movy XD
+  loads the file from GitHub into your folder, so the Move has to be on Wi-Fi this once. To get a newer version of a
+  file, choose it there again. None of them was tried on the real device yet, so please
+  [say how it went](https://github.com/reuteste/movy-xd-gear/issues).
 
 **From a Ctrlr panel.** This makes a file from a panel of the editor [Ctrlr](https://ctrlr.org):
 

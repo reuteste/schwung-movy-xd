@@ -36,6 +36,7 @@ import './dist/scenarios/ai.js';
 import './dist/scenarios/midi-out.js';
 import './dist/scenarios/ext-gear.js';
 import './dist/scenarios/ext-track.js';
+import './dist/scenarios/gear-online.js';
 import './dist/scenarios/freeze.js';
 import './dist/scenarios/freeze-mem.js';
 import './dist/scenarios/hang.js';

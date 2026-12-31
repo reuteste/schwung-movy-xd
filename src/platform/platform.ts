@@ -11,16 +11,6 @@ export interface EngineSnapshot {
     text: string;
 }
 
-export interface HttpRequest {
-    url: string;
-    method: 'POST' | 'GET';
-    headers: string[];
-    bodyPath: string;
-    responsePath: string;
-    statusPath: string;
-    timeoutS: number;
-}
-
 export interface Platform {
     /* ── files ── */
     readFile(path: string): string | null;
@@ -57,9 +47,13 @@ export interface Platform {
     powerOff(): void;
 
     /* ── network ── */
-    /** Fire-and-forget HTTP in a child curl (Schwung's js_host_common):
-     *  the response and `{"http_status","curl_exit"}` land in files later. */
-    httpStart(req: HttpRequest): boolean;
+    /** Fetches `url` (https) into `path` without stalling the audio
+     *  (host/fetch.h). One at a time: `false` while another runs. */
+    fetchStart(url: string, path: string): boolean;
+    /** `null` while it runs, then once curl's exit code: 0 = `path` is there,
+     *  22 = the server has no such file, anything else = no answer. */
+    fetchResult(): number | null;
+    fetchCancel(): void;
 
     /** Host calls the perf probe times, as [global name, label, key arg]
      *  (-1 = the call takes no key). */

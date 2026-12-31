@@ -889,6 +889,15 @@ _origLog('\nTest: freeze per-tick cost');
         const rows = Array.from({ length: 80 }, (_, i) => ({ name: 'Korg minilogue xd ' + i }));
         fillRectCount = 0; renderList({ ...gl.buildGearListVM(), tab: '7', rows, selected: 40 });
         check('DEVICE list fill_rect per repaint (80 devices)', fillRectCount, 800);
+        /* MORE DEVICES (gear/gear-online.ts): a tick without a request asks nobody. */
+        const { onlineTick } = await import('../dist/esm/gear/gear-online.js');
+        let polls = 0;
+        globalThis.host_fetch_result = () => { polls++; return -2; };
+        const n0 = performance.now();
+        for (let tick = 0; tick < 1000; tick++) { onlineTick(); gl.gearListSig(); }
+        check('MORE DEVICES: polls over 1000 idle ticks', polls, 0);
+        check('MORE DEVICES: ms per idle tick', (performance.now() - n0) / 1000, 0.02, ' ms');
+        delete globalThis.host_fetch_result;
         tt.resetTrackTypes();
         uninstallMockEngine();
     }

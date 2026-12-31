@@ -23,11 +23,11 @@ function boot(files = {}) {
     const eng = installMockEngine();
     eng.params['ait:0'] = DUMP;
     const calls = [];
-    globalThis.host_http_request_background = (o) => { calls.push(o); return true; };
+    globalThis.host_fetch = (url) => { calls.push(url); return true; };
     resetAiJob();
     return { fs, eng, calls };
 }
-function done(st) { st.calls.length = 0; delete globalThis.host_http_request_background; uninstallMockEngine(); uninstallMockFs(); resetSeqEngine(); }
+function done(st) { st.calls.length = 0; delete globalThis.host_fetch; uninstallMockEngine(); uninstallMockFs(); resetSeqEngine(); }
 function runTicks(n) { for (let i = 0; i < n; i++) aiTick(); }
 
 export async function run() {

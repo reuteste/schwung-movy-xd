@@ -12,6 +12,15 @@ far. Earlier work is summarised in the timeline below for context.
 > sequencer engine's `ENGINE_VERSION` are tracked separately. Versions below
 > refer to the app unless noted.
 
+## [Unreleased]
+
+### Added
+
+- **373 synths, drum machines and effects for `EXT` tracks, loaded on the Move.** The list of synths has a
+  new last row, `MORE DEVICES`. It shows what is on [GitHub](https://github.com/reuteste/movy-xd-gear), by maker, and a
+  click loads the file and puts the device on the track. The Move has to be on Wi-Fi, only the first time for
+  each device. Nothing is asked of the net before you open that row. Most files were never tried on the real synth.
+
 ## [0.45.2] — 2026-12-31
 
 ### Changed

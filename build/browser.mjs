@@ -199,6 +199,7 @@ await esbuild.build({
         resolve(root, 'src/seq/pads-taken.ts'),
         resolve(root, 'src/gear/gear-files.ts'),
         resolve(root, 'src/gear/gear-list.ts'),
+        resolve(root, 'src/gear/gear-online.ts'),
         resolve(root, 'src/gear/gear-door.ts'),
         resolve(root, 'src/gear/ext-track.ts'),
         resolve(root, 'src/seq/track-menu-ext.ts'),

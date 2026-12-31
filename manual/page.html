@@ -418,15 +418,19 @@ Knobs | On an audio track, hold a **step**, turn `GAIN`, `PITCH`, `REV`, `LOOP`,
 <section id="external"><div class="in"><h2>External gear</h2>
 <div class="two"><div>
 <p>An `EXT` track plays a synth that is connected to Move, and has its controls on the knobs. Clips, locks, LFOs, macros, MIDI effects, **Undo** and saved sounds work as with any other synth.</p>
-<ol><li>Connect the synth to the USB-A port of Move, directly or with a USB-MIDI interface.</li><li>Press **Shift** + **track button** and set `TYPE` to `EXT`.</li><li>Choose your synth in the list. The Korg minilogue xd is there. For any other one you <a href="#gearfile">add a file</a>.</li><li>Set `CHANNEL` in the same menu to the MIDI channel of the synth.</li></ol>
+<ol><li>Connect the synth to the USB-A port of Move, directly or with a USB-MIDI interface.</li><li>Press **Shift** + **track button** and set `TYPE` to `EXT`.</li><li>Choose your synth in the list. The Korg minilogue xd is there, and `MORE DEVICES` has 373 others. For any other one you <a href="#gearfile">add a file</a>.</li><li>Set `CHANNEL` in the same menu to the MIDI channel of the synth.</li></ol>
 <p>The synth keeps its own sound: a knob sends nothing until you turn it, lock it or give it an LFO. Before that it shows a value from the file, not the one in the synth. When you open a Set, the controls that you have changed are sent again.</p>
 <p>You hear the synth from its own output. Movy XD does not get its sound, so the track has no effects, no freeze and no stem, and the mixer shows a dash for its level.</p>
 {{do
 Track buttons | On an `EXT` track, **Shift** + **track button** | Opens the menu with the five rows for the synth.
 Jog wheel | In the menu, click `DEVICE` | Opens the list of synths. A click on one puts it on the track.
+Jog wheel | In that list, click `MORE DEVICES` | Opens the list on GitHub, by maker. A click on a device loads its file and puts it on the track. **Back** stops it.
 Jog wheel | In the menu, click `RESEND` | Sends every control you have changed again, for example after you chose another sound on the synth.
 }}
 <dl class="knobs"><dt>PLAYS AS</dt><dd>What the pads are: `KEYS`, `DRUM`, or `MONO` for one note at a time, with the pads that <a href="#mono">shape the line</a>.</dd><dt>CHANNEL</dt><dd>The MIDI channel of the synth, 1 to 16</dd><dt>CLOCK</dt><dd>`ON` sends the tempo, start and stop to the synth, for its own sequencer, arpeggiator or delay. If several tracks have it `ON`, only one of them sends it.</dd></dl>
+<h3 id="moregear">More devices</h3>
+<p>For `MORE DEVICES` the Move has to be on Wi-Fi. The file stays on the Move, so you need Wi-Fi only the first time, and the device is then in the first list. Devices that are there already say `ON MOVE`. If you choose one of them again, Movy XD asks and then loads the newest file in place of yours.</p>
+<p>The files come from <a href="https://github.com/reuteste/movy-xd-gear">movy-xd-gear</a>. Most were never tried on the real synth. If a knob does nothing or the wrong thing, please <a href="https://github.com/reuteste/movy-xd-gear/issues">say so there</a>.</p>
 <h3 id="gearfile">Add a synth</h3>
 <p>Each synth is one text file. It says which knobs there are and what each of them sends: a MIDI CC, an NRPN or a SysEx message. The numbers are in the MIDI chart of the synth, mostly at the end of its manual.</p>
 <pre>{ "name": "My synth", "channel": 1, "pages": [
@@ -439,7 +443,7 @@ Jog wheel | In the menu, click `RESEND` | Sends every control you have changed a
   ] } ] }</pre>
 <p>Save it as `My synth.json`. On the computer open <a href="http://move.local:7700/files">move.local:7700/files</a> and put it into `UserLibrary/Movy-XD/Gear`. Movy XD makes this folder when you open the list for the first time. The synth is then in the list. If something in the file is wrong, the screen says which knob it is.</p>
 <p><a href="https://github.com/reuteste/schwung-movy-xd/blob/main/docs/gear-files.md">The format of these files</a> has everything a file can say, and how to make one from a panel of the editor Ctrlr.</p>
-</div><div class="stackd">{{screen track_menu_type_ext | `EXT` in the list of track types}}{{screen gear_list | The list of synths}}{{screen track_menu_ext | The rows for the synth in the menu of the track}}</div></div>
+</div><div class="stackd">{{screen track_menu_type_ext | `EXT` in the list of track types}}{{screen gear_list | The list of synths}}{{screen gear_online | `MORE DEVICES`: the makers on GitHub, with the number of their devices}}{{screen track_menu_ext | The rows for the synth in the menu of the track}}</div></div>
 </div></section>
 
 <section id="session"><div class="in"><h2>Session and songs</h2>
@@ -674,9 +678,12 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <table class="stack"><thead><tr><th>Move says</th><th>What to do</th></tr></thead><tbody>
 <tr><td>`32 AUTOMATION LANES — FULL`</td><td>A track can have locks and automation on 32 different knobs. Hold **Delete** and touch a knob whose locks you no longer need.</td></tr>
 <tr><td>`T5: AMINO DID NOT LOAD`</td><td>The module could not start on this track. Some run only a few times at once, Amino four times. Load another module, or remove one of the others.</td></tr>
-<tr><td>`MY SYNTH.JSON IS MISSING`</td><td>This Set uses an <a href="#external">external synth</a> whose file is not on Move. Copy it to `UserLibrary/Movy-XD/Gear` and choose the synth again.</td></tr>
+<tr><td>`MY SYNTH.JSON IS MISSING`</td><td>This Set uses an <a href="#external">external synth</a> whose file is not on Move. Choose it under <a href="#moregear">`MORE DEVICES`</a>, or copy it to `UserLibrary/Movy-XD/Gear` and choose the synth again.</td></tr>
 <tr><td>`FILTER / CUTOFF: …`</td><td>There is a mistake in the <a href="#gearfile">file of a synth</a>. It names the page and the knob, and what is wrong with it.</td></tr>
 <tr><td>`EXT NEEDS A RESTART OF MOVY XD`</td><td>Close Movy XD and open it again, once.</td></tr>
+<tr><td>`NO ANSWER. IS WI-FI ON?`</td><td>`MORE DEVICES` did not reach GitHub. Connect the Move to Wi-Fi and click again.</td></tr>
+<tr><td>`GITHUB SENT NO USABLE FILE`, `NOT ON GITHUB ANY MORE`</td><td>Nothing was changed on the Move. Try again later, or <a href="#gearfile">add the file yourself</a>.</td></tr>
+<tr><td>`NEEDS A NEWER MOVY XD`</td><td>The list on GitHub is made for a later version. Update Movy XD.</td></tr>
 <tr><td>`HOLD TO GENERATE`</td><td>Hold **Shift** and **step 14** until the bar is full.</td></tr>
 <tr><td>`PASTED WITHOUT CUTOFF +2`</td><td>You pasted a clip or step on another track, and its automation is for knobs this track does not have, or its 32 are full. The notes are there. `+2` means two more knobs.</td></tr>
 <tr><td>`NOTHING TO QUANTIZE`<br>`NOTHING TO DOUBLE`</td><td>The clip has no notes.</td></tr>
