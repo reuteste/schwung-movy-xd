@@ -18,15 +18,16 @@ import { movyCtx } from './schwung-ctx.js';
 import { schwungLib } from './schwung-lib.js';
 
 const MARK_GAP = 3;
-const NAME_Y = 45, VALUE_Y = 52;
+/* Two rows of four, a name over its value, as the knobs lie under the screen. */
+const PER_ROW = 4, ROWS_Y = [30, 44], VALUE_DY = 6;
 
-/* The knobs from left to right, the touched one inverted in place. */
-function drawCells(cells: NonNullable<FrozenViewVM['cells']>, at?: FrozenViewVM['cellsAt']): void {
-    const ctx = movyCtx(), draw = schwungLib().drawLabelCell, w = Math.floor(W / cells.length);
+/* The touched knob inverted in place. */
+function drawCells(cells: NonNullable<FrozenViewVM['cells']>): void {
+    const ctx = movyCtx(), draw = schwungLib().drawLabelCell, cellW = W / PER_ROW;
     cells.forEach((c, i) => {
-        const geom = { x0: at ? at[i][0] : i * w, cellW: at ? at[i][1] : w };
-        draw(ctx, geom, 0, NAME_Y, c.name, '', false, c.lit, false, c.lock);
-        draw(ctx, geom, 0, VALUE_Y, '', c.value, true, c.lit, false);
+        const geom = { x0: (i % PER_ROW) * cellW, cellW }, y = ROWS_Y[Math.floor(i / PER_ROW)];
+        draw(ctx, geom, 0, y, c.name, '', false, c.lit, false, c.lock);
+        draw(ctx, geom, 0, y + VALUE_DY, '', c.value, true, c.lit, false);
     });
 }
 
@@ -34,7 +35,7 @@ export function renderFrozenView(vm: FrozenViewVM): void {
     clear_screen();
     drawTabHeader(vm.tab, vm.title, vm.name);
     drawBankBar(vm.slot, vm.slotCount);
-    if (vm.cells) drawCells(vm.cells, vm.cellsAt);
+    if (vm.cells) drawCells(vm.cells);
     const bottom = waveBottom(vm);
     if (vm.empty) {
         const t = 'EMPTY CLIP';

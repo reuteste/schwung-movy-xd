@@ -3,7 +3,7 @@
 import * as k from './kit.mjs';
 const { check, CC, PAD, MODE, seq, listen, pattern } = k;
 k.boot();
-const NAMES = ['LOOP', 'ONE-SHOT', 'STEPS', 'HITS'];
+const NAMES = ['LOOP', 'KEYS', 'SLICE', 'SLICE at the hits'];
 const ALL = seq(0, 16);
 /** Sounds that are neither a slice at its own pitch nor, once the notes are
  *  keys, the recording's start at the pitch of one. */
@@ -23,11 +23,11 @@ for (const from of [0, 1, 2, 3]) for (const to of [0, 1, 2, 3]) {
     k.runTo(6);
     const pad = from === 0 ? PAD.lane(2) : PAD.slice(0);
     k.note(pad, true); k.run(3);
-    k.tapNote(PAD.mode(to));
-    k.runTo(12);
+    k.setMode(to);
+    k.runTo(14);
     k.note(pad, false);
     k.runTo(40);
-    check(`${name} while it plays, a pad held: the mode`, k.clip.audioClipMode(), to);
+    check(`${name} while it plays, a pad held: the mode`, k.modeNow(), to);
     check('  every sound is a slice at its own pitch', strange(to === MODE.oneShot || from === MODE.oneShot ? notes.split(' ').filter(Boolean).map((x) => Number(x.split(':')[1])) : []), []);
     k.stop();
     check('  and it stops', silent(), true);
@@ -42,11 +42,11 @@ k.fresh(1, MODE.oneShot);
 k.tapSlice(5); k.tapStep(2);
 k.note(PAD.slice(0), true); k.run(12);
 check('a key held: the step of another note is grey', k.leds[k.stepKey(2)], k.colors.C_LIGHTGREY);
-k.tapNote(PAD.mode(MODE.steps)); k.note(PAD.slice(0), false); k.run(12);
+k.setMode(MODE.steps); k.note(PAD.slice(0), false); k.run(12);
 k.tapSlice(5); k.tapStep(6); k.run(12);
-check('STEPS, the key let go: the slice picked is white', k.leds[k.stepKey(6)], k.colors.C_WHITE);
+check('SLICE, the key let go: the slice picked is white', k.leds[k.stepKey(6)], k.colors.C_WHITE);
 
-/* STEPS and HITS share their notes; the part comes back with LOOP. */
+/* Both cuts of SLICE share their notes; the part comes back with LOOP. */
 k.fresh(1);
 k.tapNote(PAD.fn(0)); k.tapSlice(4);
 const part = [k.clip.audioRegionStart(), k.clip.audioRegionLen()];
@@ -55,7 +55,7 @@ k.setMode(MODE.steps);
 k.tapSlice(0); k.tapStep(0); k.tapSlice(15); k.tapStep(4);
 {
     const h = listen(1);
-    check('STEPS cuts that part: its first slice is where the part begins', h[0], 4);
+    check('SLICE cuts that part: its first slice is where the part begins', h[0], 4);
 }
 k.setMode(MODE.loop);
 check('LOOP again: the part is the same', [k.clip.audioRegionStart(), k.clip.audioRegionLen()], part);

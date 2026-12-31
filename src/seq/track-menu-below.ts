@@ -10,7 +10,7 @@ import { trackIsDrum } from '../app/state.js';
 import { editPads, PADS_MODES, padsModeHint, padsModeLabel, padsModeOf, setPadsMode } from '../keyboard/pads-mode.js';
 import { PRESSURE_MODES, pressureOf, pressureSnapshot, setPressure } from '../track/pad-pressure.js';
 import { EXT_ROWS, extAction, extChoices, extCurrent, extHint, extRowsVM, extSet, extSig, ROW_DEVICE, ROW_RESEND } from './track-menu-ext.js';
-import { audioChoices, audioCurrent, audioHint, audioRowsVM, audioSet, audioSig } from './track-menu-audio.js';
+import { audioChoices, audioCurrent, audioHint, audioRowsVM, audioSet, audioSig, ROW_MODE } from './track-menu-audio.js';
 import { markUiStateDirty } from './ui-dirty.js';
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { recordUiOp } from '../undo/record.js';
@@ -33,7 +33,7 @@ export const padsRow = (t: number, row: number): boolean => row === pads(t) && !
 /* A drum kit and a line have pads of their own. */
 const ownPads = (t: number): string => (trackIsMono(t) ? 'MONO' : trackIsDrum(t) ? 'DRUM' : '');
 /** How many rows the menu has in all. */
-export const rowCount = (t: number): number => (isAudio(t) ? 8 : pads(t) + 2);
+export const rowCount = (t: number): number => (isAudio(t) ? ROW_MODE + 1 : pads(t) + 2);
 
 /** A click on a row that does something at once; false on one with a value to pick. */
 export const belowAction = (t: number, row: number, close: () => void): boolean => extRow(t, row) && extAction(t, row, close);
@@ -58,7 +58,7 @@ export function belowSig(t: number): string { return isAudio(t) ? audioSig(t) : 
 
 /** `picked` is the value being picked on the row, or null. */
 export function belowHint(t: number, row: number, picked: number | null): string {
-    if (isAudio(t)) return audioHint(row);
+    if (isAudio(t)) return audioHint(t, row, picked);
     if (extRow(t, row)) return extHint(t, row);
     if (row !== pads(t)) return HINTS[picked ?? pressureOf(t)];
     const own = ownPads(t);

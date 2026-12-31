@@ -4,7 +4,7 @@
  *
  *   left block    the 16 slices (or places, or keys), from the bottom left
  *                 like Move's drum pads: 1-4 on the bottom row, 13-16 on top.
- *   right block   top row     MODE: LOOP, ONE-SHOT, STEPS, HITS
+ *   right block   top row     MODE: LOOP, KEYS, SLICE, and HITS (where SLICE cuts)
  *                 second row  ÷2, ×2 (Shift: ÷4, ×4), WHOLE, REVERSE
  *                 bottom two  eight "lane" pads, top-left first: a LOOP
  *                             clip's eighths, else note repeat's rates.
@@ -14,8 +14,8 @@
 export const SLICE_PADS = 16;
 export const LANE_PADS = 8;
 
-/** Mode pads, left to right (MODE's own order). */
-export const MODE_LOOP = 0, MODE_ONE_SHOT = 1, MODE_STEPS = 2, MODE_HITS = 3;
+/** The top row's pads: MODE in its own order (audio-knobs.ts), then HITS. */
+export const PAD_HITS = 3;
 /** Function pads, left to right. */
 export const FN_SHORTER = 0, FN_LONGER = 1, FN_WHOLE = 2, FN_REVERSE = 3;
 
@@ -29,7 +29,7 @@ export function sliceOf(i: number): number { return col(i) < 4 ? row(i) * 4 + co
 /** The pad of slice `n`. */
 export function padOfSlice(n: number): number { return (n >> 2) * 8 + (n & 3); }
 
-/** MODE 0-3 of pad `i` (the right block's top row), or -1. */
+/** Pad 0-3 of the right block's top row, or -1. */
 export function modeOf(i: number): number { return row(i) === 3 ? right(i) : -1; }
 
 /** Function 0-3 of pad `i` (the right block's second row), or -1. */

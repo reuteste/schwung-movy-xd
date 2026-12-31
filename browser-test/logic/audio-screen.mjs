@@ -65,7 +65,7 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         eq('and named in the header', vm.name, 'SLICE 6');
         pads.audioPadEvent(S(5), false);
         vm = fv.buildFrozenViewVM(4, SYNTH, 6);
-        eq('let go: gone, and the header names the mode again', [vm.hilite, vm.name].join(), ',STEPS');
+        eq('let go: gone, and the header names the mode again', [vm.hilite, vm.name].join(), ',SLICE');
 
         _log('\nTest: a HITS clip\'s marks are the engine\'s');
         se.parseStatusForTest('play=0 acl=0,0,0,3,0,0,60,20,0,64,-1,3,5 ahs=000000a00200');
@@ -91,7 +91,7 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         eq('the step row\'s slice', JSON.stringify(vm.hilite), '[16,24]');
         eq('named', vm.name, 'SLICE 3');
         eq('its locks are in the cells, marked', vm.cells.map((c) => c.name + ' ' + c.value + (c.lock ? '*' : '')).join(),
-            'GAIN 0.0,PITCH +3*,REV ON*,START 1.1.1,LEN 4.0.0,LOOP OFF');
+            'PITCH +3*,START 0%,LEN 100%,RATE -1X*,RTRG OFF,RTIM FULL,GAIN 0.0,CUT OFF');
         eq('and PLAY, whatever the page', vm.title, 'PLAY');
         rt.seqHandleMidi([0x80, 16 + 4, 0], false);
         ss.heldAudioLocks.clear();
@@ -108,33 +108,32 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         ss.recording = true; ss.countingIn = false; ss.playing = true;
         ss.posTick = 7 * 24 + 5;   // in step 8
         let n = eng.ops.length;
-        cp.audioClipTouch(1, true, Date.now() + 2000);
-        cp.audioClipTurn(1, 2, false, Date.now() + 2000);
+        cp.audioClipTouch(0, true, Date.now() + 2000);
+        cp.audioClipTurn(0, 2, false, Date.now() + 2000);
         ok('PITCH locks the step playing', since(n).includes('aset 4 101 7 66 1'));
         eq('the readout shows what it wrote', readout(Date.now() + 2000), 'PITCH +2');
         ss.posTick = 9 * 24;
         ss.recording = true; ss.playing = true;
         n = eng.ops.length;
-        cp.audioClipTurn(1, 1, false, Date.now() + 2000);
+        cp.audioClipTurn(0, 1, false, Date.now() + 2000);
         ok('the next turn goes on from there, on the step now', since(n).includes('aset 4 101 9 67 1'));
         ok('the clip itself is not edited', !eng.ops.some((o) => o.startsWith('aclip 4 1 ')));
-        cp.audioClipTouch(1, false, Date.now() + 2000);
+        cp.audioClipTouch(0, false, Date.now() + 2000);
 
         ss.recording = false; ss.playing = false; ss.posTick = 0;
 
         _log('\nTest: a cell is wide enough for what it says');
-        const cellW = (n, i) => (cp.audioClipPage() === 0 ? ce.PLAY_CELLS[i][1] : Math.floor(128 / n) - 2);
-        for (const [status, page] of [['0,0,0,0,0,0,60,20,0,0,-1', 0], ['0,0,0,0,0,0,60,20,0,0,-1', 1], ['-47,-2400,1,0,0,2,200,20,0,0,-1', 0],
-                                       ['-47,1255,1,1,0,2,200,20,0,0,-1', 1], ['24,-1255,0,2,0,1,60,20,0,64,-1,16', 0], ['0,0,0,3,0,0,60,20,0,64,-1,3,5', 1],
-                                       ['0,0,0,2,0,0,60,20,0,64,-1,16,5,0,0,80,20,0,40', 2], ['0,0,0,2,0,0,60,20,0,64,-1,16,5,1,1,113,100,-100,88', 2]]) {
+        for (const [status, page] of [['0,0,0,0,0,0,60,20,0,0,-1', 0], ['0,0,0,0,0,0,60,20,0,0,-1', 1], ['-47,-2400,1,0,0,2,200,20,0,0,-1,16,5,0,1,113,100,-100,88,1,1,0,10', 0],
+                                       ['-47,1255,1,1,0,2,200,20,0,0,-1,16,5,25,1,113,100,-100,88', 1], ['24,-2355,0,2,0,1,60,20,0,64,-1,16,5,0,3,72,20,0,40,0,-1,8,6', 0],
+                                       ['0,0,0,3,0,0,60,20,0,64,-1,3,5,1,3,72,100,100,50', 1], ['0,-1255,1,0,0,0,60,20,0,0,-1,16,5,0,2,127,20,0,40,0,-1', 0]]) {
             cp.resetAudioClipPage();
             for (let i = 0; i < page; i++) cp.audioClipJog(1);
             cp.audioClipStatus(status, 0);
             const cells = ce.audioCells(false);
-            const wide = cells.filter((c, i) => Math.max(fontWidth(c.name), fontWidth(c.value)) > cellW(cells.length, i));
+            const wide = cells.filter((c) => Math.max(fontWidth(c.name), fontWidth(c.value)) > 128 / 4 - 2);
             eq(cp.audioPageName() + ' ' + cells.map((c) => c.value).join(' '), wide.map((c) => c.value).join(), '');
         }
-        eq('an empty clip: nothing to turn', ce.audioCells(true).map((c) => c.value).join(''), '------');
+        eq('an empty clip: nothing to turn', ce.audioCells(true).map((c) => c.value).join(''), '--------');
 
         _log('\nTest: Delete + a knob with nothing on it does nothing');
         eo.deleteButton(true);
@@ -146,13 +145,13 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
 
         _log('\nTest: a release after the page changed ends its own knob');
         cp.resetAudioClipPage();
-        cp.audioClipJog(1);   // SETUP
-        cp.audioClipTouch(0, true, 60_000);   // MODE
-        ok('MODE is read out', (readout(60_000) ?? '').startsWith('MODE'));
-        rt.seqHandleMidi([0x90, 16 + 4, 127], false);   // a held step: PLAY
+        cp.audioClipStatus('0,0,0,2,0,0,60,20,0,64,-1,16', 0);   // SLICE
+        cp.audioClipJog(1);
+        cp.audioClipTouch(0, true, 60_000);
+        ok('SLICES is read out', (readout(60_000) ?? '').startsWith('SLICES'));
+        cp.audioClipJog(-1);
         cp.audioClipTouch(0, false, 60_100);
-        rt.seqHandleMidi([0x80, 16 + 4, 0], false);
-        eq('the readout lets go of MODE', readout(70_000), null);
+        eq('the readout lets go of it', readout(70_000), null);
 
         _log('\nTest: a MODE change with a pad held strands nothing');
         /* Past any write's settling window (a region edit stamps real time). */
@@ -175,15 +174,15 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         cp.audioClipStatus('0,0,0,2,0,0,60,20,0,64,-1,16', T0 + 5000);
         eq('and no slice stays held', sp.audioHeldSlice(), -1);
 
-        _log('\nTest: a HITS clip\'s slice count follows a SENS turn at once');
+        _log('\nTest: the slice count follows a turn of SLICES at once');
         cp.audioClipStatus('0,0,0,3,0,0,60,20,0,64,-1,16,5', T0 + 6000);
         cp.resetAudioClipPage();
         cp.audioClipJog(1);
-        cp.audioClipTouch(3, true, 150_000);
-        cp.audioClipTurn(3, 1, false, 150_000);   // SENS 6
+        cp.audioClipTouch(0, true, 150_000);
+        cp.audioClipTurn(0, 1, false, 150_000);
         cp.audioClipStatus('0,0,0,3,0,0,60,20,0,64,-1,9,6', 150_100);
         eq('the pads know the new count', cp.audioClipSettings().slices, 9);
-        cp.audioClipTouch(3, false, 150_200);
+        cp.audioClipTouch(0, false, 150_200);
     } finally {
         ss.sessionMode = false; ss.playing = false; ss.recording = false; ss.posTick = 0;
         ss.heldAudioLocks.clear();

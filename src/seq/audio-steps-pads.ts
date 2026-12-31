@@ -1,5 +1,5 @@
-/* audio-steps-pads.ts — a STEPS clip's pads (R5 F): the clip is played like
- * a drum track whose 16 pads are slices of the take. A ONE-SHOT clip's (R5
+/* audio-steps-pads.ts — a SLICE clip's pads (R5 F): the clip is played like
+ * a drum track whose 16 pads are slices of the take. A KEYS clip's (R5
  * G1) are the same with a keyboard for slices: 16 semitones up from the
  * track's octave (bottom-left first), C3 playing the take as recorded, and a
  * key sounds while it is held.
@@ -15,7 +15,7 @@
  *                  the clock, in turn (`anr`), and Rec records them. Let go
  *                  of the rate: the last one plays out.
  *
- * A HITS clip (R5 I) has as many slices as hits, 16 at most: the pads past
+ * A clip cut at its hits (R5 I) has as many slices as those, 16 at most: the pads past
  * the last are dark and do nothing. The right block's top two rows stay audio-pads.ts's. The engine plays the slices
  * (seq-core engine/audio_steps.rs). */
 
@@ -34,7 +34,7 @@ const RATES = [96, 48, 24, 12, 64, 32, 16, 8];   // ticks: 1/4 1/8 1/16 1/32, tr
 const RATE_COLOR = [93, 95];   // straight, triplet; held: white
 
 const selected: number[] = new Array(TRACK_COUNT).fill(0);
-/* slice: or a ONE-SHOT key's pitch, kept from the press so a release after a
+/* slice: or a KEYS key's pitch, kept from the press so a release after a
  * MODE change still ends what the press started. */
 const heldSlices: { t: number; pad: number; slice: number }[] = [];
 const heldRates: number[] = [];
@@ -42,10 +42,10 @@ let repeating = false;
 let repeatVel = 100;
 
 const keys = (): boolean => !audioClipSettings().steps;
-/** The pitch of a ONE-SHOT clip's slice pad `i`, from the octave. */
+/** The pitch of a KEYS clip's slice pad `i`, from the octave. */
 const keyOf = (t: number, i: number): number => Math.min(127, (keyboardState.octave[t] ?? 4) * 12 + sliceOf(i));
 
-/** The slice of the pad held last on a STEPS or HITS clip, or -1 (the
+/** The slice of the pad held last on a SLICE clip, or -1 (the
  *  screen shows it, X9). */
 export function audioHeldSlice(): number {
     return keys() || !heldSlices.length ? -1 : heldSlices[heldSlices.length - 1].slice;
@@ -62,7 +62,7 @@ export function audioStepsHolds(i: number): boolean {
 /** The selected slice of track `t` (the step row's lane). */
 export function audioSelectedSlice(t: number): number { return selected[t] ?? 0; }
 
-/** The step row's lane on a STEPS clip: the selected slice's note. */
+/** The step row's lane on a SLICE clip: the selected slice's note. */
 export function audioStepsLane(t: number): number { return SLICE_PITCH + selected[t]; }
 
 /** The held rate and slices to the engine, or let go. */
@@ -77,7 +77,7 @@ function sendRepeat(t: number): void {
     }
 }
 
-/** A press or release on a STEPS clip's slices or lane pads; false for the
+/** A press or release on a SLICE clip's slices or lane pads; false for the
  *  mode and function pads (audio-pads.ts). */
 export function audioStepsPadEvent(t: number, i: number, on: boolean, vel: number): boolean {
     const slice = sliceOf(i);
@@ -109,8 +109,8 @@ export function audioStepsPadEvent(t: number, i: number, on: boolean, vel: numbe
     return true;
 }
 
-/** Pad `i`'s colour on a STEPS or ONE-SHOT clip's slices or lane pads. A
- *  ONE-SHOT clip's C keys are lit. */
+/** Pad `i`'s colour on a SLICE or KEYS clip's slices or lane pads. A
+ *  KEYS clip's C keys are lit. */
 export function audioStepsPadColor(t: number, i: number): number {
     const slice = sliceOf(i);
     if (slice >= 0 && keys()) {
@@ -127,7 +127,7 @@ export function audioStepsPadColor(t: number, i: number): number {
 }
 
 /** Let go of every held pad whose release cannot arrive any more
- *  (app/input-reset.ts): a slice with LOOP on, or a repeat, would never end. */
+ *  (app/input-reset.ts): a slice with RTRG at HOLD, or a repeat, would never end. */
 export function releaseAudioStepsPads(): void {
     const held = heldSlices.splice(0);
     heldRates.length = 0;

@@ -9,8 +9,8 @@
  *   T3 each slice sounds on its step, all of it as from its pad, and nothing
  *      sounds anywhere else
  *   T4 every turn of a knob counts: a lock on a step just pressed, LEN on the clip
- *   T5 every mode while it plays, a pad held across the change: it sounds, no
- *      block comes late, and it is quiet after a stop
+ *   T5 every mode while it plays, a pad held across the change, and RTRG at
+ *      its fastest: it sounds, no block comes late, and it is quiet after a stop
  *   T6 Delete + a pad leaves a LOOP clip
  *   T7 closed and opened again: the notes, the settings and the sound
  */
@@ -69,9 +69,19 @@ scenario('audio-track', async (t) => {
 
     /** The clip's settings; not the slice sounding, nor how many there are. */
     const settings = async (): Promise<string> => (await field('acl')).split(',').filter((_, i) => i !== 10 && i !== 11).join();
+    /** The engine's mode: LOOP, KEYS, and SLICE as 2 (equal) or 3 (at the hits).
+     *  The pad SLICE goes to either, as the clip was cut last; the pad HITS changes it. */
+    const modeNow = async (): Promise<number> => Number((await field('acl')).split(',')[3]);
+    const press = async (pad: number, want: (m: number) => boolean): Promise<number> => {
+        await tap(modePad(pad));
+        return until(t.tx, `mode pad ${pad}`, modeNow, want, { within: 1500, every: 20 });
+    };
     const mode = async (m: number): Promise<void> => {
-        await tap(modePad(m));
-        await until(t.tx, `mode ${m}`, async () => (await field('acl')).split(',')[3], (v) => v === String(m), { within: 1500, every: 20 });
+        let now = await modeNow();
+        if (now === m) return;
+        if (m < 2) { await press(m, (x) => x === m); return; }
+        if (now < 2) now = await press(2, (x) => x >= 2);
+        if (now !== m) await press(3, (x) => x === m);
     };
     /** The loudest the audio track gets in the next `frames`, or until it is
      *  over `enough`. `chpeak` is the last block's alone, so this keeps asking. */
@@ -189,7 +199,7 @@ scenario('audio-track', async (t) => {
         { expected: '~250 ms, still on in the step after', actual: `${long} ms, ${said || 'silence'}` });
 
     // ── T4 ───────────────────────────────────────────────────────────────────
-    const PITCH = 1, LEN = 4, PITCH_LANE = 101, ZERO = 64;
+    const PITCH = 0, LEN = 2, PITCH_LANE = 101, ZERO = 64;
     let lock = '';
     await dev.hold(stepKey(4), async () => {
         await dev.knobHold(PITCH, async () => { for (let i = 0; i < 7; i++) { await dev.tap.knob(PITCH, 1); await t.tx.frames(5); } });
@@ -216,6 +226,13 @@ scenario('audio-track', async (t) => {
         await dev.hold(slicePad(1), async () => { await t.tx.frames(60); await mode(m); });
         if (await peak(1600, 200) < 200) quiet.push(String(m));
     }
+    /* RTRG at its fastest, in every mode: a new start every 1/64 triplet. */
+    await t.tx.engineSet('cmd', 'aclip 0 17 1;aclip 0 20 10');
+    for (const m of [0, 1, 2]) {
+        await mode(m);
+        await dev.hold(slicePad(1), async () => { if (await peak(700, 200) < 200) quiet.push(`${m} struck`); });
+    }
+    await t.tx.engineSet('cmd', 'aclip 0 17 0;aclip 0 20 0');
     const more = await late() - from;
     await dev.tap.cc(CC_PLAY);
     await t.tx.frames(1500);

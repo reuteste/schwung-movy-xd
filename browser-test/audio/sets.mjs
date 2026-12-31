@@ -68,8 +68,8 @@ for (let i = 0; i < edits.length; i++) { k.holdingCc(CC.shift, () => k.tapCc(CC.
 check('Shift + Undo puts them on again', forth, states.slice(1));
 
 /* A lock, a part, a pitch: then closed, and opened by another process. */
-k.holding(k.stepKey(9), () => { k.run(10); k.turn(1, -1, 5); });
-k.turn(0, -1, 6);
+k.holding(k.stepKey(9), () => { k.run(10); k.turn(k.PLAY.pitch, -1, 5); k.turn(k.PLAY.start, 1, 30); k.turn(k.PLAY.rtrg, 1, 3); });
+k.turn(k.PLAY.gain, -1, 6); k.turn(k.PLAY.rtim, 1, 7);
 const now = everything(), sound = listen(1);
 k.run(900);                            // the autosave
 globalThis.onUnload?.();

@@ -59,14 +59,14 @@ check('Undo brings it back', k.notes(), '4:48 24:36');
 
 /* The knobs of PLAY. Two bars: a slice lasts two sixteenths, one when pitched. */
 k.fresh(2);
-k.turn(1, 1, 12);
+k.turn(k.PLAY.pitch, 1, 12);
 check('PITCH up an octave reads twice as fast, as tape does', listen(2, { shift: 12 }), [...ALL, ...ALL]);
-k.turn(1, -1, 12);
+k.turn(k.PLAY.pitch, -1, 12);
 check('and back', listen(2), ALL.flatMap((n) => [n, n]));
 k.fresh(1);
 k.engineSet('cmd', 'bpm 9000'); k.run(10);
 check('a slower tempo stays on the steps, deeper (tape)', listen(1, { shift: 12 * Math.log2(0.75) }), ALL);
-k.openPages(); k.jog(1); k.turn(1, 1, 1);
-check('WARP, on the page SETUP, is on', k.clip.audioClipSettings().warp, 1);
+k.openPages(); k.jog(1); k.turn(k.SHAPE.warp, 1, 1);
+check('WARP, on the page SHAPE, is on', k.clip.audioClipSettings().warp, 1);
 check('and keeps the pitch', listen(1), ALL);
 k.done();

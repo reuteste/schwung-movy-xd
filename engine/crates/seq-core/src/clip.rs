@@ -62,12 +62,20 @@ pub const AUDIO_LANE_REVERSE: u8 = 102;
 pub const AUDIO_LANE_SIZE: u8 = 104;
 pub const AUDIO_LANE_CUTOFF: u8 = 105;
 pub const AUDIO_LANE_LOOP: u8 = 106;
+/// START and LEN of a step (128ths of what it would play), then RATE, RTRG and
+/// RTIM (engine/audio_retrig.rs). RATE and RTRG win over a step's REVERSE and
+/// LOOP, which Sets from before them have.
+pub const AUDIO_LANE_START: u8 = 107;
+pub const AUDIO_LANE_LEN: u8 = 108;
+pub const AUDIO_LANE_RATE: u8 = 109;
+pub const AUDIO_LANE_RTRG: u8 = 110;
+pub const AUDIO_LANE_RTIM: u8 = 111;
 pub const AUDIO_LOCK_ZERO: i32 = 64;
 
 /// One of the audio clip lanes.
 pub fn is_audio_lane(lane: usize) -> bool {
     (AUDIO_LANE_GAIN as usize..=AUDIO_LANE_REVERSE as usize).contains(&lane)
-        || (AUDIO_LANE_SIZE as usize..=AUDIO_LANE_LOOP as usize).contains(&lane)
+        || (AUDIO_LANE_SIZE as usize..=AUDIO_LANE_RTIM as usize).contains(&lane)
 }
 
 /// A melodic clip's pitch bend (X8): one lock per step, the bend's top seven
@@ -208,9 +216,21 @@ pub struct AudioClip {
     pub size: u8,
     pub filter: AudioFilter,
     /// LOOP: a hit (STEPS, HITS, ONE-SHOT) goes round its slice, or the part
-    /// of it SIZE leaves, for as long as its note or pad is held.
+    /// of it SIZE leaves, for as long as its note or pad is held. The knob
+    /// RTRG shows it as HOLD.
     pub looped: bool,
+    /// RATE: how fast the take runs, as a power of two, -1..=1 (half, as
+    /// recorded, twice). With `reverse` it is the knob's sign.
+    pub rate: i8,
+    /// RTRG: how often a hit or a step strikes, 0 (once) or 2..=RTRG_MAX.
+    pub rtrg: u8,
+    /// RTIM: the time between two strikes, an index into RTIMES; 0 = as long as
+    /// one of them sounds.
+    pub rtim: u8,
 }
+
+/// RTIM's times in ticks: 1/4, then each value's triplet after it, to 1/64T.
+pub const RTIMES: [u16; 11] = [0, 96, 64, 48, 32, 24, 16, 12, 8, 6, 4];
 
 /// SIZE's times in ms, from long to short; index 0 (FULL) has none.
 pub const SIZES_MS: [u16; 26] = [0, 500, 400, 300, 250, 200, 150, 120, 100, 80, 60, 50, 40, 30, 25, 20, 15, 12, 10, 8, 6, 5, 4, 3, 2, 1];
@@ -238,7 +258,7 @@ impl Default for AudioFilter {
 
 impl Default for AudioClip {
     fn default() -> Self {
-        AudioClip { gain: 0, cents: 0, reverse: false, oneshot: false, steps: false, hits: false, sl_start: 0, sl_len: 0, offset: 0, warp: 0, grain: 60, flux: 20, sens: 5, size: 0, filter: AudioFilter::default(), looped: false }
+        AudioClip { gain: 0, cents: 0, reverse: false, oneshot: false, steps: false, hits: false, sl_start: 0, sl_len: 0, offset: 0, warp: 0, grain: 60, flux: 20, sens: 5, size: 0, filter: AudioFilter::default(), looped: false, rate: 0, rtrg: 0, rtim: 0 }
     }
 }
 
@@ -253,7 +273,9 @@ impl AudioClip {
     pub const GRAIN_MAX: i32 = 200;
 
     /// How many settings `set` knows.
-    pub const FIELDS: usize = 18;
+    pub const FIELDS: usize = 21;
+
+    pub const RTRG_MAX: i32 = 8;
 
     /// The longest slice region, in steps.
     pub const SL_MAX: i32 = 4096;
@@ -261,7 +283,7 @@ impl AudioClip {
     /// Field `f` (0 gain, 1 cents, 2 reverse, 3 MODE: 0 LOOP, 1 ONE-SHOT,
     /// 2 STEPS, 3 HITS, 4 offset, 5 warp, 6 grain, 7 flux, 8 / 9 the slice region's
     /// start / length, 10 SENS, 11 SIZE, 12.. the filter: type, cutoff, reso,
-    /// env, decay, 17 LOOP) set to `v`, clamped.
+    /// env, decay, 17 LOOP, 18 RATE, 19 RTRG, 20 RTIM) set to `v`, clamped.
     pub fn set(&mut self, f: i32, v: i32) {
         match f {
             0 => self.gain = v.clamp(Self::GAIN_MIN, Self::GAIN_MAX) as i8,
@@ -286,11 +308,15 @@ impl AudioClip {
             15 => self.filter.env = v.clamp(-100, 100) as i8,
             16 => self.filter.decay = v.clamp(0, 100) as u8,
             17 => self.looped = v != 0,
+            18 => self.rate = v.clamp(-1, 1) as i8,
+            19 => self.rtrg = if v < 2 { 0 } else { v.min(Self::RTRG_MAX) as u8 },
+            20 => self.rtim = v.clamp(0, RTIMES.len() as i32 - 1) as u8,
             _ => {}
         }
     }
 
-    /// MODE: 0 LOOP, 1 ONE-SHOT, 2 STEPS, 3 HITS.
+    /// MODE: 0 LOOP, 1 ONE-SHOT, 2 STEPS, 3 HITS. The screen says KEYS for 1
+    /// and SLICE for 2 and 3.
     pub fn mode(&self) -> u8 {
         if self.steps { 2 + self.hits as u8 } else { self.oneshot as u8 }
     }
@@ -298,7 +324,7 @@ impl AudioClip {
     /// The settings from 11 on, as `set` numbers them.
     pub fn late_fields(&self) -> [i32; Self::FIELDS - 11] {
         let f = self.filter;
-        [self.size as i32, f.ty as i32, f.cutoff as i32, f.reso as i32, f.env as i32, f.decay as i32, self.looped as i32]
+        [self.size as i32, f.ty as i32, f.cutoff as i32, f.reso as i32, f.env as i32, f.decay as i32, self.looped as i32, self.rate as i32, self.rtrg as i32, self.rtim as i32]
     }
 
     /// SIZE in ms, None for FULL.
@@ -307,8 +333,24 @@ impl AudioClip {
     }
 
     /// The take's speed for the pitch: 2^(cents/1200).
-    pub fn speed(&self) -> f64 {
+    pub fn pitch(&self) -> f64 {
         (self.cents as f64 / 1200.0).exp2()
+    }
+
+    /// The take's speed as on tape: PITCH and RATE.
+    pub fn speed(&self) -> f64 {
+        self.pitch() * (self.rate as f64).exp2()
+    }
+
+    /// How fast the position in a LOOP clip runs: like tape, or with WARP on
+    /// at the clip's own speed, which only RATE moves.
+    pub fn run(&self) -> f64 {
+        if self.warp > 0 { (self.rate as f64).exp2() } else { self.speed() }
+    }
+
+    /// How fast a LOOP clip's sound is read: with WARP on PITCH alone.
+    pub fn voice(&self) -> f64 {
+        if self.warp > 0 { self.pitch() } else { self.speed() }
     }
 
     /// The gain as a factor.

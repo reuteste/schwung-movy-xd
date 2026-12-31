@@ -15,8 +15,8 @@ execFileSync('cargo', ['build', '--release', '--quiet', '--example', 'ui_rig'],
     { cwd: join(HERE, '../engine'), stdio: ['ignore', 'inherit', 'pipe'] });
 
 /* `fast`: with the UI at the box's highest tick rate (kit.mjs). */
-const PARTS = [['loop'], ['steps'], ['oneshot-hits'], ['modes'], ['knobs'], ['record'], ['sets'], ['random', '1', '12'], ['random', '13', '24'],
-    ['fast', 'loop'], ['fast', 'steps'], ['fast', 'oneshot-hits'], ['fast', 'modes'], ['fast', 'knobs'], ['fast', 'record'], ['fast', 'random', '25', '34']];
+const PARTS = [['loop'], ['steps'], ['oneshot-hits'], ['modes'], ['knobs'], ['record'], ['retrig'], ['sets'], ['random', '1', '12'], ['random', '13', '24'],
+    ['fast', 'loop'], ['fast', 'steps'], ['fast', 'oneshot-hits'], ['fast', 'modes'], ['fast', 'knobs'], ['fast', 'record'], ['fast', 'retrig'], ['fast', 'random', '25', '34']];
 const run = (part) => new Promise((resolve) => {
     let out = '';
     const fast = part[0] === 'fast', [name, ...args] = fast ? part.slice(1) : part;

@@ -14,7 +14,25 @@ far. Earlier work is summarised in the timeline below for context.
 
 ## [Unreleased]
 
+### Changed
+
+- **Audio tracks have three modes and two full pages of knobs.** `STEPS` and `HITS` are one mode now, `SLICE`,
+  and `ONE-SHOT` is called `KEYS`. The knobs stand on `PLAY` and `SHAPE`, eight on each, and every knob
+  has the same place in every mode. Your Sets open as they were and sound the same.
+  - `PLAY`: `PITCH`, `START`, `LEN`, `RATE`, `RTRG`, `RTIM`, `GAIN`, `CUT`. All of them can be locked on a step.
+  - `SHAPE`: `SLICES`, `SIZE`, `WARP`, `GRAIN`, `TYPE`, `RESO`, `ENV`, `DEC`.
+  - `SLICES` is `16` for equal slices or `HITS 1` to `HITS 9`, in place of `SENS`. The fourth pad of the top row
+    changes between the two.
+  - `REV` is `RATE` to the left of `1/2`, and the knob `LOOP` is `RTRG` at `HOLD`. `MODE` is on the pads and new in the
+    track menu.
+  - Turning `CUT` to the left switches the filter on, and `GRAIN` switches `WARP` to `TEXT`.
+
 ### Added
+
+- **Retrigs on audio tracks.** `RTRG` strikes a slice, a note or a step of a loop two to eight times, or for as long
+  as it lasts, and `RTIM` sets the time between them, from 1/4 to 1/64 triplets.
+- **`RATE`** plays an audio clip at half or double speed, forwards or backwards. With `WARP` the pitch stays.
+- **`START` and `LEN` of a step** play a part of its slice or note. In `LOOP` the step jumps to that place.
 
 - **373 synths, drum machines and effects for `EXT` tracks, loaded on the Move.** The list of synths has a
   new last row, `MORE DEVICES`. It shows what is on [GitHub](https://github.com/reuteste/movy-xd-gear), by maker, and a

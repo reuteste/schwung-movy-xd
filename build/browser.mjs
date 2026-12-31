@@ -198,6 +198,7 @@ await esbuild.build({
         resolve(root, 'src/sound/preview-hold.ts'),
         resolve(root, 'src/seq/pads-taken.ts'),
         resolve(root, 'src/gear/gear-files.ts'),
+        resolve(root, 'src/seq/audio-knobs.ts'),
         resolve(root, 'src/gear/gear-list.ts'),
         resolve(root, 'src/gear/gear-online.ts'),
         resolve(root, 'src/gear/gear-door.ts'),

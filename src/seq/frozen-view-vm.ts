@@ -22,14 +22,14 @@ import { trackIsAudio } from '../track/track-type.js';
 import { audioInputLevel, audioWavesSeq } from './audio-track.js';
 import { AUDIO_PAGES, audioClipPage, audioClipSettings, audioPageName, audioPagesOpen } from './audio-clip-page.js';
 import { audioClipMode, MODES } from './audio-clip-state.js';
-import { audioCells, audioReading, PLAY_CELLS, type AudioCell } from './audio-cells.js';
+import { audioCells, type AudioCell } from './audio-cells.js';
 import { audioHighlight, audioScreenSig, audioSliceBounds } from './audio-screen.js';
 import { audioLayout, audioPlayX, audioTakeLength } from './audio-view.js';
 
 export const WAVE_COLS = 128;
 export const WAVE_TOP = 11;      // under the header and the slot bar
 const WAVE_BOT = 57;             // over the toast / strip band
-const WAVE_BOT_CELLS = 43;       // over an audio track's two rows of cells
+const WAVE_BOT_CELLS = 29;       // over an audio track's two rows of cells
 /* Not recorded (outside the window, or not reached yet): blank. 0 is recorded
  * silence, which draws a flat line so the recorded stretch reads as one. */
 const NONE = -1;
@@ -47,14 +47,12 @@ export type FrozenViewVM = {
     empty: boolean;
     /** An audio clip's region in columns [x0, x1); the rest draws dimmed. */
     region?: [number, number];
-    /** A STEPS / HITS clip's slice starts, as columns (X15). */
+    /** A SLICE clip's slice starts, as columns (X15). */
     marks?: number[];
     /** What is pressed or held, as columns [x0, x1): drawn inverted (X9). */
     hilite?: [number, number];
-    /** An audio track's knobs, under the wave. */
+    /** An audio track's eight knobs, in two rows under the wave. */
     cells?: AudioCell[];
-    /** Where they stand, [left edge, width]; even without it. */
-    cellsAt?: [number, number][];
 };
 
 /** Peak of `wave` over steps [s0, s1) of the clip. */
@@ -76,14 +74,11 @@ function selectedSlot(track: number): { slot: number; exists: boolean } {
 /** Where the wave ends. */
 export function waveBottom(vm: FrozenViewVM): number { return vm.cells ? WAVE_BOT_CELLS : WAVE_BOT; }
 
-/** The right of an audio track's header: what is pressed (X9), a SHAPE knob's
- *  value while it is touched, its input level
+/** The right of an audio track's header: what is pressed (X9), its input level
  *  while armed, else the clip's mode. */
 function audioFact(track: number): string {
     const pressed = audioHighlight(track, audioTakeLength(track))?.label;
     if (pressed) return pressed;
-    const reading = audioTakeLength(track) > 0 ? audioReading() : null;
-    if (reading) return reading;
     const l = audioInputLevel();
     return l < 0 ? MODES[audioClipMode()] : 'IN ' + Math.min(100, Math.round(l / 10)) + '%';
 }
@@ -101,7 +96,7 @@ export function buildFrozenViewVM(track: number, chainIdx: number, slotCount: nu
         const bar = audioPagesOpen() ? { slot: audioClipPage(), slotCount: AUDIO_PAGES } : { slot: chainIdx, slotCount };
         return { tab: String(track + 1), title: audioPageName(), name: audioFact(track), ...bar,
                  cols: a ? a.cols : new Array(WAVE_COLS).fill(NONE), empty: !exists, region: a?.region, marks, hilite,
-                 cells: audioCells(steps <= 0), cellsAt: audioClipPage() === 0 ? PLAY_CELLS : undefined };
+                 cells: audioCells(steps <= 0) };
     }
     const wave = !exists || seqState.lenSteps <= 0 ? null : frozenWave(track, slot);
     const cols = new Array(WAVE_COLS).fill(NONE);

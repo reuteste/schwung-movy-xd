@@ -33,7 +33,8 @@ const MOVES = [
     [1, 'Delete + pad', () => k.holdingCc(CC.del, () => k.tapSlice(rnd(16)))],
     [2, 'Copy a step', () => k.holdingCc(CC.copy, () => { k.tapStep(rnd(16)); k.tapStep(rnd(16)); })],
     [2, 'knob', () => k.turn(rnd(8), rnd(2) ? 1 : -1, 1 + rnd(6))],
-    [2, 'lock', () => k.holding(k.stepKey(rnd(16)), () => { k.run(10); k.turn(rnd(6), rnd(2) ? 1 : -1, 3); })],
+    [2, 'lock', () => k.holding(k.stepKey(rnd(16)), () => { k.run(10); k.turn(rnd(8), rnd(2) ? 1 : -1, 3); })],
+    [1, 'page', () => { k.openPages(); k.jog(rnd(2) ? 1 : -1); k.tapCc(CC.back); }],
     [2, 'clip', () => slot(rnd(3))],
     [1, 'other track, a pad held', () => { const p = PAD.slice(rnd(16)); k.note(p, true); k.run(4); k.tapCc(CC.tracks[1]); k.note(p, false); k.run(4); k.tapCc(CC.tracks[0]); }],
 ];
@@ -44,7 +45,7 @@ function broken(last, had) {
     const held = [anyStepHeld() && 'a step', heldChordPitches().length > 0 && 'a pad', seqState.stepAutoMode && 'the step page'].filter(Boolean);
     if (held.length) return ['nothing is held once the hands are off', held.join()];
     if (seqState.sessionMode) return ['the view is the clip', 'Session'];
-    const at = seqState.session[0].selected, m = k.clip.audioClipMode();
+    const at = seqState.session[0].selected, m = k.modeNow();
     const notes = k.notes(0, at).split(' ').filter(Boolean).map((x) => x.split(':').map(Number));
     const len = Number(k.field('len')), first = Number(k.field('lstart'));
     if (seqState.lenSteps !== len) return ['the length on the screen is the clip\'s', `${seqState.lenSteps} for ${len}`];

@@ -370,9 +370,8 @@ impl Engine {
             return None;
         }
         let a: AudioClip = c.audio;
-        let speed = a.speed();
         // Tape: the position runs at the pitch's speed. Warp: at the clip's.
-        let run = if a.warp > 0 { 1.0 } else { speed };
+        let (speed, run) = (a.voice(), a.run());
         let (num, den) = (c.scale_num.max(1) as f64, c.scale_den.max(1) as f64);
         let k = den / num;
         let play = |at: LoopPos| AudioPlay { take: c.audio_take, at, speed, reverse: a.reverse, gain: a.factor(), warp: a.warp, grain: a.grain, flux: a.flux, filter: a.filter, looped: false, jumped: self.audio_jumped(t), ends: None };
@@ -384,13 +383,24 @@ impl Engine {
         let frac = (track.scale_acc as f64 + self.clock.tick_fraction() * num) / den;
         let start = c.loop_start_ticks() as f64;
         let rel = (track.pos_tick as f64 - start + frac).rem_euclid(len);
+        /* RTRG (audio_retrig.rs): `el` clip ticks into its strike; where the
+         * strike began in this block the bank switches, as for a jump. */
+        let block = self.audio.steps.block();
+        let struck = |p: AudioPlay, el: f64| AudioPlay { jumped: p.jumped.or((el * k < block).then_some(el * k)), ..p };
+        let w0 = start + a.offset as f64 * crate::TICKS_PER_STEP as f64;
         if a.oneshot {
             let s = &self.audio.shots[t];
-            if s.slot != Some(slot) || track.cycle != s.cycle || rel * run >= len {
+            if s.slot != Some(slot) || track.cycle != s.cycle {
                 return None;
             }
+            let Some(el) = a.strikes(len / run).map(|r| r.at(rel).since) else {
+                return (rel * run < len).then(|| play(LoopPos { slot, pos: (w0 + rel * run) * k, win_start: w0 * k, win_len: len * k }));
+            };
+            let p = struck(play(LoopPos { slot, pos: (w0 + (el * run).min(len - 1e-6)) * k, win_start: w0 * k, win_len: len * k }), el);
+            let over = (el - len / run) * k;
+            return (over < block).then_some(AudioPlay { ends: (over >= 0.0).then_some(over), ..p });
         }
-        let start = start + a.offset as f64 * crate::TICKS_PER_STEP as f64;
+        let start = w0;
         // A jump step (audio_jump.rs) plays from its place, at its level.
         if let Some((at, g)) = self.audio_jump_at(t, slot, len, run) {
             let p = play(LoopPos { slot, pos: (start + at) * k, win_start: start * k, win_len: len * k });
@@ -400,10 +410,22 @@ impl Engine {
         // the loop was when it began.
         if let Some((l, rs)) = self.audio_step_lock(t, slot) {
             let b = l.apply(a);
-            let run2 = if b.warp > 0 { 1.0 } else { b.speed() };
-            let pos = start + (rs * run + (rel - rs).rem_euclid(len) * run2).rem_euclid(len);
+            let into = (rel - rs).rem_euclid(len);
+            let (el, hits) = b.strikes(crate::TICKS_PER_STEP as f64).map_or((into, false), |r| (r.at(into).since, true));
+            // START: a place in the region, else where the loop is.
+            let from = l.from().map_or(rs * run, |f| f * len);
+            let pos = start + (from + el * b.run()).rem_euclid(len);
             let p = play(LoopPos { slot, pos: pos * k, win_start: start * k, win_len: len * k });
-            return Some(AudioPlay { speed: b.speed(), reverse: b.reverse, gain: b.factor(), filter: b.filter, ..p });
+            let p = AudioPlay { speed: b.voice(), reverse: b.reverse, gain: b.factor(), filter: b.filter, ..p };
+            let p = if hits { struck(p, el) } else { p };
+            // LEN: how much of a sixteenth is heard.
+            let Some(over) = l.len().map(|n| (el - n * crate::TICKS_PER_STEP as f64) * k) else { return Some(p) };
+            return (over < block).then_some(AudioPlay { ends: (over >= 0.0).then_some(over), ..p });
+        }
+        if let Some((g0, r)) = a.group(rel) {
+            let el = r.at(rel - g0).since;
+            let pos = start + (g0 * run + el * run).rem_euclid(len);
+            return Some(struck(play(LoopPos { slot, pos: pos * k, win_start: start * k, win_len: len * k }), el));
         }
         let pos = start + (rel * run).rem_euclid(len);
         Some(play(LoopPos { slot, pos: pos * k, win_start: start * k, win_len: len * k }))

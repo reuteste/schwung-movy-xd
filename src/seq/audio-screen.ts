@@ -1,11 +1,11 @@
 /* audio-screen.ts — what the audio clip screen marks besides the wave (X9,
  * X15): where each slice starts, and the span of what you press.
  *
- *   marks      a STEPS or HITS clip's slice starts (a HITS clip's from the
+ *   marks      a SLICE clip's slice starts (cut at the hits, from the
  *              engine's `ahs=`, the grid until they are in).
  *   highlight  the span of the pad held last: a slice, a jump place or an
  *              eighth, or a LOOP clip's region pad. With no pad held and a
- *              step held on a STEPS or HITS clip: the slice the step row
+ *              step held on a SLICE clip: the slice the step row
  *              edits (its locks show in the cells, audio-cells.ts).
  *
  * All of it in steps of the take; frozen-view-vm.ts turns them into columns. */
@@ -21,7 +21,7 @@ const SLICES = 16, EIGHTHS = 8;
 
 export type AudioSpan = { start: number; len: number; label: string };
 
-/** A STEPS or HITS clip's slice starts, then the region's end; [] else. */
+/** A SLICE clip's slice starts, then the region's end; [] else. */
 export function audioSliceBounds(): number[] {
     const a = audioClipSettings();
     if (!a.steps || a.slLen <= 0) return [];

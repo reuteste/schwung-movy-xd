@@ -679,7 +679,7 @@ function tickBody(): void {
         seqSetLane(cfg ? drumNoteOfPad(synthModel!.getDrumCurrentPad(), cfg) : -1);
     } else if (trackIsAudio(appState.activeTrack.index) && !audioClipSettings().oneshot) {
         /* A STEPS clip's step row edits the selected slice, a LOOP clip's the
-         * selected jump place, as a drum lane (R5 F, G2). ONE-SHOT: melodic.
+         * selected jump place, as a drum lane (R5 F, G2). KEYS: melodic.
          * Picking another one keeps the bar: back on bar 1, the next step
          * press landed there (issue 5). A track switch resets it itself. */
         const t = appState.activeTrack.index;

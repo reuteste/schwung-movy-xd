@@ -23,7 +23,7 @@ import { buildColor, monoColor } from './mono-colors.js';
 import { chordPadHeld, chordPadsSounding, chordRecActive } from '../keyboard/chord-pads.js';
 
 /** The pads have an octave for + and − to move: a melodic track's, and the keys
- *  of an audio track's ONE-SHOT clip. A drum rack and the slices have none. */
+ *  of an audio track's KEYS clip. A drum rack and the slices have none. */
 export function padsHaveOctave(track: number): boolean {
     return trackIsAudio(track) ? audioClipSettings().oneshot : !trackIsDrum(track);
 }

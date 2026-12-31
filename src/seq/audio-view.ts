@@ -60,8 +60,8 @@ export function audioTakePos(track: number): number {
     const len = seqState.lenSteps * TICKS_PER_STEP;
     if (steps <= 0 || len <= 0) return -1;
     const a = audioClipSettings();
-    // Tape: the take runs at the pitch's speed. WARP: at the clip's.
-    const speed = a.warp > 0 ? 1 : Math.pow(2, a.cents / 1200);
+    // Tape: the take runs at the pitch's speed. WARP: at the clip's. RATE moves both.
+    const speed = Math.pow(2, a.rate + (a.warp > 0 ? 0 : a.cents / 1200));
     if (repeat) {
         const r = repeat.len * TICKS_PER_STEP;
         let p = (Math.max(0, seqState.engineTick - repeat.tick) * speed) % r;

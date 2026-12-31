@@ -48,7 +48,7 @@ const PRESETS = [
     'ai_preview_orig', 'ai_preview_opt1', 'ai_preview_opt3', 'ai_preview_var8', 'ai_preview_scrolled', 'ai_hold_progress_50', 'ai_hold_variation_50', 'ai_hold_double_50', 'ai_hold_newclip_50',
     'cpu-movy-tracks', 'cpu-unsplit-module', 'cpu-overscale',
     'cpu-empty', 'cpu-sends', 'cpu-sends-quiet', 'cpu-master', 'cpu-frozen', 'leave_modal',
-    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_type_ext', 'track_menu_ext', 'gear_list', 'gear_online', 'gear_online_loading', 'track_menu_pads', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'audio_setup_loop', 'audio_setup_shot', 'audio_setup_hits', 'audio_shape_view', 'audio_empty',
+    'power_modal', 'stems_menu', 'stems_menu_off', 'stems_menu_rec', 'stems_menu_armed', 'stems_export', 'stems_saving', 'track_menu', 'track_menu_unfreeze', 'track_menu_type', 'track_menu_type_ext', 'track_menu_ext', 'gear_list', 'gear_online', 'gear_online_loading', 'track_menu_pads', 'track_menu_pressure', 'sound_list', 'frozen_view', 'frozen_view_cut', 'freezing_view', 'freeze_big_toast', 'audio_view', 'audio_clip_view', 'audio_steps_view', 'audio_shape_loop', 'audio_shape_keys', 'audio_shape_view', 'audio_empty',
     'line_screen', 'line_tied', 'line_hop', 'line_write', 'line_empty', 'line_far', 'capture_select', 'capture_fixed', 'undo_toast', 'redo_toast',
     'undo_empty', 'undo_unavailable', 'clip-undo-toast', 'track_volume_unity',
     'track_volume_quiet', 'track_volume_min', 'track_volume_max', 'master_volume',
@@ -111,7 +111,7 @@ const BASE = {
                                                                             lfo_chain: 'test8',         lfo_assign_toast: 'test8',
     leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', track_menu_type_ext: 'test8', track_menu_ext: 'test8', gear_list: 'test8', gear_online: 'test8', gear_online_loading: 'test8', track_menu_pads: 'test8', track_menu_pressure: 'test8', sound_list: 'test8', macro_ranges: 'test8', macro_list_add: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
     line_screen: 'test8', line_tied: 'test8', line_hop: 'test8', line_write: 'test8', line_empty: 'test8', line_far: 'test8',
-    audio_setup_loop: 'test8', audio_setup_shot: 'test8', audio_setup_hits: 'test8', audio_shape_view: 'test8', audio_empty: 'test8',
+    audio_shape_loop: 'test8', audio_shape_keys: 'test8', audio_shape_view: 'test8', audio_empty: 'test8',
     chain_row: 'test8', chain_row_empty: 'test8', chain_row_step: 'test8', chain_row_audio: 'test8', chain_row_long: 'test8', chain_row_master: 'test8', chain_row_master_end: 'test8',
     count_in_4: 'test8', count_in_1: 'test8', count_in_wait: 'test8', slot_icons: 'test8',
     master_volume: 'test8',
@@ -223,7 +223,6 @@ const { renderFrozenView } = await import('../dist/esm/renderer/frozen-view.js')
 const { drawFreezeToast } = await import('../dist/esm/renderer/freeze-toast-view.js');
 const { paintPlayheadColumn } = await import('../dist/esm/renderer/playhead-column.js');
 const frozenVmMod = await import('../dist/esm/seq/frozen-view-vm.js');
-const { PLAY_CELLS } = await import('../dist/esm/seq/audio-cells.js');
 const freeze = await import('../dist/esm/seq/freeze.js');
 const { buildCpuPageVM }  = await import('../dist/esm/seq/cpu-page-vm.js');
 const { buildFlagsPageVM } = await import('../dist/esm/seq/flags-page-vm.js');
@@ -934,9 +933,8 @@ function applyView(preset) {
         case 'audio_view':
         case 'audio_clip_view':
         case 'audio_steps_view':
-        case 'audio_setup_loop':
-        case 'audio_setup_shot':
-        case 'audio_setup_hits':
+        case 'audio_shape_loop':
+        case 'audio_shape_keys':
         case 'audio_shape_view':
         case 'audio_empty': {
             const cols = Array.from({ length: 128 }, (_, x) => {
@@ -946,24 +944,21 @@ function applyView(preset) {
             /* X9 / X15: a STEPS clip with a slice pad held — its marks, the
              * slice inverted, its name in the header. */
             const base = { tab: '5', slot: 2, slotCount: 7, cols, empty: false, region: [32, 64] };
-            const play = (o = {}) => [['GAIN', '-3.0'], ['PITCH', '+2'], ['REV', 'OFF'], ['START', '2.1.1'], ['LEN', '1.0.0'], ['LOOP', '-']]
-                .map(([name, value]) => ({ name, value: o[name] ?? value, lit: o.lit === name, lock: name in o }));
-            base.cellsAt = PLAY_CELLS;
-            const opened = (slot) => ({ slot, slotCount: 3, cellsAt: undefined });   // its three pages, not the chain's places
-            const setup = (mode, warp, grain, sens) => [['MODE', mode], ['WARP', warp], ['GRAIN', grain], ['SENS', sens]]
-                .map(([name, value]) => ({ name, value, lit: false, lock: false }));
+            const cells = (rest) => (o = {}) => rest.map(([name, value]) => ({ name, value: o[name] ?? value, lit: o.lit === name, lock: !o.set && name in o }));
+            const play = cells([['PITCH', '+2'], ['START', '2.1.1'], ['LEN', '1.0.0'], ['RATE', '1X'], ['RTRG', 'OFF'], ['RTIM', '1/16'], ['GAIN', '-3.0'], ['CUT', 'OFF']]);
+            const shape = cells([['SLICES', '-'], ['SIZE', '-'], ['WARP', 'OFF'], ['GRAIN', '60 MS'], ['TYPE', 'OFF'], ['RESO', '20%'], ['ENV', '0%'], ['DEC', '55 MS']]);
+            const opened = { slot: 1, slotCount: 2 };   // its two pages, not the chain's places
             const vm = {
                 audio_view:       { ...base, title: 'PLAY', name: 'LOOP', cells: play() },
                 audio_clip_view:  { ...base, title: 'PLAY', name: 'LOOP', cells: play({ lit: 'START' }) },
+                /* A step held: its locks, and START and LEN as parts of its slice. */
                 audio_steps_view: { ...base, title: 'PLAY', name: 'SLICE 6', region: [0, 128], marks: Array.from({ length: 16 }, (_, i) => i * 8),
-                                    hilite: [40, 48], cells: play({ PITCH: '+12', REV: 'ON', LOOP: 'ON' }) },
-                audio_setup_loop: { ...base, ...opened(1), title: 'SETUP', name: 'LOOP', cells: setup('LOOP', 'TEXT', '80 MS', '-') },
-                audio_setup_shot: { ...base, ...opened(1), title: 'SETUP', name: 'ONE-SHOT', cells: setup('SHOT', 'OFF', '-', '-') },
-                audio_setup_hits: { ...base, ...opened(1), title: 'SETUP', name: 'HITS', region: [0, 128], marks: [0, 32, 40, 64, 96],
-                                    cells: setup('HITS', 'BEATS', '-', '5') },
-                audio_shape_view: { ...base, ...opened(2), title: 'SHAPE', name: '-100%', region: [0, 128],
-                                    cells: [['SIZE', '500'], ['TYPE', 'OFF'], ['CUT', '9.9K'], ['RESO', '100%'], ['ENV', '-100'], ['DEC', '950']]
-                                        .map(([name, value], i) => ({ name, value, lit: i === 4, lock: i === 0 || i === 2 })) },
+                                    hilite: [40, 48], cells: play({ PITCH: '+12', START: '25%', RATE: '-1X', RTRG: '4', RTIM: '1/32' })
+                                        .map((c) => (c.name === 'LEN' ? { ...c, value: '100%' } : c)) },
+                audio_shape_loop: { ...base, ...opened, title: 'SHAPE', name: 'LOOP', cells: shape({ set: 1, lit: 'WARP', WARP: 'TEXT', GRAIN: '80 MS' }) },
+                audio_shape_keys: { ...base, ...opened, title: 'SHAPE', name: 'KEYS', cells: shape({ set: 1, SIZE: '120 MS' }) },
+                audio_shape_view: { ...base, ...opened, title: 'SHAPE', name: 'SLICE', region: [0, 128], marks: [0, 32, 40, 64, 96],
+                                    cells: shape({ set: 1, lit: 'SLICES', SLICES: 'HITS 5', SIZE: 'FULL', WARP: '-', GRAIN: '-', TYPE: 'LP', RESO: '35%', ENV: '+40%', DEC: '126 MS' }) },
                 audio_empty:      { ...base, title: 'PLAY', name: 'LOOP', cols: cols.map(() => -1), empty: true, region: undefined,
                                     cells: play().map((c) => ({ ...c, value: '-' })) },
             }[preset];

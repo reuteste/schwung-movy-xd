@@ -4,15 +4,17 @@
  *   left 4×4       16 slices of the take. Press: the region starts there and
  *                  keeps its length. Hold one, press another: it runs from
  *                  the first to the second.
- *   right, top     MODE: LOOP, ONE-SHOT, STEPS, HITS, each its own colour,
- *                  bright on the clip's mode.
+ *   right, top     MODE: LOOP, KEYS, SLICE, each its own colour, bright on
+ *                  the clip's mode. The fourth, HITS, is lit while a SLICE
+ *                  clip is cut at the hits, and switches between those and
+ *                  16 equal slices; from another mode it goes there.
  *   right, 2nd     ÷2 ×2 the region's length (Shift: ÷4 ×4), WHOLE (the
  *                  whole take), REVERSE.
  *   right, bottom  the lane pads: hold one, the clip loops that eighth of
  *                  the region, and plays on where it would have been when let
  *                  go (audio-jump-pads.ts, recorded with Rec, R5 G2).
  *
- * STEPS (R5 F) and ONE-SHOT (G1) clips: the slices and the lane pads are
+ * SLICE (R5 F) and KEYS (G1) clips: the slices and the lane pads are
  * audio-steps-pads.ts's (slices or keys, note repeat). LOOP (G2): a slice
  * pad is a jump note while notes are entered (audio-jump-pads.ts).
  *
@@ -24,8 +26,8 @@ import { appState } from '../app/state.js';
 import { trackIsAudio } from '../track/track-type.js';
 import { undoableEdit } from '../undo/edit.js';
 import { audioTakeSteps } from './audio-clip-page.js';
-import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, audioSetField, audioSetRegion, MODES } from './audio-clip-state.js';
-import { FN_LONGER, FN_REVERSE, FN_SHORTER, FN_WHOLE, fnOf, laneOf, modeOf, sliceOf } from './audio-pad-grid.js';
+import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, audioSetField, audioSetMode, audioSetRegion, audioSetSlices, MODES } from './audio-clip-state.js';
+import { FN_LONGER, FN_REVERSE, FN_SHORTER, FN_WHOLE, fnOf, laneOf, modeOf, PAD_HITS, sliceOf } from './audio-pad-grid.js';
 import { audioJumpHeld, audioJumpPadEvent, audioJumpPlace, resetAudioJumpPads } from './audio-jump-pads.js';
 import { audioStepsHolds, audioStepsPadColor, audioStepsPadEvent, resetAudioStepsPads, SLICE_PITCH } from './audio-steps-pads.js';
 import { audioTakePos, setAudioRepeat } from './audio-view.js';
@@ -48,7 +50,7 @@ let planned: { start: number; len: number; step: number } | null = null;
 /* Pad colours (the pads' palette, not the buttons' brightness). One colour
  * a job (X10): a mode its own, length light grey, a switch bright when on. */
 export const PAD = {
-    /* [selected, not]: LOOP Purple, ONE-SHOT Bright Yellow, STEPS Azure Blue,
+    /* [selected, not]: LOOP Purple, KEYS Bright Yellow, SLICE Azure Blue,
      * HITS Bright Orange, each with its very dark partner. No green and no red:
      * those say playing and recording. */
     mode: [[22, 108], [8, 80], [16, 96], [3, 70]],
@@ -102,7 +104,7 @@ export function audioPadEvent(i: number, on: boolean, vel = 100): boolean {
     const { steps, oneshot } = audioClipSettings();
     /* Delete + a pad is the pad's gesture, never the clip's delete: a slice,
      * key or jump place loses its notes, any other pad does nothing (one past
-     * a HITS clip's last slice too). */
+     * the last slice of a clip cut at its hits too). */
     if (deleteActive()) {
         markDeleteActed();
         if (!(steps || oneshot) || slice < 0) {
@@ -127,7 +129,10 @@ export function audioPadEvent(i: number, on: boolean, vel = 100): boolean {
             region(t, 'SLICE', Math.round(slice * size), len, take);
         }
     } else if (mode >= 0) {
-        if (mode !== audioClipMode()) onNextStep(t, () => undoableEdit(MODES[mode], 'T' + (t + 1), () => audioSetField(t, 3, mode)));
+        if (mode === PAD_HITS) {
+            const { hits, sens } = audioClipSettings();
+            onNextStep(t, () => undoableEdit('SLICES', 'T' + (t + 1), () => audioSetSlices(t, hits ? 0 : sens)));
+        } else if (mode !== audioClipMode()) onNextStep(t, () => undoableEdit(MODES[mode], 'T' + (t + 1), () => audioSetMode(t, mode)));
     } else if (fn >= 0) {
         const f = appState.shiftHeld ? 4 : 2;
         if (fn === FN_SHORTER) region(t, 'LOOP /' + f, start, Math.max(1, Math.round(len / f)), take);
@@ -160,7 +165,7 @@ export function audioPadColor(i: number, track: number): number {
     const lit = trackColor(track), dim = trackColorDim(track);
     const a = audioClipSettings();
     const mode = modeOf(i), fn = fnOf(i);
-    if (mode >= 0) return PAD.mode[mode][mode === audioClipMode() ? 0 : 1];
+    if (mode >= 0) return PAD.mode[mode][(mode === PAD_HITS ? a.hits : mode === audioClipMode()) ? 0 : 1];
     if (fn >= 0) return fn === FN_REVERSE ? PAD.reverse[+a.reverse] : PAD.length;
     if (a.steps || a.oneshot) return audioStepsPadColor(track, i);
     const slice = sliceOf(i);

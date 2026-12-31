@@ -14,7 +14,8 @@ import { fileURLToPath } from 'node:url';
 import { installEnv } from '../env.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const RIG = join(REPO, 'engine/target/release/examples/ui_rig');
+/* KIT_RIG: another version's engine, to compare the two. */
+const RIG = process.env.KIT_RIG ?? join(REPO, 'engine/target/release/examples/ui_rig');
 const ESM = join(REPO, 'dist/esm');
 
 // ── the clock ───────────────────────────────────────────────────────────────
@@ -174,7 +175,12 @@ export const cc = (n, v) => midi(0xB0, n, v);
 export const note = (n, on, v = 100) => midi(on ? 0x90 : 0x80, n, on ? v : 0);
 export const CC = { shift: 49, session: 50, back: 51, undo: 56, loop: 58, copy: 60, left: 62, right: 63, play: 85, rec: 86, del: 119, tracks: [43, 42, 41, 40] };
 export const PAD = { slice: (n) => 68 + (n >> 2) * 8 + (n & 3), lane: (n) => 68 + (1 - (n >> 2)) * 8 + 4 + (n & 3), fn: (n) => 88 + n, mode: (n) => 96 + n, clip: (n) => 92 + n };
+/* What a clip's notes do: the engine's four, SLICE being two of them. */
 export const MODE = { loop: 0, oneShot: 1, steps: 2, hits: 3 };
+export const modeNow = () => { const c = clip.audioClipSettings(); return c.steps ? 2 + c.hits : +c.oneshot; };
+/** The knobs by name, on the page they stand on. */
+export const PLAY = { pitch: 0, start: 1, len: 2, rate: 3, rtrg: 4, rtim: 5, gain: 6, cut: 7 };
+export const SHAPE = { slices: 0, size: 1, warp: 2, grain: 3, type: 4, reso: 5, env: 6, dec: 7 };
 export const stepKey = (n) => 16 + n;
 export function tapCc(n, t = 3) { cc(n, 127); run(t); cc(n, 0); run(4); }
 export function tapNote(n, t = 5) { note(n, true); run(t); note(n, false); run(4); }
@@ -182,7 +188,13 @@ export function holding(n, body) { note(n, true); run(4); body(); note(n, false)
 export function holdingCc(n, body) { cc(n, 127); run(3); body(); cc(n, 0); run(4); }
 export const tapSlice = (n, t) => tapNote(PAD.slice(n), t);
 export const tapStep = (n, t) => tapNote(stepKey(n), t);
-export function setMode(m) { tapNote(PAD.mode(m)); if (seqState.playing) run(12); }
+/** By the pads: SLICE, and the pad HITS where it is cut the other way. */
+export function setMode(m) {
+    const press = (n) => { tapNote(PAD.mode(n)); if (seqState.playing) run(12); };
+    if (m < 2) { press(m); return; }
+    if (modeNow() < 2) press(m);
+    if (modeNow() !== m) press(3);
+}
 /** Knob `k`: `n` detents of `d`, touched as a hand would. */
 export function turn(k, d, n = 1) {
     note(k, true, 127); run(2);

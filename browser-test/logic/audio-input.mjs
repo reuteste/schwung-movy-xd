@@ -34,8 +34,8 @@ _log('\nTest: the track menu sets INPUT, IN GAIN and MONITOR, one undo step each
         tt.setTrackType(2, 'audio');
         menu.openTrackMenu(2);
         const vm = menu.buildTrackMenuVM();
-        eq('an audio track has three more', vm.rows.slice(5).map((r) => r.name + ' ' + r.value).join(', '),
-           'INPUT STEREO, IN GAIN 0 DB, MONITOR AUTO');
+        eq('an audio track has four more', vm.rows.slice(5).map((r) => r.name + ' ' + r.value).join(', '),
+           'INPUT STEREO, IN GAIN 0 DB, MONITOR AUTO, MODE -');
         for (let i = 0; i < 3; i++) menu.trackMenuJog(1);
         eq('INPUT below LOAD SOUND', menu.trackMenuRow(), rows.ROW_INPUT);
         menu.trackMenuClick(''); menu.trackMenuJog(1);

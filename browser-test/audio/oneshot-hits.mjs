@@ -1,11 +1,11 @@
-/* ONE-SHOT, as one hit and as a keyboard; HITS, cut where the hits are. */
+/* KEYS, as one hit and as a keyboard; SLICE cut where the hits are. */
 import * as k from './kit.mjs';
 const { check, CC, PAD, MODE, seq, listen, pattern } = k;
 k.boot();
 const ALL = seq(0, 16);
 
 k.fresh(1, MODE.oneShot);
-check('ONE-SHOT without notes plays the part once', listen(2), [...ALL, ...new Array(16).fill(-1)]);
+check('KEYS without notes plays the part once', listen(2), [...ALL, ...new Array(16).fill(-1)]);
 k.tapNote(PAD.fn(0));
 check('half of it, once', listen(1), [...seq(0, 8), ...new Array(8).fill(-1)]);
 

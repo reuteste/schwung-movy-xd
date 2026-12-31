@@ -32,7 +32,7 @@ Movy XD is made from Movy 0.38.1 and keeps everything it does. This is what it a
 <td width="50%" valign="top"><img src="manual/images/new/slices.gif" width="100%" alt="Steps play slices of a drum loop, one after the other"><br><b>Slices on steps</b><br>Cut a recording into 16 equal parts, or where its hits are. Every step plays its own slice, with its own pitch, gain and direction.<br><i>In Movy: no slices.</i></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="manual/images/new/shape.gif" width="100%" alt="LOOP is switched on, SIZE goes down to 1 ms, then a low-pass filter closes"><br><b>Slices that loop</b><br>Turn on <code>LOOP</code>, and a slice goes round while you hold its pad. <code>SIZE</code> makes it shorter, down to one millisecond. A filter can follow the loudness.<br><i>In Movy: no slices.</i></td>
+<td width="50%" valign="top"><img src="manual/images/new/shape.gif" width="100%" alt="RTRG makes a slice strike four times in 1/32, SIZE makes it shorter, then a filter closes"><br><b>Slices that repeat</b><br><code>RTRG</code> strikes a slice up to eight times, or for as long as you hold its pad, and <code>RTIM</code> sets how fast. With <code>SIZE</code> it gets as short as one millisecond, and a filter can follow its loudness.<br><i>In Movy: no slices.</i></td>
 <td width="50%" valign="top"><img src="manual/images/new/types.gif" width="100%" alt="The track types in a list, with a dim preview on the pads"><br><b>Track types</b><br>Make any track a keyboard, drums, a one-note synth, audio or external gear. The pads show it before you choose.<br><i>In Movy: the synth alone decides what the track is.</i></td>
 </tr>
 <tr>

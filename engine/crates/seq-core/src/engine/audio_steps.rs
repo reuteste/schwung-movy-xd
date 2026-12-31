@@ -85,6 +85,13 @@ pub struct Steps {
     clock_end: f64,
 }
 
+impl Steps {
+    /// The length of the last block, in ticks at the tempo.
+    pub(super) fn block(&self) -> f64 {
+        self.now - self.prev
+    }
+}
+
 #[cfg(test)]
 impl Steps {
     /// When track `t`'s last hit began, on the hit clock.
@@ -274,24 +281,47 @@ impl Engine {
         } else {
             (a.speed() * ((h.note as f64 - ROOT as f64) / 12.0).exp2(), rl * tps, r0 * tps)
         };
+        /* A step's START and LEN: a part of the slice or the region. */
+        let (p0, size) = h.locks.part(size, a.reverse);
+        let s0 = s0 + p0;
         let cut = a.size_ms().map_or(f64::MAX, |ms| ms as f64 / 1000.0 * self.ticks_per_second());
-        let looped = a.looped && !h.once;
+        let strikes = a.strikes((size / speed).min(cut) / k).filter(|r| !(h.once && r.count == f64::MAX));
+        let looped = a.looped && !h.once && strikes.is_none();
         /* What goes round: the start of the slice, as long as SIZE lets it
          * sound; backwards that is its end. */
         let part = if looped { (cut * speed).max(MIN_LOOP * self.ticks_per_second()).min(size) } else { size };
         let gate = h.gate.unwrap_or(f64::MAX);
-        let end = h.at + match (looped, a.steps && !h.pad) {
-            // A slice on a step plays out like one tapped on a pad, and goes
-            // round once at least.
-            (false, true) => (size / speed).min(cut),
-            (true, true) => gate.max(part / speed),
-            (true, false) => gate,
-            (false, false) => gate.min(size / speed).min(cut),
+        /* RTRG: each strike is the hit again, and the time counts from it. */
+        let (at, next, held) = match strikes {
+            Some(r) => {
+                let every = r.every * k;
+                let held = r.count == f64::MAX;
+                let stop = match (a.steps && !h.pad, held) {
+                    (true, false) => f64::MAX,
+                    (true, true) => gate.max(every),
+                    (false, _) => gate,
+                };
+                // One that would begin where the gate ends does not.
+                let w = r.at((s.now - h.at).min(stop * (1.0 - 1e-9)).max(0.0) / k);
+                (h.at + w.from * k, if w.last { f64::MAX } else { every }, held.then_some(every))
+            }
+            None => (h.at, f64::MAX, None),
         };
+        let gate_end = h.at + gate;
+        let out = at + (size / speed).min(cut);
+        let end = match (looped, a.steps && !h.pad) {
+            // A slice on a step plays out like one tapped on a pad, and goes
+            // round, or strikes, once at least.
+            (false, true) => out.min(held.map_or(f64::MAX, |every| h.at + gate.max(every))),
+            (true, true) => h.at + gate.max(part / speed),
+            (true, false) => gate_end,
+            (false, false) => out.min(gate_end),
+        }
+        .min(at + next);
         if end <= s.prev {
             return None;
         }
-        let e = (s.now - h.at).max(0.0) * speed;
+        let e = (s.now - at).max(0.0) * speed;
         let w0 = if a.reverse { s0 + size - part } else { s0 };
         Some(AudioPlay {
             take: c.audio_take,
@@ -304,7 +334,7 @@ impl Engine {
             flux: a.flux,
             filter: a.filter,
             looped,
-            jumped: (h.at >= s.prev).then_some(s.now - h.at),
+            jumped: (at >= s.prev).then_some(s.now - at),
             ends: (end <= s.now).then_some(s.now - end),
         })
     }

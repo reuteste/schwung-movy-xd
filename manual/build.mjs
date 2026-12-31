@@ -19,7 +19,7 @@ const gif = (n, alt) => {
 /* what stands on the pads, rows from the top */
 const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], rows = (f) => [3, 2, 1, 0].map((r) => Array.from({ length: 8 }, (_, c) => f(r, c)));
 const MINOR = [9, 11, 0, 2, 4, 5, 7], inKey = (d) => NOTE[MINOR[d % 7]], WHITE = [0, 2, 4, 5, 7, 9, 11, 12], BLACK = [, 1, 3, , 6, 8, 10], clips = (n) => rows((r) => n(r)), none = (n) => Array(n).fill('');
-const KIT = (r, c) => c < 4 ? '' + (r * 4 + c + 1) : '', RIGHT = ['1/4', '1/8', '1/16', '1/32'], TRIPLETS = ['1/4T', '1/8T', '1/16T', '1/32T'], MODES = ['LOOP', 'ONE', 'STEPS', 'HITS'], CUTS = ['&divide;2', '&times;2', 'ALL', 'REV'];
+const KIT = (r, c) => c < 4 ? '' + (r * 4 + c + 1) : '', RIGHT = ['1/4', '1/8', '1/16', '1/32'], TRIPLETS = ['1/4T', '1/8T', '1/16T', '1/32T'], MODES = ['LOOP', 'KEYS', 'SLICE', 'HITS'], CUTS = ['&divide;2', '&times;2', 'ALL', 'REV'];
 const LABELS = {
     keys: rows((r, c) => NOTE[(57 + r * 5 + c - 3) % 12]), piano: rows((r, c) => r & 1 ? (BLACK[c] === undefined ? '' : NOTE[(9 + BLACK[c]) % 12]) : NOTE[(9 + WHITE[c]) % 12]),
     'in key': rows((r, c) => inKey(r * 3 + c)), inline: rows((r, c) => inKey(c)),

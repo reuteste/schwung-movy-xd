@@ -70,7 +70,7 @@ check('and it plays so', listen(1), pattern(1, [[3, 6], [11, 9]]));
 /* A lock on a step. Two bars: a slice lasts two sixteenths, one when pitched. */
 k.fresh(2, MODE.steps);
 k.tapSlice(6); k.tapStep(3); k.tapStep(11);
-k.holding(k.stepKey(3), () => { k.run(10); k.turn(1, 1, 12); });
+k.holding(k.stepKey(3), () => { k.run(10); k.turn(k.PLAY.pitch, 1, 12); });
 {
     const l = listen(2), up = listen(2, { shift: 12 });
     check('PITCH locked on a step: an octave up there', up[3], 6);
@@ -117,11 +117,11 @@ check('recorded slices land on their steps', k.notes(), '4:43 10:37');
     const step = () => { listen(1); return sounding(); };
     check('a tap on the pad plays the whole slice, a quarter', near(pad, 500), true);
     check('and so does its step', near(step(), pad), true);
-    k.openPages(); k.turn(5, 1, 1);
-    check('with LOOP on not less', near(step(), pad), true);
-    k.turn(5, -1, 1); k.jog(2); k.turn(0, -1, 5);
+    k.openPages(); k.turn(k.PLAY.rtrg, 1, 8);
+    check('with RTRG at HOLD not less', near(step(), pad), true);
+    k.turn(k.PLAY.rtrg, -1, 8); k.jog(1); k.turn(k.SHAPE.size, -1, 5);
     check('SIZE makes it shorter: 200 ms', near(step(), 200), true);
-    k.turn(0, 1, 5); k.jog(-2);
+    k.turn(k.SHAPE.size, 1, 5); k.jog(-1);
 
     k.clearHeard(); k.play(); k.fromTheTop(); k.runTo(5); k.tapCc(CC.play, 1);
     const at = k.heard.length; k.run(80);
