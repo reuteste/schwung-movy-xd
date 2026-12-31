@@ -27,8 +27,10 @@ export function convert(root, opts = {}) {
     const all = [];
     for (const m of mods) {
         const midi = kid(m, 'midi'), comp = kid(m, 'component');
-        const none = !midi || Math.trunc(parseFloat(midi.attr.midiMessageType ?? '9')) === 9;
         const changed = isSet(m.attr.luaModulatorValueChange) && m.attr.luaModulatorValueChange;
+        const kind = midi ? Math.trunc(parseFloat(midi.attr.midiMessageType ?? '9')) : 9;
+        /* An empty SysEx sends nothing: the script does, as with "None". */
+        const none = kind === 9 || (kind === 5 && changed && !(midi.attr.midiMessageSysExFormula ?? '').trim());
         if (none && !changed) continue; // a picture, a text, a group
         const label = clean(comp.attr.componentVisibleName);
         const c = { mod: m, comp, name: [label, clean(m.attr.name)].find((s) => !unnamed(s)) ?? clean(m.attr.name) };

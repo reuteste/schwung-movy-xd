@@ -22,6 +22,13 @@ ${mod('Bender', { midiMessageType: 8 })}
 ${mod('Picture', { midiMessageType: 9 }, { uiType: 'uiImageSlider' })}
 </panel>`;
 
+/* Two controls with an empty SysEx: a script sends for the first, nothing for the second. */
+const SCRIPTED = `<?xml version="1.0"?><!-- made up --><panel name="Scripted">
+<luaMethod${attrs({ luaMethodName: 'sendDepth', luaMethodCode: 'sendDepth = function(mod, value)\n    panel:sendMidiMessageNow(CtrlrMidiMessage({0xB0, 20, value}))\nend' })}/>
+${mod('Depth', { midiMessageType: 5, midiMessageSysExFormula: '' }, {}, { luaModulatorValueChange: 'sendDepth' })}
+${mod('Nothing', { midiMessageType: 5, midiMessageSysExFormula: '' })}
+</panel>`;
+
 export async function run() {
 
 _log('\nlogic: Ctrlr panels to gear files');
@@ -39,4 +46,14 @@ eq('with its range', all.TUNE?.max, 200);
 eq('SysEx, on the channel the track is set to', all.LEVEL?.syx, 'F0 42 3y 03 41 0F xx F7');
 eq('the file is JSON and reads back the same', JSON.stringify(JSON.parse(write(r.gear)).pages), JSON.stringify(r.gear.pages));
 ok('the report says all of it', /4/.test(report(r)) && /Bender/.test(report(r)));
+
+let s = null;
+try { s = convert(readPanel(Buffer.from(SCRIPTED))); } catch (e) {
+    if (!/needs Lua/.test(e.message)) throw e;
+    _log('  - scripts in panels: not checked, there is no Lua here');
+}
+if (s) {
+    eq('an empty SysEx whose script sends is a control', s.gear.pages.flatMap((p) => p.params).map((c) => `${c.name.toUpperCase()} ${c.midi}`).join(), 'DEPTH B0 14 xx');
+    eq('without a script it is left out', s.left.map((l) => `${l.name}: ${l.reason}`).join(), 'Nothing: its message is empty');
+}
 }
