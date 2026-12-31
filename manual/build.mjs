@@ -27,6 +27,7 @@ const LABELS = {
     build: [['INV&minus;', 'INV+', 'OPEN', 'BASS', 'SET 1', 'SET 2', 'SET 3', 'SET 4'], ['3RD', '5TH', '7TH', '9TH', '11TH', '13TH', 'SUS2', 'SUS4'], ...rows((r, c) => ['Am7', 'B&oslash;7', 'CM7', 'Dm7', 'Em7', 'FM7', 'G7', 'Am7'][c]).slice(2)],
     mono: [['&minus;12', '&minus;1', '+1', '+12', '', '', 'TURN', 'DICE'], ['ACC', 'TIE', 'SHORT', 'ROLL', '', '', '&lt;', '&gt;'], ...rows((r, c) => r & 1 ? (BLACK[c] === undefined ? '' : NOTE[(9 + BLACK[c]) % 12]) : NOTE[(9 + WHITE[c]) % 12]).slice(2)],
     drums: rows(KIT), 'drums 32': rows((r, c) => '' + (r * 4 + (c & 3) + 1 + (c > 3 ? 16 : 0))),
+    punch: [['1/4', '1/8', '1/16', '1/32', 'TRI', 'REV', 'SCAT', 'TAPE'], ['LOW', 'HIGH', 'BAND', 'G 1/8', 'G 1/16', 'BITS', 'RATE', '&minus;BASS'], ['SEND 1', 'SEND 2', 'SEND 3', 'MFX 1', 'MFX 2', 'MFX 3', 'MFX 4', 'DRY'], rows((r, c) => 'M' + (c + 1))[3]],
     session: rows((r, c) => '' + (c + 1)), mixer: rows((r, c) => 'T' + (c + 1)),
     'audio loop': rows((r, c) => c < 4 ? KIT(r, c) : r === 3 ? MODES[c - 4] : r === 2 ? CUTS[c - 4] : '&#8539; ' + (r ? c - 3 : c + 1)),
     'audio steps': rows((r, c) => c < 4 ? KIT(r, c) : [TRIPLETS, RIGHT, CUTS, MODES][r][c - 4]),

@@ -4,13 +4,17 @@
 import { backLedColor, arrowLedColor, groupArrowColor, stepRecArrowColor, sampleLedColor, captureLedColor, undoLedColor, screenButtonColor, type ButtonScreen } from './buttons.js';
 import { canRedo, canUndo } from '../undo/state.js';
 import { ANIM_NONE, ANIM_PULSE, C_BLACK, C_DARKGREY, C_GREEN, C_MUTED, C_REC_RED, C_WHITE, WHITE_BRIGHT, WHITE_DIM, WHITE_OFF, trackColor } from './colors.js';
-import {
+import { STEP_MACROS, STEP_PUNCH,
     CC_NOTE_SESSION, CC_PLAY, CC_REC, CC_SAMPLE, CC_TRACK_END, NUM_STEP_BUTTONS, PAD_MIN, STEP_NOTE_BASE,
 } from './constants.js';
 import { mainPageActive } from './main-page.js';
 import { clipPageActive } from './clip-page.js';
 import { cpuPageActive } from './cpu-page.js';
 import { masterArrows } from '../app/master-nav.js';
+import { masterPlaceOpen } from '../app/master-jump.js';
+import { MASTER_MACRO_INDEX } from '../chain/config.js';
+import { punchPaintGrid } from '../punch/punch-leds.js';
+import { punchOpen } from '../punch/punch-state.js';
 import { flagsPageActive } from './flags-page.js';
 import { appState, VIEW_MIXER, VIEW_SETS } from '../app/state.js';
 import { mixerButtonColor, mixerPaintGrid, mixerPaintRows, mixerPaintSteps } from './mixer-leds.js';
@@ -55,6 +59,7 @@ const ICON_CLIP = 2; // Shift+Step 3 opens Clip Params (Track view only)
 const ICON_CPU = 11; // Shift+Step 12 opens the CPU meter (every view)
 const ICON_FLAGS = 1; // Shift+Step 2 opens Settings (every view)
 const ICON_SETS = 0;  // Shift+Step 1 opens Sets (every view)
+const ICON_MACROS = STEP_MACROS, ICON_PUNCH = STEP_PUNCH; // Shift+Step 8 and 11 (every view)
 
 let lastLoopMode = false;
 let lastSelector = false;
@@ -127,7 +132,7 @@ function paintTransport(): void {
 /* Step-icon LEDs are CC 16..31 (the printed icons under each step), separate
  * from the step buttons' RGB LEDs at notes 16..31. They show latched feature
  * state, and — while Shift is held — the full set of combinable shortcuts. */
-interface IconCtx { shift: boolean; genStep?: number; aiVar?: boolean; metro: boolean; fullVel: boolean; mainPage?: boolean; clipPage?: boolean; cpuPage?: boolean; flagsPage?: boolean; setsPage?: boolean; session?: boolean; }
+interface IconCtx { shift: boolean; genStep?: number; aiVar?: boolean; metro: boolean; fullVel: boolean; mainPage?: boolean; clipPage?: boolean; cpuPage?: boolean; flagsPage?: boolean; setsPage?: boolean; session?: boolean; macros?: boolean; punch?: boolean; }
 
 export function stepIconColor(idx: number, c: IconCtx): number {
     const active = (idx === ICON_METRO && c.metro) || (idx === ICON_FULLVEL && c.fullVel)
@@ -136,6 +141,7 @@ export function stepIconColor(idx: number, c: IconCtx): number {
                 || (c.cpuPage && idx === ICON_CPU)
                 || (c.flagsPage && idx === ICON_FLAGS)
                 || (c.setsPage && idx === ICON_SETS)
+                || (c.macros && idx === ICON_MACROS) || (c.punch && idx === ICON_PUNCH)
                 || idx === c.genStep;   // a generator session open on this clip
     if (active) return WHITE_BRIGHT;
     // Clip Params only opens in Track view, so its icon is unavailable in Session.
@@ -146,6 +152,7 @@ export function stepIconColor(idx: number, c: IconCtx): number {
                     // Unlike Clip Params the meter is available in Session view
                     // too: the chains are rendering whichever view is on screen.
                     || idx === ICON_CPU || idx === ICON_FLAGS || idx === ICON_SETS
+                    || idx === ICON_MACROS || idx === ICON_PUNCH
                     // AI variation: only where there is a clip to vary from
                     || (idx === ICON_AI_VAR && c.aiVar && !c.session))) { // shift held → available
         return WHITE_DIM;
@@ -157,6 +164,7 @@ function paintStepIcons(shift: boolean): void {
     const ctx = { shift, metro: seqState.metro, fullVel: seqState.fullVelocity,
         mainPage: mainPageActive(), clipPage: clipPageActive(), cpuPage: cpuPageActive(),
         flagsPage: flagsPageActive(), setsPage: appState.currentView === VIEW_SETS,
+        macros: masterPlaceOpen(MASTER_MACRO_INDEX), punch: punchOpen(),
         session: seqState.sessionMode, aiVar: shift, genStep: aiSessionStep() };
     for (let i = 0; i < NUM_STEP_BUTTONS; i++) {
         cachedSetButtonLED(STEP_ICON_CC_BASE + i, stepIconColor(i, ctx));
@@ -311,7 +319,9 @@ export function seqLedsTick(
         return;
     }
     if (seqState.sessionMode) {
-        if (!typePreviewShown()) sessionPaintGrid(cachedSetAnimLED, PAD_MIN);
+        if (!typePreviewShown()) {
+            if (punchOpen()) punchPaintGrid(cachedSetAnimLED); else sessionPaintGrid(cachedSetAnimLED, PAD_MIN);
+        }
         if (songSceneRowActive()) paintSceneRow(); else paintTrackSelector();
         paintTrackButtons();
         paintStepIcons(shiftHeld);

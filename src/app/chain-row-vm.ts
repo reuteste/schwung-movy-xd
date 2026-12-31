@@ -18,12 +18,13 @@ import { audioClipMode, MODES } from '../seq/audio-clip-state.js';
 import { audioTakeSteps } from '../seq/audio-clip-page.js';
 import { isFrozen } from '../seq/freeze.js';
 import { noteViewActive } from '../seq/note-view.js';
+import { punchLatchCount } from '../punch/punch-state.js';
 import { seqState } from '../seq/state.js';
 import { stepPageAvailable, stepPageState } from '../seq/step-page.js';
 import { componentPort } from '../track/registry.js';
 import { trackIsAudio } from '../track/track-type.js';
 
-const VIRTUAL: Record<string, SlotIcon> = { lfo: 'mod', 'mfx:lfo': 'mod', mix: 'mix', mastermix: 'mix', macros: 'knobs' };
+const VIRTUAL: Record<string, SlotIcon> = { lfo: 'mod', 'mfx:lfo': 'mod', mix: 'mix', mastermix: 'mix', macros: 'knobs', punch: 'pads' };
 const STEP: ChainPlace = { place: 'STEP', name: 'STEP', icon: 'steps' };
 
 /** The jog moves along a chain here. A frozen track has none: it keeps its own
@@ -77,6 +78,10 @@ export function buildChainRowVM(): ChainRowVM {
     if (audio) {
         const name = audioTakeSteps(track) > 0 ? MODES[audioClipMode()] : 'EMPTY CLIP';
         places[slots.findIndex((s) => s.componentKey === 'synth')] = { place: 'AUDIO', name, icon: 'sampler' };
+    }
+    /* An effect Shift has kept on is heard on every page: the row says so. */
+    if (master && punchLatchCount() > 0) {
+        places[slots.findIndex((s) => s.componentKey === 'punch')] = { place: 'PUNCH', name: punchLatchCount() + ' ON', icon: 'pads' };
     }
     const vm = { tab: master ? 'MASTER' : String(track + 1), places, at,
                  hints: wave ? audioHints(track, false) : hintsFor(places[at], isVirtualSlot(slots[at])) };

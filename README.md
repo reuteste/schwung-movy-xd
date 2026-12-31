@@ -41,7 +41,7 @@ Movy XD is made from Movy 0.38.1 and keeps everything it does. This is what it a
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="manual/images/new/line.gif" width="100%" alt="Pads give step 5 an accent and a roll, move step 8 up an octave, and make new notes"><br><b>Pads that shape a line</b><br>On a one-note track the upper pads set accent, tie, short and roll, move a note, or dice a new line in the same rhythm.<br><i>In Movy: all pads are keys.</i></td>
-<td width="50%" valign="top"><img src="manual/images/new/macro.gif" width="100%" alt="Knob 1 turns macro 1, then the list of its three parameters is shown"><br><b>Macros</b><br>One knob moves up to eight parameters on any tracks, each over its own range. A MIDI controller can turn it too.<br><i>In Movy: a knob moves one parameter.</i></td>
+<td width="50%" valign="top"><img src="manual/images/new/macro.gif" width="100%" alt="Two knobs of a synth are turned to add them to macro 1, then macro 1 moves both"><br><b>Macros</b><br>One knob moves up to eight parameters on any tracks. Turn a knob from one value to another, and the macro moves it between them.<br><i>In Movy: a knob moves one parameter.</i></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="manual/images/new/count.gif" width="100%" alt="The screen counts from 4 to 1, then three passes add notes to a loop of one bar"><br><b>Recordings that loop</b><br>The screen counts in. With a fixed length, the clip goes round from the start and each pass adds to it.<br><i>In Movy: only the Rec light blinks for the count-in, and a new clip grows until you stop.</i></td>
@@ -50,6 +50,10 @@ Movy XD is made from Movy 0.38.1 and keeps everything it does. This is what it a
 <tr>
 <td width="50%" valign="top"><img src="manual/images/new/stems.gif" width="100%" alt="The export of the stems runs from 0 to 100 percent"><br><b>Stems</b><br>All patterns of the Set as WAV files, with a Live Set that has them as clips, for Ableton Live and Bitwig.<br><i>In Movy: no export. Ableton Link sends the tracks to Live in real time.</i></td>
 <td width="50%" valign="top"><img src="manual/images/new/returns.gif" width="100%" alt="The levels of two send effects and the master volume are turned"><br><b>A mix page for the master</b><br>Levels of the send effects, the master volume, and a switch for each master effect. The send levels can have locks.<br><i>In Movy: no levels for the send effects.</i></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="manual/images/new/punch.gif" width="100%" alt="Pads repeat the mix in 16ths and close a filter, then the filter stays on"><br><b>Punch-in effects</b><br>The pads repeat, filter, gate or stop the whole mix while you hold them. Press harder for more.<br><i>In Movy: no effects on the pads.</i></td>
+<td width="50%"></td>
 </tr>
 </table>
 

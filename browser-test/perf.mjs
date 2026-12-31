@@ -966,6 +966,35 @@ _origLog('\nTest: chrome costs');
     check('splash fill_rect', count(() => renderLoadingView('settling', '', { step: 'modules', loaded: 3, total: 16 })), 300);
 }
 
+/* ── Test: the MACRO and PUNCH pages ─────────────────────────────────────── */
+/* Both redraw while something moves (a macro, pad pressure), and the pads' own
+ * tick runs whether or not the page is up. */
+_origLog('\nTest: macro and punch pages');
+{
+    const mv = await import('../dist/esm/renderer/macro-view.js');
+    const { drawPunchBody } = await import('../dist/esm/renderer/punch-view.js');
+    const { buildPunchVM } = await import('../dist/esm/punch/punch-contract.js');
+    const { buildMacroCells, buildMacroHeld } = await import('../dist/esm/macro/macro-contract.js');
+    const { punchTick } = await import('../dist/esm/punch/punch-state.js');
+    const { punchPaintGrid } = await import('../dist/esm/punch/punch-leds.js');
+    const mac = await import('../dist/esm/macro/macros.js');
+    for (let m = 0; m < 8; m++) {
+        for (let k = 0; k < 4; k++) mac.toggleMacroTarget(m, k * 3, { gi: 0, key: 'cutoff' + k, ioKey: 'cutoff' + k, target: 'synth',
+            value: 0, min: 0, max: 1, type: 'float', automatable: true });
+        mac.setMacroValue(m, 100);
+    }
+    const count = (f) => { fillRectCount = 0; f(); return fillRectCount; };
+    check('macro page, all mapped, fill_rect', count(() => mv.drawMacroBody(11, buildMacroCells())), 600);
+    check('macro page, one held, fill_rect', count(() => mv.drawMacroHeld(11, buildMacroHeld(0))), 500);
+    check('punch page fill_rect', count(() => drawPunchBody(11, buildPunchVM())), 550);
+    const each = (n, f) => { const t = process.hrtime.bigint(); for (let i = 0; i < n; i++) f(); return Number(process.hrtime.bigint() - t) / n / 1000; };
+    each(20000, () => punchTick(() => {}, 0));
+    check('punch tick, page shut', Math.round(each(50000, () => punchTick(() => {}, 0)) * 100) / 100, 1, ' us');
+    each(2000, () => punchPaintGrid(() => {}));
+    check('punch pads, a whole grid', Math.round(each(5000, () => punchPaintGrid(() => {})) * 10) / 10, 40, ' us');
+    mac.resetMacros();
+}
+
 /* ── Summary ─────────────────────────────────────────────────────────────── */
 
 _origLog('');

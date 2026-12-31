@@ -15,3 +15,7 @@ seq-core = { path = "../seq-core" }
 [[bench]]
 name = "stem_tap"
 harness = false
+
+[[bench]]
+name = "punch"
+harness = false

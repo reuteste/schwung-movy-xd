@@ -23,7 +23,7 @@ import { isSounding } from '../keyboard/held-notes.js';
 import { buildBrowseVM, buildFileBrowseVM } from '../browser/browse-vm.js';
 import { buildClipMapVM, clipMapSig } from '../seq/clip-map-vm.js';
 import { renderClipMap } from '../renderer/clip-map-view.js';
-import { CHAIN_SLOTS, isMasterMacroSlot, isMasterMixSlot, isMixSlot, isVirtualSlot, MASTER_FX_SLOTS, CLIP_PARAMS_COMPONENT, MIXER_COMPONENT, SET_PARAMS_COMPONENT, STEP_PARAMS_COMPONENT } from '../chain/config.js';
+import { CHAIN_SLOTS, isMasterMacroSlot, isMasterMixSlot, isMasterPunchSlot, isMixSlot, isVirtualSlot, MASTER_FX_SLOTS, CLIP_PARAMS_COMPONENT, MIXER_COMPONENT, SET_PARAMS_COMPONENT, STEP_PARAMS_COMPONENT } from '../chain/config.js';
 import { drumPadLedColor } from '../keyboard/leds.js';
 import { drumNoteOfPad, drumNoteOfPhys } from '../keyboard/drum-grid.js';
 import { padVoiceSilent } from '../mixer/pad-mutes.js';
@@ -74,7 +74,10 @@ import { stepRecTick } from '../seq/step-rec-view.js';
 import { holdTick, assignActive, assignToastText } from '../lfo/assign-mode.js';
 import { macroFlush } from '../macro/macros.js';
 import { macroPageTick } from '../macro/macro-contract.js';
+import { punchOnText } from '../punch/punch-state.js';
 import { buildMacroListVM, macroListActive } from '../macro/macro-ranges.js';
+import { buildMapBarVM, mapActive, mapBarsHere, mapTick } from '../macro/map-mode.js';
+import { drawMapHeader, drawMapLine } from '../renderer/macro-view.js';
 import { jogHintTick, jogHintVisible, jogRowVisible } from './jog-hint.js';
 import { audioHints, buildChainRowVM, chainRowHere, forgetChainRow } from './chain-row-vm.js';
 import { renderChainRow } from '../renderer/chain-row.js';
@@ -752,7 +755,9 @@ function tickBody(): void {
     if (seqState.sessionMode && isMasterMixSlot(appState.masterChainIndex)
         && busMeterDue(Date.now(), seqState.busMeter)) appState.dirty = true;
     masterVolumeFlush(Date.now());
-    if (macroFlush() && seqState.sessionMode && isMasterMacroSlot(appState.masterChainIndex)) appState.dirty = true;
+    if (macroFlush() && seqState.sessionMode
+        && (isMasterMacroSlot(appState.masterChainIndex) || isMasterPunchSlot(appState.masterChainIndex))) appState.dirty = true;
+    mapTick(Date.now());
     macroPageTick(MASTER_PAGE_TRACK);
     soundTick();
     soundListTick(textEntryActive());
@@ -967,7 +972,10 @@ function tickBody(): void {
                  * master slot's own params reads the wrong module's (measured:
                  * `module=plaits` while the master slot held `4k-eq`). */
                 noteRendered(vm);
-                const chrome = schwungChromeFor(drawnPageOwner, schwungBody, true);
+                /* MACRO and PUNCH are one page each, named after the place already. */
+                const own = isMasterPunchSlot(mIdx) ? punchOnText() : isMasterMacroSlot(mIdx) ? '' : null;
+                const page = schwungChromeFor(drawnPageOwner, schwungBody, true);
+                const chrome = page && own !== null ? { ...page, pageLabel: own } : page;
                 renderKnobsView(vm, moduleJogHint(), 'MASTER',
                                 paramBodyFor(drawnPageOwner, schwungBody, lastAutoView),
                                 schwungBankFor(drawnPageOwner, schwungBody), chrome, isVirtualSlot(MASTER_FX_SLOTS[mIdx]));
@@ -1138,6 +1146,11 @@ function tickBody(): void {
         const stemsView = stemsExportView();
         viewCovered = !!vol || quantOverlayActive() || undoToastActive() || leaveModalActive() || !!stemsView || stemsMenuActive()
             || trackMenuActive() || soundListActive() || macroListActive() || freezeToast >= 0;
+        if (mapActive() && mapBarsHere()) {
+            const bar = buildMapBarVM((seqState.sessionMode ? masterModel : activeModel)?.getModuleName() ?? '');
+            drawMapHeader(bar);
+            if (!chainRow) { drawMapLine(bar.text); jogToastShown = true; }
+        }
         if (assignActive()) { drawActionToast(assignToastText()); jogToastShown = true; }
         if (toastShowing) drawSeqToast();
         if (headerShowing) drawSeqHeader();

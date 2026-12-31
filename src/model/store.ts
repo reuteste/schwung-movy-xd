@@ -23,6 +23,8 @@ export interface KnobParamInfo {
      * an automation lane's bind needs to write the form the module speaks. */
     options?: string[];
     wiresNames?: boolean;
+    /* What the module calls it, where it says. */
+    label?: string;
 }
 
 /* The key movy uses to read/write/automate a param. For a pad-scoped drum param

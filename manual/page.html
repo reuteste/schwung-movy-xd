@@ -341,15 +341,18 @@ Jog wheel | In `LFO`, turn the **jog wheel** | Changes between LFO 1 and LFO 2.
 </div><div class="stackd">{{screen page_lfo | An LFO with its wave}}{{screen assign | A knob is held: LFO 1 is offered}}</div></div>
 <h3 id="macros">Macros</h3>
 <div class="two"><div>
-<p>A macro is one knob for up to eight parameters, on any tracks and on the master effects. The Set has eight of them, on the last page of the <a href="#master">master chain</a>, `MACRO`. To fill one, hold a parameter's knob for a second and choose `MACRO 1` to `8`.</p>
+<p>A macro is one knob for up to eight parameters, on any tracks and on the master effects. The Set has eight of them, in the place `MACRO` of the <a href="#master">master chain</a>. Under the name of each one you see how far it is turned and which tracks it works on, `M` being the master effects. While you turn one, the screen lists its parameters and their values.</p>
 {{do
-Jog wheel | On `MACRO`, hold a **knob**, click the **jog wheel** | Shows what the macro moves. Turn the **jog wheel** to choose a parameter.
+Shift | **Shift** + **step 8** | Opens the macros. The same press goes back.
+Jog wheel | On `MACRO`, hold a **knob**, click the **jog wheel** | Opens the list of what the macro moves. Turn the **jog wheel** to choose a parameter.
+Jog wheel | In the list of a macro, click `ADD KNOBS` | Go to any page of any track and turn the knobs that the macro should move. The macro moves each of them from where it was to where you let it go. Turn one again to change that. **Shift** + **step 8** ends it.
+Jog wheel | In the list of a macro, click `NAME` | Gives the macro a name. Without one it is called after its first parameter.
 Knobs | In the list of a macro, turn **knob 1** / **knob 2** | Where the parameter stands when the macro is at 0, and at its end. Set the start above the end, and it moves the other way.
 Delete | In the list of a macro, **Delete** | Takes the parameter off the macro.
 Knobs | On `MACRO`, hold a **knob**, move a knob of your MIDI controller | The controller now moves this macro. At first the eight macros listen to CC 20 to 27.
 }}
-<p>Turning a macro is not recorded.</p>
-</div><div class="stackd">{{screen page_macro | The eight macros}}{{screen macro_ranges | What a macro moves, and how far}}</div></div>
+<p>To add a single knob without leaving its page, hold it for a second and choose `MACRO 1` to `8`. Turning a macro is not recorded.</p>
+</div><div class="stackd">{{screen page_macro | The macros with their names. The first one works on tracks 1 and 3 and on the master effects.}}{{screen page_macro_held | The first macro is turned}}{{screen macro_ranges | What a macro moves, and how far}}</div></div>
 </div></section>
 
 <section id="recording"><div class="in"><h2>Recording</h2>
@@ -468,10 +471,22 @@ Track buttons | In the mixer, press a **track button** | Launches this row on al
 <h3 id="master">Master chain</h3>
 <div class="two"><div>
 <p>Press **Note/Session** and turn the **jog wheel**. The places are used like those of a track.</p>
-<dl class="knobs"><dt>SEND 1&ndash;3</dt><dd>Effects that all tracks share, such as a reverb. Turn up `SEND1` on the `MIX` page of a track to use the first.</dd><dt>MFX 1&ndash;4</dt><dd>Effects for the whole mix</dd><dt>LFO</dt><dd>Two <a href="#lfos">LFOs</a> for these four effects</dd><dt>MIX</dt><dd>How loud the send effects come back, the master volume, and a switch for each master effect</dd><dt>MACRO</dt><dd>The eight <a href="#macros">macros</a></dd></dl>
+<dl class="knobs"><dt>SEND 1&ndash;3</dt><dd>Effects that all tracks share, such as a reverb. Turn up `SEND1` on the `MIX` page of a track to use the first.</dd><dt>MFX 1&ndash;4</dt><dd>Effects for the whole mix</dd><dt>LFO</dt><dd>Two <a href="#lfos">LFOs</a> for these four effects</dd><dt>MIX</dt><dd>How loud the send effects come back, the master volume, and a switch for each master effect</dd><dt>MACRO</dt><dd>The eight <a href="#macros">macros</a></dd><dt>PUNCH</dt><dd><a href="#punch">Effects on the pads</a></dd></dl>
 <p style="margin-top:18px">In Simian and DR32 every voice has its own `Send A` and `Send B`, which go to the first two send effects.</p>
 <p>A Ducker and other effects that listen to notes hear all tracks: track 1 on MIDI channel 1, track 2 on channel 2 and so on.</p>
 </div><div class="stackd">{{screen page_mix_returns | The levels of the send effects on the MIX page of a track}}</div></div>
+<h3 id="punch">Punch-in effects</h3>
+<div class="two"><div>
+<p>On `PUNCH`, the last place of the master chain, the pads are effects for the whole mix. An effect is on while you hold its pad, and it gets stronger the harder you press. The Set plays on, and **Back** gives you the clips again.</p>
+{{do
+Shift | **Shift** + **step 11** | Opens `PUNCH`. The same press goes back.
+Pads | On `PUNCH`, hold a **pad** | The effect is on until you let go. Of the two upper rows, three effects can be on at once.
+Shift | On `PUNCH`, **Shift** + a **pad** of the upper rows or a send | The effect stays on, also when you leave the page. Press the pad again to end it.
+Shift | On `PUNCH`, **Shift** + the pad `DRY`, the last one of the third row | Ends every effect that stayed on.
+Knobs | On `PUNCH`, turn a **knob** | Turns a macro.
+}}
+<dl class="knobs"><dt>Top row</dt><dd>Repeats a 1/4, 1/8, 1/16, 1/32 or a triplet of the mix. Then backwards, scattered slices, and a tape that stops.</dd><dt>Second row</dt><dd>Low-pass, high-pass and band-pass filter, gate in 1/8 and 1/16, fewer bits, fewer samples, and no bass</dd><dt>Third row</dt><dd>Three pads send the whole mix to `SEND 1` to `3`. Four switch `MFX 1` to `4` off, or on if they are off, and with **Shift** they stay that way. The last one, `DRY`, plays the mix without any effect of the master.</dd><dt>Lowest row</dt><dd>The eight <a href="#macros">macros</a>. Pressure turns one up, and it goes back when you let go. With **Shift** it stays.</dd></dl>
+</div><div class="stackd">{{pads punch | `REPEAT 1/16` is held (white). `MFX 2` is switched off (grey). Dark pads have nothing to play: an empty place in the chain, or a macro without knobs.}}{{screen page_punch_on | Three effects are on. The bars are the pressure, and the dot marks one that stays on.}}</div></div>
 <h3 id="stems">Stems</h3>
 <div class="two"><div>
 <p>Records every track to a WAV file of its own, for mixing on a computer, with an Ableton Live Set that holds them all.</p>
@@ -570,8 +585,10 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <h3><a href="#build">Chords from switches</a></h3><p>Hold a chord and switch on a 7th, a 9th or a bass note while it sounds.</p><p class="small">In Movy: a pad plays one note.</p></article>
 <article>{{gif line | Pads give step 5 an accent and a roll, move step 8 up an octave, and make new notes}}
 <h3><a href="#mono">Pads that shape a line</a></h3><p>On `MONO` tracks: accent, tie, short, roll, one note or one octave up and down, turn and dice, with a screen that shows the line.</p><p class="small">In Movy: all pads are keys.</p></article>
-<article>{{gif macro | Knob 1 turns macro 1, then the list of its three parameters is shown}}
-<h3><a href="#macros">Macros</a></h3><p>Eight knobs that each move up to eight parameters on any tracks, each over its own range. A MIDI controller can turn them too.</p><p class="small">In Movy: a knob moves one parameter.</p></article>
+<article>{{gif punch | Pads repeat the mix in 16ths and close a filter, then the filter stays on}}
+<h3><a href="#punch">Punch-in effects</a></h3><p>The pads repeat, filter, gate or stop the whole mix while you hold them. Press harder for more.</p><p class="small">In Movy: no effects on the pads.</p></article>
+<article>{{gif macro | Two knobs of a synth are turned to add them to macro 1, then macro 1 moves both}}
+<h3><a href="#macros">Macros</a></h3><p>Eight knobs that each move up to eight parameters on any tracks. Turn a knob from one value to another, and the macro moves it between them.</p><p class="small">In Movy: a knob moves one parameter.</p></article>
 <article>{{gif count | The screen counts from 4 to 1, then three passes add notes to a loop of one bar}}
 <h3><a href="#recording">Recordings that loop</a></h3><p>The beats before a recording stand on the screen in large numbers. With <a href="#setpage">`REC LEN`</a>, a new clip has a fixed length, loops, and adds each pass.</p><p class="small">In Movy: only the light of **Rec** blinks for the count-in, and a new clip grows until you stop.</p></article>
 <article>{{gif sounds | The track menu opens a list of saved sounds}}
@@ -617,7 +634,7 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 
 <section id="controls"><div class="in"><h2>All controls</h2>
 <h3 style="margin-top:0">Shift + step</h3>
-<ol class="fn"><li><b>1</b><a href="#sets">Sets</a></li><li><b>2</b><a href="#settings">Settings</a></li><li><b>3</b><a href="#clippage">Clip page</a></li><li><b>4</b><a href="#mixer">Mixer</a></li><li><b>5</b><a href="#setpage">Set page</a></li><li><b>6</b><a href="#steps">Metronome on, off</a></li><li><b>7</b><a href="#setpage">Set page</a></li><li class="no"><b>8</b></li><li><b>9</b><a href="#setpage">Set page</a></li><li><b>10</b><a href="#pads">Full velocity</a></li><li class="no"><b>11</b></li><li><b>12</b><a href="#cpu">Processing power</a></li><li><b>13</b><a href="#stems">Stems</a></li><li><b>14</b>Hold: <a href="#generators">Variation, New Clip</a></li><li><b>15</b><a href="#steps">Double the clip</a>, hold: <a href="#generators">Smart Double</a></li><li><b>16</b><a href="#quantize">Quantize</a>, hold: <a href="#generators">Smart Quantize</a></li></ol>
+<ol class="fn"><li><b>1</b><a href="#sets">Sets</a></li><li><b>2</b><a href="#settings">Settings</a></li><li><b>3</b><a href="#clippage">Clip page</a></li><li><b>4</b><a href="#mixer">Mixer</a></li><li><b>5</b><a href="#setpage">Set page</a></li><li><b>6</b><a href="#steps">Metronome on, off</a></li><li><b>7</b><a href="#setpage">Set page</a></li><li><b>8</b><a href="#macros">Macros</a></li><li><b>9</b><a href="#setpage">Set page</a></li><li><b>10</b><a href="#pads">Full velocity</a></li><li><b>11</b><a href="#punch">Punch-in effects</a></li><li><b>12</b><a href="#cpu">Processing power</a></li><li><b>13</b><a href="#stems">Stems</a></li><li><b>14</b>Hold: <a href="#generators">Variation, New Clip</a></li><li><b>15</b><a href="#steps">Double the clip</a>, hold: <a href="#generators">Smart Double</a></li><li><b>16</b><a href="#quantize">Quantize</a>, hold: <a href="#generators">Smart Quantize</a></li></ol>
 <p>The same press closes the page again, and so does **Back**.</p>
 <h3>By button</h3>
 <div class="find"><label for="find">Find</label><input id="find" type="search" placeholder="copy, mute, chord" autocomplete="off"><span id="hits" class="small" role="status" style="margin:0"></span></div>
@@ -631,6 +648,8 @@ Shift | **Shift** + **step 12** | Shows how much of Move's processing power the 
 <tr><td>`HOLD TO GENERATE`</td><td>Hold **Shift** and **step 14** until the bar is full.</td></tr>
 <tr><td>`PASTED WITHOUT CUTOFF +2`</td><td>You pasted a clip or step on another track, and its automation is for knobs this track does not have, or its 32 are full. The notes are there. `+2` means two more knobs.</td></tr>
 <tr><td>`NOTHING TO QUANTIZE`<br>`NOTHING TO DOUBLE`</td><td>The clip has no notes.</td></tr>
+<tr><td>`3 EFFECTS AT ONCE`</td><td>Three <a href="#punch">punch-in effects</a> are on. Let one go, or end those that stayed on with **Shift** + `DRY`.</td></tr>
+<tr><td>`2 EFFECTS STAY ON`</td><td>You left `PUNCH` with effects that **Shift** has kept on. They are still heard. Go back and press their pads to end them.</td></tr>
 <tr><td>`KEY CHORDS: SOURCE USER TO EDIT`</td><td>These chords are made from the key. Set `SOURCE` to `USER` to save your own.</td></tr>
 <tr><td>`LAUNCH T3'S CLIP FIRST`</td><td>The Set plays, but this track does not, so there is nothing to freeze. Launch a clip on it, or stop playback.</td></tr>
 <tr><td>`UNMUTE T3 TO FREEZE IT`</td><td>A muted track would be recorded as silence.</td></tr>

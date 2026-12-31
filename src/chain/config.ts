@@ -63,6 +63,8 @@ export const MASTER_FX_SLOTS: ChainSlot[] = [
     { componentKey: 'mastermix', label: 'MIX', scanDir: '',         expectedType: ''         },
     /* Virtual: the eight Set-wide macros (`macro/macro-contract.ts`). */
     { componentKey: 'macros',    label: 'MACRO', scanDir: '',       expectedType: ''         },
+    /* Virtual: punch-in effects on the pads (`punch/punch-contract.ts`). */
+    { componentKey: 'punch',     label: 'PUNCH', scanDir: '',       expectedType: ''         },
 ];
 
 export const MASTER_LFO_INDEX = MASTER_FX_SLOTS.findIndex((s) => s.componentKey === 'mfx:lfo');
@@ -70,6 +72,8 @@ export const MASTER_MIX_INDEX = MASTER_FX_SLOTS.findIndex((s) => s.componentKey 
 export function isMasterMixSlot(i: number): boolean { return i === MASTER_MIX_INDEX; }
 export const MASTER_MACRO_INDEX = MASTER_FX_SLOTS.findIndex((s) => s.componentKey === 'macros');
 export function isMasterMacroSlot(i: number): boolean { return i === MASTER_MACRO_INDEX; }
+export const MASTER_PUNCH_INDEX = MASTER_FX_SLOTS.findIndex((s) => s.componentKey === 'punch');
+export function isMasterPunchSlot(i: number): boolean { return i === MASTER_PUNCH_INDEX; }
 export function isMasterLfoSlot(i: number): boolean { return i === MASTER_LFO_INDEX; }
 
 /* The master chain's navigation bound, kept apart from MASTER_LFO_INDEX for the
@@ -143,10 +147,13 @@ export const MIXER_COMPONENT = 'mixer';
 export const MASTER_MIX_COMPONENT = 'mastermix';
 /* The master chain's MACRO page: the eight Set-wide macros. */
 export const MACRO_COMPONENT = 'macros';
+/* The master chain's PUNCH page: effects played on the pads. */
+export const PUNCH_COMPONENT = 'punch';
 export function isVirtualPageComponent(componentKey: string): boolean {
     return componentKey === CLIP_PARAMS_COMPONENT || componentKey === SET_PARAMS_COMPONENT
         || componentKey === STEP_PARAMS_COMPONENT || componentKey === MIXER_COMPONENT
-        || componentKey === MASTER_MIX_COMPONENT || componentKey === MACRO_COMPONENT;
+        || componentKey === MASTER_MIX_COMPONENT || componentKey === MACRO_COMPONENT
+        || componentKey === PUNCH_COMPONENT;
 }
 
 /* A send bus is hosted by MOVY, not by schwung's master bus. It rides the master

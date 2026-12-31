@@ -28,6 +28,8 @@ export const STEP_CLIP_PARAMS = 2;   // Shift+Step 3  — Clip Params page
 export const STEP_MIXER = 3;         // Shift+Step 4  — Session mixer
 export const STEP_METRO = 5;         // Shift+Step 6  — Metronome
 export const STEP_FULL_VEL = 9;      // Shift+Step 10 — Full Velocity
+export const STEP_MACROS = 7;   // Shift + Step 8
+export const STEP_PUNCH = 10;   // Shift + Step 11
 export const STEP_CPU = 11;          // Shift+Step 12 — CPU meter
 export const STEP_STEMS = 12;        // Shift+Step 13 — the stems dialog
 export const STEP_AI_VARIATION = 13; // Shift+hold Step 14 — Variation generator (ai/gestures.ts)
@@ -42,7 +44,7 @@ export const MAIN_PAGE_STEPS: Record<number, number> = { 4: 0, 6: 0, 8: 0 };
  * build-dsp.sh fails the build when they diverge. The UI re-issues the DSP
  * load until ping returns this exact version (fixes the fire-and-forget
  * load race and stale engines after redeploy). */
-export const ENGINE_VERSION = '0.162.0';
+export const ENGINE_VERSION = '0.163.0';
 export const ENGINE_DSP_PATH = '/data/UserData/schwung/modules/tools/movy-xd/dsp.so';
 
 /* Where the engine finds schwung's chain host, and where it may keep its own

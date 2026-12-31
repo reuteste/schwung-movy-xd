@@ -14,6 +14,8 @@ import { seqCmd } from './engine.js';
 import { readPrefDefaultQuant } from './prefs.js';
 import { macroSnapshot, restoreMacros, resetMacros } from '../macro/macros.js';
 import { resetMacroList } from '../macro/macro-ranges.js';
+import { resetMapMode } from '../macro/map-mode.js';
+import { resetPunch } from '../punch/punch-state.js';
 import { trackTypeSnapshot, restoreTrackTypes, resetTrackTypes } from '../track/track-type.js';
 import { audioInputSnapshot, restoreAudioInputs } from '../track/audio-input.js';
 import { pressureSnapshot, restorePressure } from '../track/pad-pressure.js';
@@ -83,6 +85,7 @@ export function applyUiState(blob: string): void {
         keyboardState.voicing = perTrack(o.voicing, 5);
         if (o.mutes) restoreMutes(o.mutes);
         restoreMacros(o.macros);
+        resetPunch();
         restoreTrackTypes(o.trackTypes);
         restoreAudioInputs(o.audioInput);
         restorePressure(o.pressure);
@@ -113,7 +116,7 @@ export function resetUiState(): void {
     resetBuild();
     resetOctaves();
     resetTrackMutes();
-    resetMacros(); resetMacroList();
+    resetMacros(); resetMacroList(); resetMapMode(); resetPunch();
     resetTrackTypes();
     restoreAudioInputs(null);
     restorePressure(null);

@@ -12,6 +12,30 @@ far. Earlier work is summarised in the timeline below for context.
 > sequencer engine's `ENGINE_VERSION` are tracked separately. Versions below
 > refer to the app unless noted.
 
+## [Unreleased]
+
+### Added
+
+- **Punch-in effects.** `PUNCH`, a new last place of the master chain, turns the pads into
+  effects for the whole mix: repeats, reverse, scatter, tape stop, filters, gates, crushers,
+  throws into the sends, switches for the master effects, `DRY`, and the macros. An effect is
+  on while its pad is held, pressure makes it stronger, and **Shift** + pad keeps it on.
+  **Shift** + **step 11** opens it from anywhere. The effects are Movy XD's own and run in
+  its engine; with the page closed and nothing on they cost nothing.
+- **`ADD KNOBS` for macros.** Choose it in a macro's list, go to any page and turn the knobs
+  the macro should move: from where each one was to where it is let go. Holding a parameter's
+  knob for a second still works too.
+- **Names for macros**, with `NAME` in the same list.
+- **Shift** + **step 8** opens the macros from anywhere, and goes back.
+
+### Changed
+
+- **The `MACRO` page says what its knobs do**: the name of each macro, how far it is turned
+  and the tracks it works on. While one is held, its parameters with their values.
+- Hold a macro's knob and click the jog wheel, and the list opens for an empty macro too. It
+  said `turns nothing` before. The list also stays open when its last parameter is taken off.
+- `MACRO` is the last but one place of the master chain. `PUNCH` is the last.
+
 ## [0.44.0] — 2026-12-30
 
 ### Changed

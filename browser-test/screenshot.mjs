@@ -59,7 +59,7 @@ const PRESETS = [
     'page_held_unassignable', 'page_held_enum', 'page_chrome_held', 'page_chrome_flip',
     'page_chrome_file', 'page_clipparams', 'page_clipparams_cut', 'page_clipparams_long', 'page_clipparams_drum', 'page_setparams', 'page_stepparams', 'page_stepparams_drum',
     'page_master_chain', 'page_lane_mark', 'page_lane_mark_held', 'page_held_drum',
-    'page_lfo', 'page_lfo_master', 'page_mix_returns', 'page_macro', 'macro_ranges', 'page_enum_list', 'mixer_p1', 'mixer_p2', 'mixer_held',
+    'page_lfo', 'page_lfo_master', 'page_mix_returns', 'page_macro', 'page_macro_held', 'page_macro_empty', 'page_punch', 'page_punch_on', 'map_bars', 'macro_ranges', 'macro_list_add', 'page_enum_list', 'mixer_p1', 'mixer_p2', 'mixer_held',
     'step_piano_triad', 'step_piano_adjacent', 'step_piano_wide', 'step_piano_spread', 'step_piano_empty',
 ];
 
@@ -77,7 +77,7 @@ const PAGE_SCENES = new Set(['page_body', 'page_body_p2', 'page_body_panel', 'pa
     'page_chrome_held', 'page_chrome_flip', 'page_chrome_file',
     'page_clipparams', 'page_clipparams_cut', 'page_clipparams_long', 'page_clipparams_drum', 'page_setparams', 'page_stepparams', 'page_stepparams_drum', 'page_master_chain',
     'page_lane_mark', 'page_lane_mark_held', 'page_held_drum',
-    'page_lfo', 'page_lfo_master', 'page_mix_returns', 'page_macro', 'macro_ranges', 'page_enum_list', 'mixer_p1', 'mixer_p2', 'mixer_held']);
+    'page_lfo', 'page_lfo_master', 'page_mix_returns', 'page_macro', 'page_macro_held', 'page_macro_empty', 'page_punch', 'page_punch_on', 'map_bars', 'macro_ranges', 'macro_list_add', 'page_enum_list', 'mixer_p1', 'mixer_p2', 'mixer_held']);
 
 /* Which mock preset backs each (possibly synthetic) screenshot. */
 const BASE = {
@@ -109,7 +109,7 @@ const BASE = {
     'flags-top': 'test8', 'flags-scrolled': 'test8', gen_preview_knob: 'test8',
     ai_preview_orig: 'test8', ai_preview_opt1: 'test8', ai_preview_opt3: 'test8', ai_preview_var8: 'test8', ai_preview_scrolled: 'test8', ai_hold_progress_50: 'test8', ai_hold_variation_50: 'test8', ai_hold_double_50: 'test8', ai_hold_newclip_50: 'test8',
                                                                             lfo_chain: 'test8',         lfo_assign_toast: 'test8',
-    leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', track_menu_pads: 'test8', track_menu_pressure: 'test8', sound_list: 'test8', macro_ranges: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
+    leave_modal: 'test8', power_modal: 'test8', stems_menu: 'test8', stems_menu_off: 'test8', stems_menu_rec: 'test8', stems_menu_armed: 'test8', stems_export: 'test8', stems_saving: 'test8', track_menu: 'test8', track_menu_unfreeze: 'test8', track_menu_type: 'test8', track_menu_pads: 'test8', track_menu_pressure: 'test8', sound_list: 'test8', macro_ranges: 'test8', macro_list_add: 'test8', frozen_view: 'test8', frozen_view_cut: 'test8', freezing_view: 'test8', freeze_big_toast: 'test8', audio_view: 'test8', audio_clip_view: 'test8', audio_steps_view: 'test8',
     line_screen: 'test8', line_tied: 'test8', line_hop: 'test8', line_write: 'test8', line_empty: 'test8', line_far: 'test8',
     audio_setup_loop: 'test8', audio_setup_shot: 'test8', audio_setup_hits: 'test8', audio_shape_view: 'test8', audio_empty: 'test8',
     chain_row: 'test8', chain_row_empty: 'test8', chain_row_step: 'test8', chain_row_audio: 'test8', chain_row_long: 'test8', chain_row_master: 'test8', chain_row_master_end: 'test8',
@@ -180,9 +180,22 @@ const { createMixModel } = await import('../dist/esm/mixer/mix-model.js');
 const { FIELD_AT } = await import('../dist/esm/mixer/mix-io.js');
 const { masterScope }      = await import('../dist/esm/lfo/scope.js');
 const { resetPorts }       = await import('../dist/esm/track/registry.js');
-const { LFO_CHAIN_INDEX, MIX_CHAIN_INDEX, MASTER_FX_SLOTS, MASTER_LFO_INDEX, MASTER_MACRO_INDEX, MACRO_COMPONENT } = await import('../dist/esm/chain/config.js');
+const { LFO_CHAIN_INDEX, MIX_CHAIN_INDEX, MASTER_FX_SLOTS, MASTER_LFO_INDEX, MASTER_MACRO_INDEX, MACRO_COMPONENT, MASTER_PUNCH_INDEX, PUNCH_COMPONENT } = await import('../dist/esm/chain/config.js');
 const macroMod = await import('../dist/esm/macro/macros.js');
 const macroRanges = await import('../dist/esm/macro/macro-ranges.js');
+const { drawMapHeader, drawMapLine } = await import('../dist/esm/renderer/macro-view.js');
+const { drawTabHeader } = await import('../dist/esm/renderer/header.js');
+/* A virtual page, loaded the way the app loads it. */
+const loadedPage = (component) => {
+    resetPorts();
+    schwungGridReload();
+    const sp = schwungPageFor(0, component);
+    for (let i = 0; i < 12 * 60 && !sp.ready; i++) sp.tick();
+    if (!sp.ready) throw new Error(component + ': the contract never resolved');
+    for (let i = 0; i < 40; i++) sp.tick();
+    return sp;
+};
+const { drawPunchBody } = await import('../dist/esm/renderer/punch-view.js');
 const { holdTouch, holdTick, assignToastText, resetAssignMode } = await import('../dist/esm/lfo/assign-mode.js');
 const { trackScope } = await import('../dist/esm/lfo/scope.js');
 const { drawJogToast, drawActionToast } = await import('../dist/esm/renderer/overlay.js');
@@ -1430,7 +1443,8 @@ function applyView(preset) {
         }
 
         /* X22: a macro's targets with their ranges, one of them inverted. */
-        case 'macro_ranges': {
+        case 'macro_ranges':
+        case 'macro_list_add': {
             macroMod.resetMacros();
             const inf = (key, o) => ({ gi: 0, key, ioKey: key, target: 'synth', value: 0, min: 0, max: 100,
                 type: 'int', automatable: true, ...o });
@@ -1439,34 +1453,62 @@ function applyView(preset) {
             macroMod.toggleMacroTarget(0, -1, inf('mix', { target: 'mfx:fx1' }));
             macroMod.setTargetEnd(0, 0, 0, 20); macroMod.setTargetEnd(0, 0, 1, 80);
             macroMod.setTargetEnd(0, 1, 0, 70); macroMod.setTargetEnd(0, 1, 1, 10);
+            if (preset === 'macro_list_add') macroMod.setMacroName(0, 'WOBBLE');
             macroRanges.openMacroList(0);
+            if (preset === 'macro_list_add') macroRanges.macroListJog(3);
             const vm = macroRanges.buildMacroListVM();
             macroRanges.resetMacroList(); macroMod.resetMacros();
             showList(vm);
             break;
         }
 
-        /* R8: the MACRO page — two macros mapped, one moved. */
-        case 'page_macro': {
+        /* The MACRO page: named or not, how far up, and where each one works;
+         * and what one turns while it is held. */
+        case 'page_macro':
+        case 'page_macro_held':
+        case 'page_macro_empty': {
             macroMod.resetMacros();
-            const inf = (key, target) => ({ gi: 0, key, ioKey: key, target, value: 0, min: 0, max: 1,
-                type: 'float', automatable: true });
-            macroMod.toggleMacroTarget(0, 0, inf('cutoff', 'synth'));
-            macroMod.toggleMacroTarget(0, 1, inf('cutoff', 'synth'));
-            macroMod.toggleMacroTarget(1, -1, inf('mix', 'mfx:fx1'));
-            macroMod.setMacroValue(0, 90);
-            macroMod.setMacroValue(1, 30);
-            resetPorts();
-            schwungGridReload();
-            const sp = schwungPageFor(0, MACRO_COMPONENT);
-            for (let i = 0; i < 12 * 60 && !sp.ready; i++) sp.tick();
-            if (!sp.ready) throw new Error(preset + ': the contract never resolved');
-            for (let i = 0; i < 40; i++) sp.tick();
-            const vm = { name: 'MACRO', isEmpty: false };
-            lastRender = () => renderChainView(vm, MASTER_MACRO_INDEX, false, 'MASTER', 'MACRO',
+            const inf = (key, target, o) => ({ gi: 0, key, ioKey: key, target, value: 0, min: 0, max: 100, type: 'int', automatable: true, ...o });
+            const map = (i, t, info, lo, hi) => macroMod.mapMacroTarget(i, t, info, lo, hi);
+            map(0, 0, inf('cutoff', 'synth'), 20, 90); map(0, 2, inf('resonance', 'synth'), 0, 40);
+            map(0, -1, inf('dry_wet', 'mfx:fx1'), 0, 100);
+            map(0, 2, inf('shape', 'synth', { type: 'enum', options: ['Sine', 'Saw', 'Pulse'], min: 0, max: 2 }), 0, 2);
+            map(1, 1, inf('mix', 'fx1'), 0, 100); map(1, -1, inf('mix', 'mfx:fx1'), 0, 100);
+            map(3, 11, inf('decay', 'synth'), 0, 100);
+            macroMod.setMacroName(0, 'WOBBLE'); macroMod.setMacroName(1, 'SPACE');
+            macroMod.setMacroValue(0, 90); macroMod.setMacroValue(1, 30); macroMod.setMacroValue(3, 127);
+            const sp = loadedPage(MACRO_COMPONENT);
+            if (preset !== 'page_macro') { sp.knobTouch(preset === 'page_macro_held' ? 0 : 4, true); sp.tick(); }
+            lastRender = () => renderChainView({ name: 'MACRO', isEmpty: false }, MASTER_MACRO_INDEX, false, 'MASTER', 'MACRO',
                                                MASTER_FX_SLOTS, () => sp.render(''), sp.chrome(false));
             lastRender();
             macroMod.resetMacros();
+            break;
+        }
+
+        /* The PUNCH page: what the pad rows do, and what is on. */
+        case 'page_punch':
+        case 'page_punch_on': {
+            const pads = Array.from({ length: 32 }, (_, i) => (i === 18 || i === 21 || i === 22 || i > 26 ? 'none' : 'off'));
+            const on = preset === 'page_punch' ? [] : [
+                { name: 'REPEAT 1/16', level: 0.4, kept: false }, { name: 'LOW PASS', level: 0.8, kept: true },
+                { name: 'SEND 1', level: 1, kept: false }];
+            if (on.length) pads[2] = pads[8] = pads[16] = 'on';
+            const vm = { pads, on, rows: ['REPEAT + TAPE', 'FILTER + GRIT', 'SENDS + FX', 'MACROS'],
+                         hints: on.length ? [['SHIFT+PAD', 'KEEP'], ['BACK', 'CLIPS']] : [['CLICK', 'PLAY ON THE PADS']] };
+            /* Nothing on: the real page. With something on, its body alone: what is held is the router's to say. */
+            const sp = loadedPage(PUNCH_COMPONENT);
+            lastRender = on.length ? () => { clear_screen(); drawTabHeader('MASTER', 'PUNCH', '3 ON'); drawPunchBody(10, vm); }
+                : () => renderChainView({ name: 'PUNCH', isEmpty: false }, MASTER_PUNCH_INDEX, false, 'MASTER', 'PUNCH',
+                                        MASTER_FX_SLOTS, () => sp.render(''), sp.chrome(false));
+            lastRender();
+            break;
+        }
+
+        /* Map mode's two bars. */
+        case 'map_bars': {
+            lastRender = () => { clear_screen(); drawMapHeader({ tab: 'MAP M1', where: 'T3 NUSAW', count: '2 KNOBS' }); drawMapLine('CUTOFF 20 > 80'); };
+            lastRender();
             break;
         }
 

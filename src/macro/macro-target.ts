@@ -16,7 +16,7 @@ export interface MacroTarget {
     type: string;
     options?: string[];
     wiresNames?: boolean;
-    /** Short display name, for the MACRO page cell. */
+    /** What the module calls it (a Set from before 0.45: its key). */
     n: string;
     /** The macro's two ends for this parameter, in its own units (an enum's
      *  option index); absent = the whole range, lo > hi = inverted (X22). */
@@ -61,6 +61,19 @@ export function unitsValue(x: MacroTarget, raw: number): string {
     if (x.type === 'int' || x.type === 'bool') return String(Math.round(raw));
     return String(Math.round(raw * 10000) / 10000);
 }
+
+/** ...and as the screen shows it. */
+export function unitsLabel(x: MacroTarget, v: number): string {
+    if (x.type === 'enum' && x.options?.length) return (x.options[Math.round(v)] ?? '').toUpperCase().slice(0, 6);
+    if (x.type !== 'float') return String(Math.round(v));
+    const span = x.max - x.min;
+    return v.toFixed(span <= 2 ? 2 : span <= 20 ? 1 : 0);
+}
+
+/** What the parameter is called. */
+export function targetName(x: MacroTarget): string { return x.n.replace(/_/g, ' ').toUpperCase(); }
+/** Where it is: T1-T16, or M for the master chain. */
+export function targetPlace(x: MacroTarget): string { return x.t < 0 ? 'M' : 'T' + (x.t + 1); }
 
 /** The parameter as its module holds it. */
 export function readTarget(x: MacroTarget): string | null {

@@ -11,8 +11,11 @@ import { beginGesture } from '../undo/edit.js';
 import { trackLabel } from '../undo/label.js';
 import {
     MAIN_PAGE_STEPS, STEP_CLIP_PARAMS, STEP_FLAGS, STEP_METRO, STEP_SETS,
-    STEP_FULL_VEL, STEP_DOUBLE_LOOP, STEP_QUANTIZE, STEP_CPU, STEP_MIXER, STEP_STEMS,
+    STEP_FULL_VEL, STEP_DOUBLE_LOOP, STEP_QUANTIZE, STEP_CPU, STEP_MACROS, STEP_MIXER, STEP_PUNCH, STEP_STEMS,
 } from './constants.js';
+import { mapActive, mapDone } from '../macro/map-mode.js';
+import { toggleMasterPlace } from '../app/master-jump.js';
+import { MASTER_MACRO_INDEX, MASTER_PUNCH_INDEX } from '../chain/config.js';
 import { mixerClose, mixerOpen } from './mixer-page.js';
 import { openCpuPage } from './cpu-page.js';
 import { openSetsPage } from './sets-page.js';
@@ -75,6 +78,14 @@ export function shiftStepFunction(step: number): void {
     }
     if (step === STEP_MIXER) {
         mixerOpen();
+        return;
+    }
+    /* The macros and the punch pads: places of the master chain, from anywhere.
+     * The same press goes back. */
+    if (step === STEP_MACROS || step === STEP_PUNCH) {
+        /* Adding knobs to a macro: done, and that is the MACRO page already. */
+        if (mapActive()) { mapDone(); if (step === STEP_MACROS) return; }
+        toggleMasterPlace(step === STEP_MACROS ? MASTER_MACRO_INDEX : MASTER_PUNCH_INDEX);
         return;
     }
     if (step === STEP_CPU) {

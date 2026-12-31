@@ -36,6 +36,7 @@ mod bus_meter;
 mod auto_lane;
 mod send_bus;
 mod master_chain;
+pub mod punch;
 mod voice_send;
 mod pad_route;
 mod pad_pressure;
@@ -174,7 +175,7 @@ pub(crate) fn parse_mix(val: &str) -> Option<crate::mixer::TrackMix> {
 }
 
 const DEFAULT_BPM_X100: u32 = 12000;
-const ENGINE_VERSION: &str = "0.162.0";
+const ENGINE_VERSION: &str = "0.163.0";
 
 /* Blocks between autosaves. The callback runs at ~344 Hz, so this is ~2 s —
  * flash on this device is not free and the sequencer is dirty constantly while
@@ -438,6 +439,13 @@ impl Instance {
                     }
                 }
             }
+            /* The PUNCH page (punch/): its pads are effects while it is open.
+             * `punlatch` keeps a pad's effect on, `punoff` ends them all. */
+            "punch" => self.chains.punch.set_open(val.trim() == "1"),
+            "punlatch" => if let Ok(pad) = val.trim().parse() {
+                self.chains.punch.latch(pad);
+            },
+            "punoff" => self.chains.punch.off(),
             /* The external keyboard's route (ext_route.rs), pushed by comparison
              * beside `padmap`. Leaving a chain with a wheel off rest recentres it
              * there: the release that would have done so now reaches another track. */
@@ -543,6 +551,9 @@ impl Instance {
              * and limiter depth. Its only read-back, as `sndlog` is a send's. */
             "mfxlog" => {
                 host::log(&format!("master: {}", self.chains.master_report()));
+            }
+            "punlog" => {
+                host::log(&format!("punch: {}", self.chains.punch.report()));
             }
             "chpeaklog" => {
                 host::log(&format!("chain peaks: {}", self.chains.peaks_csv()));
@@ -1600,6 +1611,8 @@ impl Instance {
             stems::Step::None => {}
         }
         let stem_t0 = self.engine.clock_ticks_f64();
+        self.chains.punch.clock(self.engine.beat_position(),
+            self.engine.clock.bpm_x100() as f32 / 100.0, host::sample_rate());
         for (pitch, val) in self.press.drain_notes() {
             self.engine.live_pressure(pitch, val);
         }
@@ -1806,6 +1819,9 @@ unsafe extern "C" fn on_midi(instance: *mut c_void, msg: *const u8, len: c_int, 
             if let Some(i) = inst(instance) {
                 /* Pad pressure: to the notes the pad holds (pad_pressure.rs). */
                 let kind = status & 0xF0;
+                if matches!(kind, 0x80 | 0x90 | 0xA0) && i.chains.punch.pad(status, d1, d2) {
+                    return;
+                }
                 if matches!(kind, 0x80 | 0x90 | 0xA0) {
                     let chains = &mut i.chains;
                     let send = |c: usize, m: [u8; 3]| if chains.freeze_admits(c, &m) {

@@ -83,8 +83,13 @@ export async function studio(app = root) {
     /* sixteen clips in four rows, T1 of the group playing clip 1 */
     const SESSION = '1f.1.-.1,0b.1.-.1,1d.0.-.0,16.2.-.2,03.0.-.0,01.0.-.0,07.1.-.1,01.0.-.0';
 
+    /* modules in the places of the master chain, by the name of the place */
+    const cfg = await load('chain/config.js'), macros = await own('macro/macros.js');
+    const rack = (o) => cfg.MASTER_FX_SLOTS.forEach((slot, i) => { const name = o[slot.componentKey]; if (name) appState.masterFxModels[i] = { ...appState.masterFxModels[i], getModuleId: () => name, getModuleName: () => name }; });
+    const knob = (key, target = 'synth') => ({ gi: 0, key, ioKey: key, target, value: 0, min: 0, max: 1, type: 'float', automatable: true });
+
     const reload = (t) => { appState.trackModels[t][2].reload(); run(40); };
-    return { env, build, line, chosen, reload, st, voices, CC, hold, let_go, none, SESSION, engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types,
+    return { rack, macros, knob, env, build, line, chosen, reload, st, voices, CC, hold, let_go, none, SESSION, engine, run, midi, press, release, tap, keep, start, occ, keyboardState, chords, types,
         screens, looks, fb, notes, buttons, load, log, wait: (ms) => { now += ms; } };
 }
 
@@ -95,7 +100,7 @@ export async function shoot() {
 }
 
 function stage(s) {
-    const { build, line, chosen, reload, st, voices, CC, hold, let_go, none, midi, press, release, tap, keep, run, start, occ, keyboardState, chords, types, engine, SESSION } = s;
+    const { rack, macros, knob, build, line, chosen, reload, st, voices, CC, hold, let_go, none, midi, press, release, tap, keep, run, start, occ, keyboardState, chords, types, engine, SESSION } = s;
     /* the picture on top: step 7 is held and knob 1 turned, on the first page of OB-Xd */
     start(dumped('obxd')); st({ len: 16, occ: occ(0, 3, 6, 10, 12) });
     tap(CC.CLICK); run(20); keep('synth');
@@ -131,6 +136,11 @@ function stage(s) {
     st({ mute: '0000000000000000', play: 1, sess: SESSION }); tap(CC.SESSION); run(300); keep('session');
     press(CC.LOOP); midi(0x90, 16, 127); midi(0x80, 16, 0); midi(0x90, 18, 127); midi(0x80, 18, 0); st({ song: '0:0,1,1,2' }); keep('scenes'); release(CC.LOOP); run(5); st({ song: '-' });
     press(CC.SHIFT); hold(3); let_go(3); release(CC.SHIFT); st({ mute: '0010000000000000' }); run(300); keep('mixer'); tap(CC.BACK);
+
+    /* PUNCH: Repeat 1/16 is held, MFX 2 is off, two macros have knobs */
+    start(dumped('obxd')); rack({ snd0: 'MVerb', snd1: 'TapeDelay', 'mfx:fx1': 'EQ', 'mfx:fx2': 'Drive' }); engine.params['mfx:fx1:bypassed'] = '0'; engine.params['mfx:fx2:bypassed'] = '1';
+    macros.toggleMacroTarget(0, 0, knob('cutoff')); macros.toggleMacroTarget(1, 0, knob('resonance')); press(CC.SHIFT); hold(10); let_go(10); release(CC.SHIFT); run(300);
+    midi(0x90, 94, 110); midi(0xa0, 94, 70); keep('punch'); midi(0x80, 94, 0); press(CC.SHIFT); hold(10); let_go(10); release(CC.SHIFT); macros.resetMacros(); run(20);
 
     /* an audio track: a drum loop of two bars, as a LOOP clip and cut into sixteen STEPS */
     start(dumped('obxd')); types.setTrackType(0, 'audio');

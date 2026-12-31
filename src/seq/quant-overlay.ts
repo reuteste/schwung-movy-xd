@@ -11,7 +11,7 @@ import { appState } from '../app/state.js';
 import { quantCandidates, candidateIndex } from './quant.js';
 import { endEdit } from '../undo/group.js';
 import {
-    CC_MUTE, MAIN_PAGE_STEPS, STEP_CLIP_PARAMS, STEP_METRO, STEP_FULL_VEL, STEP_STEMS,
+    CC_MUTE, MAIN_PAGE_STEPS, STEP_CLIP_PARAMS, STEP_METRO, STEP_FULL_VEL, STEP_MACROS, STEP_PUNCH, STEP_STEMS,
     STEP_NOTE_BASE, STEP_QUANTIZE,
 } from './constants.js';
 import { watchedTrack } from './watch.js';
@@ -32,7 +32,7 @@ const JOG_TOUCH = 9;
  * the `appState.dirty` / `seqToast` sites in router.ts. */
 const DISMISSING_CCS: number[] = [CC_MUTE];
 const DISMISSING_SHIFT_STEPS: number[] = [
-    STEP_CLIP_PARAMS, STEP_METRO, STEP_FULL_VEL, STEP_STEMS,
+    STEP_CLIP_PARAMS, STEP_METRO, STEP_FULL_VEL, STEP_MACROS, STEP_PUNCH, STEP_STEMS,
     ...Object.keys(MAIN_PAGE_STEPS).map(Number),
 ];
 

@@ -190,9 +190,9 @@ _log('\nTest: master send FX slots');
             isSendComponent, sendBusOf, moduleReadKey } =
         await import('../../dist/esm/chain/config.js');
 
-    eq('master reads SEND x3, MFX x4, LFO, MIX, MACRO',
+    eq('master reads SEND x3, MFX x4, LFO, MIX, MACRO, PUNCH',
        MASTER_FX_SLOTS.map((s) => s.label).join(' '),
-       'SEND 1 SEND 2 SEND 3 MFX 1 MFX 2 MFX 3 MFX 4 LFO MIX MACRO');
+       'SEND 1 SEND 2 SEND 3 MFX 1 MFX 2 MFX 3 MFX 4 LFO MIX MACRO PUNCH');
     /* Left of the master FX because they are left of them in the SIGNAL PATH:
      * a send's output joins movy's stereo out, which the master FX then
      * process. A bus appended after them would draw in the wrong order. */

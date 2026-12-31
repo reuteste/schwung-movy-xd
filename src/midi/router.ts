@@ -65,7 +65,7 @@ import { openVersionsPage, versionsPageActive, versionsPageClick, versionsPageJo
 import { cpuPageActive } from '../seq/cpu-page.js';
 import { closeParamPage, paramPageActive } from '../seq/param-page.js';
 import { CHAIN_SLOTS, MASTER_FX_SLOTS, LAST_CHAIN_INDEX, LAST_MASTER_INDEX,
-         LFO_CHAIN_INDEX, MASTER_LFO_INDEX, isMasterLfoSlot, isVirtualSlot, isMasterMixSlot, isMasterMacroSlot } from '../chain/config.js';
+         LFO_CHAIN_INDEX, MASTER_LFO_INDEX, isMasterLfoSlot, isVirtualSlot, isMasterMixSlot, isMasterMacroSlot, isMasterPunchSlot } from '../chain/config.js';
 import { keyboardState } from '../keyboard/state.js';
 import { browserState, browsedTrack } from '../browser/state.js';
 import { noteOn, changeOctave } from '../keyboard/handler.js';
@@ -105,6 +105,8 @@ import { openTrackMenu } from '../seq/track-menu.js';
 import { trackMenuMidi } from '../seq/track-menu-input.js';
 import { macroListMidi } from '../macro/macro-list-input.js';
 import { openMacroList } from '../macro/macro-ranges.js';
+import { mapActive, mapDone, mapRelease, mapTouch, mapTurn } from '../macro/map-mode.js';
+import { punchInput, punchTouch } from '../punch/punch-input.js';
 import { freezeSwallows } from '../seq/freeze-busy.js';
 import { isMixSlot } from '../chain/config.js';
 import {
@@ -253,9 +255,9 @@ let refusedThisBoot = false;
 
 export function onMidiMessageInternal(data: number[]): void {
     if (!data || data.length < 3) return;
-    /* Pad pressure is the engine's (pad_pressure.rs). Nothing here reads it, and
-     * a pad under a finger sends it all the time. */
-    if ((data[0] & 0xF0) === 0xA0) return;
+    /* Pad pressure is the engine's (pad_pressure.rs), but for the PUNCH page's
+     * macros and bars; a pad under a finger sends it all the time. */
+    if ((data[0] & 0xF0) === 0xA0) { punchTouch(data[1], data[2]); return; }
     ledsTouch();
     listShiftMidi(data);
     /* Before any dispatch, including the paths that swallow input: a button
@@ -416,6 +418,7 @@ export function onMidiMessageInternal(data: number[]): void {
         }
     }
 
+    if (punchInput(data, appState.shiftHeld)) return;
     if (mixerPageActive() && mixerGridInput(data, appState.shiftHeld, mixerClose)) return;
     if (seqHandleMidi(data, appState.shiftHeld)) return;
     const status = data[0];
@@ -445,6 +448,7 @@ export function onMidiMessageInternal(data: number[]): void {
         const owedModel = d2 > 0 ? undefined : unpinModel(d1);
         owed?.knobTouch(d1, false);
         owedModel?.handleKnobRelease(d1);
+        if (d2 === 0) mapRelease(d1);    // map mode: turned and let go, it joins the macro
         if (d2 > 0) monoKnobTouched();   // the MONO screen lies over the page this knob is on
         /* A macro knob held on the MACRO page learns the next external CC.
          * Not consumed: the page still takes the touch below. */
@@ -558,7 +562,8 @@ export function onMidiMessageInternal(data: number[]): void {
             /* Only a REGULAR knob arms it: every other kind's click already
              * means something (`regularKnob`). */
             const armable = !!owner.page?.regularKnobAt(d1);
-            holdTouch(knobLfoScope(), d1, armable ? info : null);   // arm hold-to-modulate
+            holdTouch(knobLfoScope(), d1, armable && !mapActive() ? info : null);   // arm hold-to-modulate
+            mapTouch(d1, masterChainActive() ? -1 : appState.activeTrack.index, info);
             /* The ending belongs to the track and page touched: after a track
              * change the recorded turn would stay up on the old one. */
             const track = appState.activeTrack.index;
@@ -831,6 +836,7 @@ export function onMidiMessageInternal(data: number[]): void {
          * one-implementation rule exists to prevent. */
         /* A page still loading takes no turn: nothing is on screen to turn. */
         if (owner.page) { owner.page.knobTurn(k, delta, appState.shiftHeld); appState.dirty = true; }
+        mapTurn(k, () => owner.knobParamInfo(k));
         return;
     }
 
@@ -948,6 +954,8 @@ export function onMidiMessageInternal(data: number[]): void {
         } else if (appState.currentView === VIEW_KEYS || appState.currentView === VIEW_KNOBS) {
             appState.currentView = VIEW_CHAIN;
             appState.dirty = true;
+        } else if (mapActive()) {
+            mapDone();   // done adding knobs: back to the MACRO page
         } else {
             // Root view → open the Leave-Movy modal (Background vs Close Movy).
             // Release live notes now: the modal swallows pad MIDI while it's up,
@@ -1014,7 +1022,7 @@ export function onMidiMessageInternal(data: number[]): void {
         if (macroLearnIdx() >= 0) {
             const m = macroLearnIdx();
             setMacroLearn(-1);
-            if (!openMacroList(m)) seqToast('M' + (m + 1) + ' turns nothing');
+            openMacroList(m);
             appState.dirty = true;
             return;
         }
@@ -1164,7 +1172,7 @@ export function onMidiMessageInternal(data: number[]): void {
             const isEmpty = masterModel()?.getViewModel().isEmpty ?? false;
             /* The LFO slot has no module to browse for — a click only ever
              * drills into it, exactly as the track chain's LFO slot does. */
-            if (isMasterLfoSlot(mi) || isMasterMixSlot(mi) || isMasterMacroSlot(mi)) {
+            if (isMasterLfoSlot(mi) || isMasterMixSlot(mi) || isMasterMacroSlot(mi) || isMasterPunchSlot(mi)) {
                 appState.masterDetail = true;
                 appState.dirty = true;
             } else if (appState.masterDetail || appState.shiftHeld || isEmpty) {

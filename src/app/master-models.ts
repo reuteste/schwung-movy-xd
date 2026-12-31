@@ -8,7 +8,7 @@ import { createModel } from '../model/index.js';
 import { createScopedLfoModel } from '../lfo/model.js';
 import { masterScope } from '../lfo/scope.js';
 import { componentPort } from '../track/registry.js';
-import { MASTER_FX_SLOTS, MASTER_MIX_COMPONENT, MACRO_COMPONENT, isMasterLfoSlot, isMasterMixSlot, isMasterMacroSlot } from '../chain/config.js';
+import { MASTER_FX_SLOTS, MASTER_MIX_COMPONENT, MACRO_COMPONENT, PUNCH_COMPONENT, isMasterLfoSlot, isMasterMixSlot, isMasterMacroSlot, isMasterPunchSlot } from '../chain/config.js';
 import { createVirtualSlotModel } from '../model/virtual-slot.js';
 import { appState } from './state.js';
 
@@ -19,7 +19,9 @@ export function buildMasterModels(): void {
             ? createVirtualSlotModel('MIX', MASTER_MIX_COMPONENT)
             : isMasterMacroSlot(i)
                 ? createVirtualSlotModel('MACRO', MACRO_COMPONENT)
-                : createModel(componentPort(0, s.componentKey), s.componentKey));
+                : isMasterPunchSlot(i)
+                    ? createVirtualSlotModel('PUNCH', PUNCH_COMPONENT)
+                    : createModel(componentPort(0, s.componentKey), s.componentKey));
     appState.masterChainIndex = 0;
     appState.masterDetail     = false;
 }

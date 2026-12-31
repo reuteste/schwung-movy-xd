@@ -20,6 +20,7 @@ import { readPrefModuleBlacklist } from './prefs.js';
 import { pushMasterVolume } from '../mixer/master-volume.js';
 import { pushClickVolume } from './click-volume.js';
 import { pushLinkSetting } from './link-setting.js';
+import { punchTick } from '../punch/punch-state.js';
 import { resetPadRoute, syncPadRoute } from '../track/pad-route.js';
 import { resetExtRoute, syncExtRoute } from '../track/ext-route.js';
 import { audioSyncTick, monoSyncTick, resetMonoSync } from '../track/track-type.js';
@@ -116,6 +117,7 @@ export function seqEngineTick(): void {
      * list that would rot, and a stale map sends notes to the wrong pitch. */
     syncPadRoute(paramSet);
     syncExtRoute(paramSet);
+    punchTick(paramSet, Date.now());
     /* MONO tracks (R4): `tmono` per track, `livemono` for the active one. */
     monoSyncTick(seqCmd, paramSet, appState.activeTrack?.index ?? -1);
     audioSyncTick(seqCmd);

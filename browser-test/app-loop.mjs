@@ -1311,7 +1311,7 @@ _log('\napp-loop: a macro knob held + click opens its ranges; Delete there never
     resetApp();
     seqState.sessionMode = true;
     appState.currentView = VIEW_CHAIN; appState.masterDetail = false;
-    appState.masterChainIndex = _MFX_SLOTS.length - 1;
+    appState.masterChainIndex = _MFX_SLOTS.findIndex((s) => s.componentKey === 'macros');
     mac.resetMacros();
     mac.toggleMacroTarget(0, 0, { gi: 0, key: 'cutoff', ioKey: 'cutoff', target: 'synth', value: 0,
         min: 0, max: 1, type: 'float', automatable: true });
@@ -1326,13 +1326,16 @@ _log('\napp-loop: a macro knob held + click opens its ranges; Delete there never
     const undoTo = seqState.barOffset = 1;
     sendMidi([0xB0, 119, 127]);
     eq('Delete takes the target off', mac.macroTargets(0).length, 0);
-    ok('which closes the list', !rng.macroListActive());
+    ok('and the list stays, to add another', rng.macroListActive());
     sendMidi([0xB0, 119, 0]);
     eq('its release does not clear the clip', seqState.barOffset, undoTo);
+    sendMidi([0xB0, globalThis.MoveBack, 127]); sendMidi([0xB0, globalThis.MoveBack, 0]);
+    ok('Back closes it', !rng.macroListActive());
     seqState.barOffset = 0; seqState.sessionMode = true;
     sendMidi([0x90, 1, 127]);
     sendMidi([0xB0, globalThis.MoveMainButton, 127]);
-    ok('an empty macro opens nothing', !rng.macroListActive());
+    ok('an empty macro opens too: to add knobs', rng.macroListActive());
+    rng.resetMacroList();
     sendMidi([0x80, 1, 0]);
     mac.resetMacros();
 }
@@ -1391,10 +1394,9 @@ _log('\napp-loop: the master chain reaches its LFO page');
     /* Jog right past the two sends and the four FX slots: the grid used to clamp
      * at 3, so the LFO page was unreachable even once it existed. */
     for (let i = 0; i < _MFX_SLOTS.length + 2; i++) sendMidi([0xB0, globalThis.MoveMainKnob, 1]);
-    eq('jog stops at the last slot, MACRO', appState.masterChainIndex, _MFX_SLOTS.length - 1);
-    sendMidi([0xB0, globalThis.MoveMainKnob, 127]);
-    sendMidi([0xB0, globalThis.MoveMainKnob, 127]);
-    eq('two back is the LFO slot (past MIX)', appState.masterChainIndex, MASTER_LFO_INDEX);
+    eq('jog stops at the last slot, PUNCH', appState.masterChainIndex, _MFX_SLOTS.length - 1);
+    for (let i = 0; i < 3; i++) sendMidi([0xB0, globalThis.MoveMainKnob, 127]);
+    eq('three back is the LFO slot (past MACRO and MIX)', appState.masterChainIndex, MASTER_LFO_INDEX);
 
     /* It has no module, so a click drills rather than opening a browser — there
      * is nothing to browse for. */

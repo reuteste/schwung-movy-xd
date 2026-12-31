@@ -100,7 +100,7 @@ const LISTS = [
       ask: () => { freezeStatusField('frz', '2'); seqState.playing = true; turn(JOG, 2); tap(CLICK); }, sent: /^unfrz/ },
     { name: 'sounds', count: N, open: () => { snd.openSoundList(1); turn(JOG, -N); }, sel: snd.soundListRow, vm: snd.buildSoundListVM,
       up: snd.soundListActive, ask: () => { turn(JOG, 1); tap(DELETE); }, sent: null },
-    { name: 'macro ranges', count: 8, open: () => { macros.resetMacros(); for (let i = 0; i < 8; i++) macros.toggleMacroTarget(0, 0, info(i)); ranges.openMacroList(0); },
+    { name: 'macro ranges', count: 10, open: () => { macros.resetMacros(); for (let i = 0; i < 8; i++) macros.toggleMacroTarget(0, 0, info(i)); ranges.openMacroList(0); },
       sel: () => ranges.buildMacroListVM().selected, vm: ranges.buildMacroListVM, up: ranges.macroListActive },
     { name: 'modules', count: N, sel: () => browserState.browseIndex, vm: () => buildBrowseVM(null), up: () => appState.currentView === VIEW_BROWSE,
       open: () => { listOpened(); Object.assign(browserState, { modules: many((i) => ({ id: 'm' + i, name: 'M' + i })), browseIndex: 0, componentKey: 'synth' });

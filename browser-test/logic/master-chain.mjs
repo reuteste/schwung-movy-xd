@@ -23,8 +23,8 @@ export async function run() {
 
     try {
         resetPorts();
-        eq('the FX and LFO slots carry mfx:, the sends stay sends, MIX then MACRO last', keys(),
-           'snd0,snd1,snd2,mfx:fx1,mfx:fx2,mfx:fx3,mfx:fx4,mfx:lfo,mastermix,macros');
+        eq('the FX and LFO slots carry mfx:, the sends stay sends, MIX, MACRO then PUNCH last', keys(),
+           'snd0,snd1,snd2,mfx:fx1,mfx:fx2,mfx:fx3,mfx:fx4,mfx:lfo,mastermix,macros,punch');
 
         /* Routing: the master is an engine-root key, never track 0's chain. */
         ok('mfx:fx1 routes to the engine root', componentPort(0, 'mfx:fx1') === engineRootPort());

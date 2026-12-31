@@ -23,11 +23,13 @@ const EMPTY = ['\u2014'];
 
 export const bypassKey = (n: number): string => `${MASTER_PREFIX}fx${n + 1}:bypassed`;
 
-function moduleName(n: number): string {
-    const i = MASTER_FX_SLOTS.findIndex((s) => s.componentKey === `${MASTER_PREFIX}fx${n + 1}`);
+/** What a place of the master chain holds, or ''. */
+export function masterModuleName(componentKey: string): string {
+    const i = MASTER_FX_SLOTS.findIndex((s) => s.componentKey === componentKey);
     const m = i >= 0 ? appState.masterFxModels[i] : undefined;
     return m && m.getModuleId() ? (m.getModuleName() || m.getModuleId()).toUpperCase() : '';
 }
+const moduleName = (n: number): string => masterModuleName(`${MASTER_PREFIX}fx${n + 1}`);
 
 /* The four flags, read together. Each cell's get() was a blocking engine GET,
  * and a virtual page skips the page cache: four of them per contract read,
@@ -61,6 +63,14 @@ export function writeMfxOn(n: number, on: boolean): void {
     setChainParam(engineRootPort(), bypassKey(n), v, before);
     flags[n] = v;
     markUiStateDirty();   // rides the Set's chain document
+}
+
+/** Switch it for as long as a pad is held (punch/): not an edit, so neither
+ *  undone nor a reason to save. */
+export function pokeMfxOn(n: number, on: boolean): void {
+    const v = on ? '0' : '1';
+    engineRootPort().setParam(bypassKey(n), v);
+    flags[n] = v;
 }
 
 export function mfxCell(n: number): VirtualCellSpec {

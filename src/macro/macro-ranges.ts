@@ -1,7 +1,8 @@
-/* macro-ranges.ts — a macro's targets and their ranges (X22).
+/* macro-ranges.ts — a macro's list: what it turns and how far (X22), a row
+ * that adds knobs (map-mode.ts) and one that names it.
  *
- * On the MACRO page, hold a macro's knob and click the jog: a list of what it
- * turns. The jog picks a parameter, knob 1 sets its FROM (the macro at 0) and
+ * On the MACRO page, hold a macro's knob and click the jog. The jog picks a
+ * parameter, knob 1 sets its FROM (the macro at 0) and
  * knob 2 its TO (at 127); FROM above TO inverts it. Clicks go through the two
  * as well: FROM, TO, done, with the jog turning the value. The parameter follows the
  * turn, so an end is set by ear, and goes back when the cursor moves on or
@@ -14,12 +15,19 @@ import { listMove, listOpened } from '../seq/list-input.js';
 import { countDetents } from '../seq/detent.js';
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { recordUiOp } from '../undo/record.js';
-import { macroMapSnapshot, macroTargets, macroValue, removeTargetAt, setTargetEnd } from './macros.js';
-import { readTarget, targetBounds, targetEnds, targetValue, unitsValue, writeTargetRaw,
+import { textEntry } from '../renderer/text-entry-lib.js';
+import { appState } from '../app/state.js';
+import { seqToast } from '../seq/render.js';
+import { macroLabel, macroMapSnapshot, macroName, macroSetEpoch, macroTargets, macroValue, removeTargetAt, setMacroName,
+         setTargetEnd } from './macros.js';
+import { readTarget, targetBounds, targetEnds, targetName, targetPlace, targetValue, unitsLabel, unitsValue, writeTargetRaw,
          type MacroTarget } from './macro-target.js';
+import { mapStart } from './map-mode.js';
 
 /* `edit`: the end the jog turns (0 FROM, 1 TO), or -1 while it picks a row. */
-const list = { macro: -1, sel: 0, edit: -1 };
+const list = { macro: -1, sel: 0, edit: -1, of: 0 };
+/* The rows under the parameters. */
+const ROW_ADD = 0, ROW_NAME = 1, EXTRA_ROWS = 2;
 const accum: number[] = [];
 /* The parameter as it was before the first turn under the cursor. `followed`:
  * it stood where the macro had put it. */
@@ -27,21 +35,20 @@ let heard: { value: string; followed: boolean } | null = null;
 /* The map before the touch being made, for its undo step. */
 let before: string | null = null;
 
-/* A Set load empties the targets under an open list: that closes it. */
-export function macroListActive(): boolean { return list.macro >= 0 && macroTargets(list.macro).length > 0; }
+/* A Set load puts other macros under an open list: that closes it. */
+export function macroListActive(): boolean { return list.macro >= 0 && list.of === macroSetEpoch(); }
 export function macroListMacro(): number { return list.macro; }
 const current = (): MacroTarget | undefined => macroTargets(list.macro)[list.sel];
 
-/** Open the list for macro `i`; false when it turns nothing. */
-export function openMacroList(i: number): boolean {
-    if (macroTargets(i).length === 0) return false;
+/** Open the list for macro `i`. */
+export function openMacroList(i: number): void {
     listOpened();
-    list.macro = i; list.sel = 0; list.edit = -1; accum.length = 0; heard = null; before = null;
-    return true;
+    list.macro = i; list.sel = 0; list.edit = -1; list.of = macroSetEpoch();
+    accum.length = 0; heard = null; before = null;
 }
 
-function record(detail: string, was: string): void {
-    beginEdit({ key: 'macrorange', verb: 'MACRO RANGE', target: 'M' + (list.macro + 1), detail,
+function record(detail: string, was: string, verb = 'MACRO RANGE'): void {
+    beginEdit({ key: 'macrorange', verb, target: 'M' + (list.macro + 1), detail,
                 close: CLOSE.IMMEDIATE, seq: false });
     recordUiOp('macros', was, macroMapSnapshot());
     endEdit();
@@ -50,7 +57,7 @@ function record(detail: string, was: string): void {
 /** The knob let go: what it did becomes one undo step. */
 export function macroListRelease(): void {
     const x = current();
-    if (before !== null && x) record(x.n.toUpperCase(), before);
+    if (before !== null && x) record(targetName(x), before);
     before = null;
 }
 
@@ -65,16 +72,36 @@ export function closeMacroList(): void { leaveTarget(); list.macro = -1; list.se
 
 export function macroListJog(delta: number): void {
     if (list.edit >= 0) { macroListTurn(list.edit as 0 | 1, delta * JOG_UNITS); return; }
-    const to = listMove(list.sel, macroTargets(list.macro).length, delta);
+    const to = listMove(list.sel, macroTargets(list.macro).length + EXTRA_ROWS, delta);
     if (to !== list.sel) { leaveTarget(); list.sel = to; }
 }
 
 /* A jog detent is as much as eight encoder units: one step of a short list. */
 const JOG_UNITS = 8;
 
-/** Jog click: change FROM, then TO, then done. One undo step each. */
+/** The keyboard, for the macro's own name; an empty one takes it back. */
+function rename(i: number): void {
+    const te = textEntry();
+    if (!te) { seqToast('RENAME NEEDS NEWER SCHWUNG'); return; }
+    te.openTextEntry({
+        title: '', initialText: macroName(i),
+        onConfirm: (text: string) => {
+            const was = macroMapSnapshot();
+            setMacroName(i, text);
+            if (macroMapSnapshot() !== was) record(macroLabel(i), was, 'MACRO NAME');
+            appState.dirty = true;
+        },
+        onCancel: () => { appState.dirty = true; },
+    });
+}
+
+/** Jog click on a parameter: change FROM, then TO, then done, one undo step
+ *  each. Under them: add knobs, and the name. */
 export function macroListClick(): void {
     macroListRelease();
+    const i = list.macro, extra = list.sel - macroTargets(i).length;
+    if (extra === ROW_NAME) { rename(i); return; }
+    if (extra === ROW_ADD) { closeMacroList(); mapStart(i); return; }
     list.edit = list.edit === 1 ? -1 : list.edit + 1;
 }
 
@@ -116,36 +143,32 @@ export function macroListRemove(): void {
     leaveTarget();
     const was = macroMapSnapshot();
     removeTargetAt(list.macro, list.sel);
-    record('- ' + x.n.toUpperCase(), was);
+    record('- ' + targetName(x), was);
     list.edit = -1;
-    const left = macroTargets(list.macro).length;
-    if (left === 0) list.macro = -1;
-    list.sel = Math.max(0, Math.min(list.sel, left - 1));
+    list.sel = Math.min(list.sel, macroTargets(list.macro).length);
 }
 
 export function resetMacroList(): void { list.macro = -1; list.sel = 0; list.edit = -1; heard = null; before = null; }
 
 /* ── drawing ─────────────────────────────────────────────────────────────── */
 
-function endLabel(x: MacroTarget, v: number): string {
-    if (x.type === 'enum' && x.options?.length) return x.options[Math.round(v)].slice(0, 6);
-    if (x.type !== 'float') return String(Math.round(v));
-    const span = x.max - x.min;
-    return v.toFixed(span <= 2 ? 2 : span <= 20 ? 1 : 0);
-}
-
 export function buildMacroListVM(): ListVM {
+    const params = macroTargets(list.macro), onParam = list.sel < params.length;
+    const rows: ListVM['rows'] = params.map((x, i) => {
+        const [lo, hi] = targetEnds(x), edit = i === list.sel ? list.edit : -1;
+        const a = unitsLabel(x, lo), b = unitsLabel(x, hi);
+        return { name: targetPlace(x) + ' ' + targetName(x),
+                 value: edit === 0 ? '< ' + a + ' >' : edit === 1 ? '< ' + b + ' >' : a + ' > ' + b };
+    });
+    rows.push({ name: 'ADD KNOBS', sign: 'plus' }, { name: 'NAME', value: macroName(list.macro) || 'AUTO' });
     return {
-        tab: 'M' + (list.macro + 1), name: 'RANGES',
-        rows: macroTargets(list.macro).map((x, i) => {
-            const [lo, hi] = targetEnds(x), edit = i === list.sel ? list.edit : -1;
-            const a = endLabel(x, lo), b = endLabel(x, hi);
-            return { name: ((x.t < 0 ? 'M' : 'T' + (x.t + 1)) + ' ' + x.n.replace(/_/g, ' ')).slice(0, 14),
-                     value: edit === 0 ? '< ' + a + ' >' : edit === 1 ? '< ' + b + ' >' : a + ' > ' + b };
-        }),
-        selected: list.sel,
-        help: list.edit === 0 ? 'FROM: the value at 0.' : list.edit === 1 ? 'TO: the value at 127.' : 'Knob 1: from. Knob 2: to.',
+        tab: 'M' + (list.macro + 1), name: macroLabel(list.macro),
+        rows, selected: list.sel,
+        help: list.edit === 0 ? 'FROM: the value at 0.' : list.edit === 1 ? 'TO: the value at 127.'
+            : onParam ? 'Knob 1: from. Knob 2: to.'
+            : list.sel === params.length ? 'Go to any page and turn the knobs it should move.' : 'What the MACRO page calls it.',
         hints: list.edit >= 0 ? [['JOG', 'CHANGE'], ['CLICK', list.edit === 0 ? 'NEXT' : 'DONE']]
-            : [['CLICK', 'CHANGE'], [{ icon: 'delete' }, 'TAKE OFF']],
+            : onParam ? [['CLICK', 'CHANGE'], [{ icon: 'delete' }, 'TAKE OFF']]
+            : [['CLICK', list.sel === params.length ? 'ADD' : 'RENAME'], ['BACK', 'CLOSE']],
     };
 }

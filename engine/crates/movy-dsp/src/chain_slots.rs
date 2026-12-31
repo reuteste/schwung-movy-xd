@@ -291,6 +291,8 @@ pub struct ChainSlots {
     /// The master chain movy owns (`master_chain`). Its own field for the
     /// reason `sends` is one: `slots` is exactly the tracks.
     master: MasterChain,
+    /// The punch-in effects over the finished master (punch/).
+    pub punch: crate::punch::Punch,
     /// Frozen / capturing / thawing tracks (freeze_bank.rs).
     freeze: FreezeBank,
     /// Audio tracks' takes, recording and monitoring (audio_bank.rs).
@@ -383,6 +385,7 @@ impl ChainSlots {
             send_loaded: vec![false; SEND_BUSES],
             voice: VoiceSends::new(MOVY_CHAINS),
             master: MasterChain::new(),
+            punch: crate::punch::Punch::new(),
             freeze: FreezeBank::new(MOVY_CHAINS),
             audio: crate::audio_bank::AudioBank::new(MOVY_CHAINS),
             freeze_last: (0, 0, "-"),
@@ -2110,6 +2113,13 @@ impl ChainSlots {
          * by construction — there is no join left to hide behind (design §5). */
         self.prof.lap(Stage::Mix, &mut lap);
         let t_send = self.cost.start();
+        /* A punch pad throwing the mix into a send: `out` is all the tracks
+         * and nothing else here. Its bus never ran on a lane (arm_colocated). */
+        for n in 0..SEND_BUSES {
+            if self.punch.throws(n) {
+                self.sends.accumulate_bus(n, self.punch.thrown(n, &out[..frames]), 1.0, 1.0);
+            }
+        }
         let plan = self.sends.take_plan();
         let mut send_ran = false;
         for n in 0..SEND_BUSES {
@@ -2187,7 +2197,9 @@ impl ChainSlots {
         /* Movy Master is tapped between the FX and the limiter, which is
          * where the master volume lives: the knob is for monitoring and must
          * not ride the recording. */
+        self.punch.before_fx(&out[..frames]);
         self.master.run_fx(&mut out[..frames]);
+        self.punch.render(&mut out[..frames]);
         self.link.tap(crate::link_shm::CH_MASTER, &out[..frames]);
         self.master.limit(&mut out[..frames]);
         // An audio track resampling the master records this (resample.rs).
@@ -2688,6 +2700,10 @@ impl ChainSlots {
         for n in 0..SEND_BUSES {
             self.colo_ran[n] = false;
             if !self.colo_bus[n] || self.send_slots[n].is_none() || self.is_away(send_index(n)) {
+                continue;
+            }
+            /* Being thrown into: it gets the finished mix, so it runs after it. */
+            if self.punch.throws(n) {
                 continue;
             }
             let fed = (0..MOVY_CHAINS)

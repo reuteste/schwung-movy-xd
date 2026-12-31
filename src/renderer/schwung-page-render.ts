@@ -146,6 +146,7 @@ export function createPageRender(ctl: any, deps: {
             return {
                 gi: slot,
                 key: k,
+                ...(typeof m.label === 'string' && m.label ? { label: m.label } : {}),
                 ioKey: laneKeyOf(k),
                 target: componentKey,
                 value: isNaN(value) ? min : value,

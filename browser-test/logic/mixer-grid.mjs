@@ -141,7 +141,7 @@ _log('\nTest: the lights');
 
 _log('\nTest: the master MIX page');
 {
-    eq('MIX is the master slot before MACRO', MASTER_MIX_INDEX, MASTER_FX_SLOTS.length - 2);
+    eq('MIX is the master slot before MACRO', MASTER_MIX_INDEX, MASTER_FX_SLOTS.findIndex((s) => s.componentKey === 'macros') - 1);
     ok('a registered virtual component', isVirtualPageComponent(MASTER_MIX_COMPONENT));
     const src = mix.masterMixSource();
     const hier = JSON.parse(src.getParam(MASTER_MIX_COMPONENT + ':ui_hierarchy'));

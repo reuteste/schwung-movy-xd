@@ -107,16 +107,29 @@ const NEW = {
         does(23, null, 250); does(23, null, 250); does(23, null, 450); does(27, () => { L[3].note += 12; }); does(17, () => { L[3].gate = 72; });
         does(31, () => { [57, 64, 60, 69, 55, 62].forEach((n, i) => { L[i].note = n; }); }, 1100);
     },
+    /* ADD KNOBS, two knobs of the synth are turned, then the macro moves both */
     macro: async (h) => {
-        const { obxd, load, run, snap, touch, turn, untouch, press, release, tap, CC, jog, wait } = h, macro = await load('macro/macros.js');
-        obxd({ sess: h.SESSION }); macro.resetMacros(); const inf = (key, target) => ({ gi: 0, key, ioKey: key, target, value: 0, min: 0, max: 1, type: 'float', automatable: true });
-        for (const [m, t, key, to] of [[0, 0, 'cutoff', 'synth'], [0, 1, 'resonance', 'synth'], [0, 2, 'decay', 'synth'], [1, -1, 'mix', 'mfx:fx1'], [2, 3, 'attack', 'synth']]) macro.toggleMacroTarget(m, t, inf(key, to));
-        macro.setMacroValue(0, 10); macro.setMacroValue(1, 30); macro.setMacroValue(2, 80);
-        tap(CC.SESSION); run(20); for (let i = 0; i < 12; i++) { jog(1); run(6); } tap(CC.CLICK); wait(3000); run(400); snap(600);
-        touch(0); run(12); for (let i = 0; i < 12; i++) { turn(0, 8); run(10); snap(110, ['knob1']); } snap(500, ['knob1']);
-        press(CC.CLICK); release(CC.CLICK); run(20); snap(900, ['knob1', 'jog']);
-        for (let i = 0; i < 2; i++) { jog(1); run(12); snap(700, ['jog']); }
-        untouch(0); run(10); macro.resetMacros();
+        const { obxd, macros, run, snap, touch, turn, untouch, press, release, tap, CC, wait, shift, step } = h;
+        const tick = (n) => { for (let i = 0; i < n; i++) { wait(23); run(2); } };
+        obxd(); macros.resetMacros(); shift(() => step(7)); tick(60); snap(700, ['shift', 'step8']);
+        touch(0); tick(4); snap(700, ['knob1']); press(CC.CLICK); release(CC.CLICK); untouch(0); tick(4); snap(900, ['knob1', 'jog']);
+        tap(CC.CLICK); tick(4); tap(CC.CLICK); tick(60); snap(900, ['jog']);
+        for (const [k, d] of [[0, 3], [1, 3]]) { touch(k); tick(2); for (let i = 0; i < 9; i++) { turn(k, d); tick(2); snap(110, ['knob' + (k + 1)]); } snap(300, ['knob' + (k + 1)]); untouch(k); tick(16); snap(800); }
+        shift(() => step(7)); tick(20); snap(800, ['shift', 'step8']);
+        touch(0); for (let i = 0; i < 14; i++) { turn(0, 6); tick(2); snap(110, ['knob1']); } snap(900, ['knob1']);
+        untouch(0); tick(4); snap(700); macros.resetMacros();
+    },
+    /* a repeat, a filter that closes under the finger, and one that stays on */
+    punch: (h) => {
+        const { obxd, rack, macros, knob, SESSION, midi, pad, unpad, padName, press, release, CC, wait, run, shift, step, snap } = h;
+        const tick = (n) => { for (let i = 0; i < n; i++) { wait(23); run(2); } }, push = (p, v) => { midi(0xa0, 68 + p, v); tick(2); };
+        obxd({ sess: SESSION, play: 1 }); rack({ snd0: 'MVerb', snd1: 'TapeDelay', 'mfx:fx1': 'EQ', 'mfx:fx2': 'Drive' }); macros.resetMacros(); for (const m of [0, 1, 2]) macros.toggleMacroTarget(m, 0, knob('cutoff'));
+        tick(4); shift(() => step(10)); tick(60); snap(900, ['shift', 'step11']);
+        pad(26); for (let v = 20; v <= 90; v += 10) { push(26, v); snap(90, [padName(26)]); } snap(500, [padName(26)]);
+        pad(16); for (let v = 20; v <= 120; v += 10) { push(16, v); snap(90, [padName(26), padName(16)]); } snap(500, [padName(26), padName(16)]);
+        unpad(26); unpad(16); tick(4); snap(500);
+        press(CC.SHIFT); pad(19); push(19, 80); snap(500, ['shift', padName(19)]); unpad(19); release(CC.SHIFT); tick(4); snap(1200);
+        pad(19); unpad(19); tick(4); macros.resetMacros();
     },
     /* the names of the list are files, so it is the real one */
     sounds: (h) => {
@@ -193,7 +206,7 @@ const VS = {
 };
 
 /* the picture that stands for the whole, as a part of its time */
-const STILL = { slices: .3, types: .7, chords: .4, macro: .45, sounds: .75, stems: .45, count: .1, returns: .3, 'vs-chain': .3, 'vs-step': .85 };
+const STILL = { slices: .3, types: .7, chords: .4, macro: .8, punch: .6, sounds: .75, stems: .45, count: .1, returns: .3, 'vs-chain': .3, 'vs-step': .85 };
 
 /* ---- drawing ------------------------------------------------------------------------------------------------------------ */
 const same = (f) => JSON.stringify([f.px.join(''), f.pads, f.steps, f.tracks, f.held, f.play, f.rec]);
