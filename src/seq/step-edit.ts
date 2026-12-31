@@ -138,6 +138,7 @@ export function endStepAutomation(): void {
     seqState.stepAutoMode = false;
     seqState.heldLocks.clear();
     seqState.heldAudioLocks.clear();
+    seqState.heldAudioTurns.clear();
 }
 
 /* Release a held button. Returns true if it was a tap (no gesture occurred),

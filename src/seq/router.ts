@@ -168,11 +168,14 @@ export function seqHandleMidi(data: number[], shiftHeld: boolean): boolean {
 
 /* Active module changed: set the watched step-LED lane. lane < 0 = melodic
  * (all notes); lane >= 0 = a drum pad's MIDI note. Emits wlane only on a
- * real change. */
-export function seqSetLane(lane: number): void {
+ * real change. `keepBar`: the row stays on its bar (another slice of the same
+ * audio clip, whose pattern is as long as its recording). */
+export function seqSetLane(lane: number, keepBar = false): void {
     if (lane === seqState.watchLane) return;
     seqState.watchLane = lane;
-    seqState.barOffset = 0;
-    requestLoopWindowAdopt();
+    if (!keepBar) {
+        seqState.barOffset = 0;
+        requestLoopWindowAdopt();
+    }
     seqCmd('wlane ' + (lane < 0 ? -1 : lane));
 }

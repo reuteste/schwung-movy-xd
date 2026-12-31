@@ -405,10 +405,13 @@ impl Engine {
         }
     }
 
-    /// MONO (X7): after a step edit on track `t`, steps `s0..=s1` of its
-    /// clip keep only `pitch`, when it is there. No-op on other tracks.
+    /// MONO (X7) and audio tracks: after a step edit on track `t`, steps
+    /// `s0..=s1` of its clip keep only `pitch`, when it is there. An audio
+    /// track has one voice, so of two slices, keys or jumps entered on a step
+    /// only the last was heard, while the row showed both (issue 5). Recorded
+    /// ones stay: they may lie apart inside the step. No-op on other tracks.
     pub(crate) fn mono_keep(&mut self, t: usize, s0: u16, s1: u16, pitch: u8) {
-        if !self.track_is_mono(t) {
+        if !self.track_is_mono(t) && !self.audio.is_audio(t) {
             return;
         }
         let c = self.tracks[t].active_mut();

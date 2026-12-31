@@ -12,6 +12,32 @@ far. Earlier work is summarised in the timeline below for context.
 > sequencer engine's `ENGINE_VERSION` are tracked separately. Versions below
 > refer to the app unless noted.
 
+## [0.45.2] — 2026-12-31
+
+### Changed
+
+- **A step plays the whole slice, like its pad.** In `STEPS` and `HITS` a slice on a step ended
+  after 1/16. It now plays to its end or until the next slice, so existing Sets can sound fuller.
+  `SIZE` makes it shorter, for the clip or locked on a step. With `LOOP` on, the length of the step
+  still says how long it goes round, once at least. Stop or another clip ends it at once.
+
+### Fixed
+
+- **Slices land on the steps you press** ([issue 5](https://github.com/reuteste/schwung-movy-xd/issues/5)).
+  On an audio track, pressing a pad took the step row back to bar 1, so in a clip of
+  several bars the next step went there. The row now stays on its bar.
+- **One slice a step.** A step could hold several slices, keys or jumps, all of them lit and
+  only one heard. The one you enter last now replaces the others. What you record stays as
+  you played it.
+- **Delete** + **pad** on an audio track in `LOOP` deleted the whole clip with its recording.
+  It clears the notes of this place, and with the pads for mode, length and speed it does
+  nothing. In `HITS`, a pad past the last hit deleted the clip too.
+- Changing the mode while a slice sounds no longer plays the recording far too slowly.
+- **Every turn of a knob counts.** With a step held on an audio track, turning a knob right after
+  pressing the step, or with several steps held, locked only the last turn. Quick turns of
+  `START` and `LEN` got lost too.
+- The step row no longer keeps notes light grey after you let a pad go in another mode.
+
 ## [0.45.1] — 2026-12-31
 
 ### Changed

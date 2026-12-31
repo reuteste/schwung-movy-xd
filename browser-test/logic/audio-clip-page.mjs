@@ -471,6 +471,16 @@ _log('\nTest: a STEPS clip plays slices like a drum track (R5 F)');
         pads.audioPadEvent(LANE(2), false);
         ss.recording = false; ss.playing = false;
 
+        /* Delete + a pad is the pad's: letting go of Delete used to delete the clip. */
+        for (const [pad, name, op] of [[S(4), 'a place', 'del 4 0 255 40'], [LANE(1), 'an eighth', 'del 4 0 255 53'], [MODE_PAD(2), 'a mode pad', null], [FN(0), 'a length pad', null]]) {
+            n = eng.ops.length;
+            eo.deleteButton(true);
+            pads.audioPadEvent(pad, true, 90); pads.audioPadEvent(pad, false);
+            eo.deleteButton(false);
+            ops = since(n).filter((o) => /^(del|clipdel|aclip|loop|clen|ajmp)/.test(o));
+            eq('Delete + ' + name + (op ? ' clears its notes, no more' : ' does nothing'), ops.join(), op ?? '');
+        }
+
         /* R5 H: hold a step and turn GAIN, PITCH or REVERSE: the step is locked. */
         appState.currentView = 3; appState.trackChainIndex[4] = SYNTH;
         ss.barOffset = 0;   // a parsed status may have followed the playhead

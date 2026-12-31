@@ -55,17 +55,54 @@ fn a_step_plays_its_slice_from_its_tick() {
 }
 
 #[test]
-fn a_short_gate_ends_it_early_and_a_new_hit_cuts_the_last() {
+fn a_step_plays_its_slice_to_the_end_and_a_new_hit_cuts_the_last() {
     let mut e = steps_clip();
     let mut out = Vec::new();
-    // A half-bar region: slices of two 1/16 each, so the gate (one 1/16) ends first.
+    // Two bars: slices of two 1/16 each, and notes of one.
     apply_batch(&mut e, "aclip 1 9 32;ltog 1 0 36 127;ltog 1 1 37 127;play", &mut out);
     assert!(until(&mut e, 100, |e| e.audio_position(1).is_some()));
     let a = e.audio_position(1).unwrap();
     assert_eq!(a.at.win_len, 2.0 * TPS);
     assert!(until(&mut e, 100, |e| e.audio_position(1).is_some_and(|a| a.at.win_start == 2.0 * TPS)), "step 2 cuts in");
     assert!(until(&mut e, 200, |e| e.audio_position(1).is_none_or(|a| a.ends.is_some())));
-    assert!(e.master_tick < 2 * TICKS_PER_STEP as u64 + 4, "on its gate, not the slice's end: {}", e.master_tick);
+    assert!((3 * TICKS_PER_STEP as u64..3 * TICKS_PER_STEP as u64 + 4).contains(&e.master_tick), "at the slice's end, not its note's: {}", e.master_tick);
+}
+
+/// A slice that rings on ends with its clip; a pad's does not.
+#[test]
+fn a_ringing_slice_ends_at_stop_and_at_a_launch() {
+    let ringing = || {
+        let mut e = steps_clip();
+        let mut out = Vec::new();
+        // 16 bars: a slice is a bar long.
+        apply_batch(&mut e, "aclip 1 9 256;ltog 1 0 37 127;play", &mut out);
+        for _ in 0..60 { e.advance_block(128, &mut out); }
+        assert!(e.master_tick > TICKS_PER_STEP as u64 && e.audio_position(1).is_some());
+        e
+    };
+    let mut out = Vec::new();
+    let mut e = ringing();
+    apply_batch(&mut e, "stop", &mut out);
+    assert!(e.audio_position(1).is_none(), "Stop");
+    e.advance_block(128, &mut out);
+    e.tracks[1].clips[0].notes[0].tick = 8 * TICKS_PER_STEP;
+    apply_batch(&mut e, "play", &mut out);
+    e.advance_block(128, &mut out);
+    assert!(e.audio_position(1).is_none(), "and Play does not bring it back");
+
+    let mut e = ringing();
+    e.audio_set_clip(1, 1, 6, crate::TICKS_PER_BAR);   // a LOOP clip
+    e.launch_clip(1, 1);
+    assert!(until(&mut e, 2000, |e| e.tracks[1].playing_slot == Some(1)));
+    let a = e.audio_position(1).expect("the new clip, from its first block");
+    assert_eq!(a.take, 6);
+
+    let mut e = steps_clip();
+    apply_batch(&mut e, "aclip 1 9 256;play;ahit 1 1 127", &mut out);
+    e.advance_block(128, &mut out);
+    apply_batch(&mut e, "stop", &mut out);
+    for _ in 0..60 { e.advance_block(128, &mut out); }
+    assert!(e.audio_position(1).is_some(), "the finger's plays out");
 }
 
 #[test]
@@ -224,4 +261,62 @@ fn size_and_cutoff_lock_on_a_step_and_are_saved() {
     // Untouched, the line is what an earlier version wrote.
     let plain = crate::persist::serialize(&steps_clip());
     assert!(plain.lines().any(|l| l == "at 1 0 5 0 0 0 2 0 0 60 20 0 16"), "{plain}");
+}
+
+fn slices_at(e: &Engine, step: u16) -> Vec<u8> {
+    e.tracks[1].active().notes.iter().filter(|n| n.step == step).map(|n| n.pitch - 36).collect()
+}
+
+/// Issue 5: the track has one voice, so a second slice entered on a step was
+/// kept and lit, and never heard (or silenced the first).
+#[test]
+fn a_step_keeps_the_slice_entered_last() {
+    let mut e = steps_clip();
+    let mut out = Vec::new();
+    apply_batch(&mut e, "ltog 1 4 40 100;ltog 1 4 44 100", &mut out);
+    assert_eq!(slices_at(&e, 4), vec![8], "a pad on a held step, a tap with another slice selected");
+    apply_batch(&mut e, "ltog 1 4 40 100;addp 1 4 4 41 100", &mut out);
+    assert_eq!(slices_at(&e, 4), vec![5], "step recording");
+    apply_batch(&mut e, "ltog 1 4 41 100", &mut out);
+    assert!(slices_at(&e, 4).is_empty(), "the same slice again clears it");
+    apply_batch(&mut e, "aclip 1 3 1;tog 1 6 48 100 52 100 55 100", &mut out);
+    assert_eq!(slices_at(&e, 6), vec![55 - 36], "ONE-SHOT: the last key of a chord");
+}
+
+/// Two slices recorded inside one 1/16 lie apart, and both are heard.
+#[test]
+fn recorded_slices_share_a_step() {
+    let mut e = steps_clip();
+    let mut out = Vec::new();
+    apply_batch(&mut e, "rec 1", &mut out);
+    assert!(until(&mut e, 1000, |e| e.recording));
+    for p in [40, 41] {
+        apply_batch(&mut e, &format!("non 1 {p} 90"), &mut out);
+        for _ in 0..12 {
+            e.advance_block(128, &mut out);
+        }
+        apply_batch(&mut e, &format!("nof 1 {p}"), &mut out);
+    }
+    assert_eq!(slices_at(&e, 0), vec![4, 5]);
+}
+
+/// A slice sounding, or repeated, while MODE goes to ONE-SHOT was taken for
+/// the pitch of that number: the whole take, 14 times too slow.
+#[test]
+fn a_slice_does_not_become_a_key_when_the_mode_changes() {
+    let mut e = steps_clip();
+    let mut out = Vec::new();
+    apply_batch(&mut e, "ahit 1 2 100", &mut out);
+    e.advance_block(128, &mut out);
+    assert!(e.audio_position(1).is_some());
+    apply_batch(&mut e, "aclip 1 3 1", &mut out);
+    assert!(e.audio_position(1).is_none(), "it ends with its mode");
+    assert_eq!(e.audio_step_sounding(1), -1);
+    apply_batch(&mut e, "ahit 1 50 100;aclip 1 3 2", &mut out);
+    assert!(e.audio_position(1).is_none(), "nor a key a slice");
+
+    apply_batch(&mut e, "play;anr 1 12 100 3", &mut out);
+    assert!(until(&mut e, 100, |e| e.audio_position(1).is_some()), "the rate pad repeats slice 4");
+    apply_batch(&mut e, "aclip 1 3 1;tog 1 15 48 100", &mut out); // a note: the launch plays nothing
+    assert!(!until(&mut e, 200, |e| e.audio_position(1).is_some()), "and stops with the mode");
 }

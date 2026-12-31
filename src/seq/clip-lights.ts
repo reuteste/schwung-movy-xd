@@ -3,7 +3,7 @@
  *   plk   the steps that carry a lock
  *   vox   on a row that shows one lane: the pitches the loop plays
  *   hpit  on a row that shows every note: the steps of the notes held down
- * An empty field = none. */
+ * An empty field = none. A row has `vox` or `hpit`: either one ends the other. */
 
 const locks = new Uint8Array(32);
 const held = new Uint8Array(32);
@@ -18,8 +18,9 @@ const has = (bits: Uint8Array, step: number): boolean =>
 
 export function clipLightsField(key: string, val: string): void {
     if (key === 'plk') stepsFromHex(locks, val);
-    else if (key === 'hpit') { anyHeld = val !== ''; stepsFromHex(held, val); }
+    else if (key === 'hpit') { anyHeld = val !== ''; stepsFromHex(held, val); anyVoice = false; }
     else {
+        anyHeld = false;
         anyVoice = val !== '';
         for (let w = 0; w < 4; w++) voices[w] = anyVoice ? parseInt(val.slice(24 - w * 8, 32 - w * 8), 16) >>> 0 : 0;
     }

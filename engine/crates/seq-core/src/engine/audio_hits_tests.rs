@@ -154,7 +154,7 @@ fn a_clip_keeps_its_slices_while_another_is_selected_or_waits() {
     assert_eq!(played(&mut e, 1.5), [(0, 4.25)], "only selected: the first plays on");
     e.launch_clip(1, 1);
     assert_eq!(played(&mut e, 1.95), [(0, 4.25)], "launched: it plays on until the bar");
-    assert_eq!(played(&mut e, 2.5), [(1, 2.5)], "then the other, on its own from its first block");
+    assert_eq!(played(&mut e, 2.5), [(0, 4.25), (1, 2.5)], "its last slice rings to the bar, then the other, on its own from its first block");
 }
 
 #[test]
@@ -165,5 +165,5 @@ fn a_launched_scene_has_its_slices_from_the_first_block() {
     played(&mut e, 0.5);
     e.launch_scene(1);
     assert_eq!(played(&mut e, 0.95), [(0, 4.25)]);
-    assert_eq!(played(&mut e, 1.5), [(1, 2.5)]);
+    assert_eq!(played(&mut e, 1.5), [(0, 4.25), (1, 2.5)], "the last slice rings to the bar");
 }

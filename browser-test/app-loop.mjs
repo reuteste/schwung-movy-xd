@@ -151,6 +151,34 @@ _log('\napp-loop: drum grid loads');
     eq('and the pad the lane belongs to is lit white', padColor(PAD_KICK), 120);
 }
 
+_log('\napp-loop: an audio clip stays on its bar when another slice is picked (issue 5)');
+{
+    const { setTrackType, resetTrackTypes } = await import('../dist/esm/track/track-type.js');
+    resetApp();
+    try {
+        setTrackType(0, 'audio');
+        /* A STEPS clip of two bars, as its recording is. */
+        Object.assign(engine.status, { len: 32, acl: '0,0,0,2,0,0,60,20,0,32,-1,16', audp: 2 });
+        engine.params['audpk_0_0'] = '32:' + 'ff'.repeat(128);
+        Object.assign(seqState.session[0], { selected: 0, exist: 1 });
+        advance(6);
+        eq('the row edits slice 1', seqState.watchLane, 36);
+        sendMidi([0xB0, 63, 127]); sendMidi([0xB0, 63, 0]);   // Right: bar 2
+        advance(2);
+        eq('on bar 2', seqState.barOffset, 1);
+        sendMidi([0x90, 68 + 3, 100]); advance(2);   // slice 4
+        sendMidi([0x80, 68 + 3, 0]); advance(2);
+        eq('the row edits slice 4', seqState.watchLane, 39);
+        eq('and is still on bar 2', seqState.barOffset, 1);
+        sendMidi([0x90, STEP_NOTE_BASE + 4, 127]); advance(2);
+        sendMidi([0x80, STEP_NOTE_BASE + 4, 0]); advance(2);
+        eq('so a step lands there', engine.ops.filter((o) => o.startsWith('ltog')).join(), 'ltog 0 20 39 100');
+    } finally {
+        resetTrackTypes();
+        delete engine.status.acl; delete engine.status.len; delete engine.status.audp;
+    }
+}
+
 _log('\napp-loop: drum grid repaints once on a track switch, then idles');
 {
     // movy owns the pad LEDs: the host strips Move's cable-0 note LEDs

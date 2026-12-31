@@ -18,6 +18,7 @@ import { beginEdit, CLOSE } from '../undo/group.js';
 import { undoableEdit } from '../undo/edit.js';
 import { SIZES_MS, type AudioClipSettings } from './audio-clip-state.js';
 import { seqCmd } from './engine.js';
+import { noteLocalWrite } from './local-writes.js';
 import { seqState } from './state.js';
 import { anyStepHeld, heldStepList, markHeldGestured } from './step-edit.js';
 
@@ -55,7 +56,8 @@ export function audioLockKnob(k: number): boolean { return k in KNOBS && (anySte
 /** The held step's lock on knob `k`, in the clip's own units (half dB,
  *  cents, 0/1, SIZES_MS's index, 0-127), or null when it has none. */
 export function audioLockValue(k: number): number | null {
-    const v = seqState.heldAudioLocks.get(KNOBS[k].lane);
+    const { lane } = KNOBS[k];
+    const v = seqState.heldAudioTurns.get(lane) ?? seqState.heldAudioLocks.get(lane);
     return v === undefined ? null : KNOBS[k].unpack(v);
 }
 
@@ -77,6 +79,8 @@ export function audioLockTurn(t: number, k: number, delta: number, clip: AudioCl
     }
     for (const s of heldStepList()) seqCmd('aset ' + t + ' ' + kn.lane + ' ' + s + ' ' + val + ' 1');
     seqState.heldAudioLocks.set(kn.lane, val);
+    seqState.heldAudioTurns.set(kn.lane, val);
+    noteLocalWrite('hauto');   // the next turn goes on from here, not from an older status
     markHeldGestured();
 }
 
@@ -84,7 +88,11 @@ export function audioLockTurn(t: number, k: number, delta: number, clip: AudioCl
 export function audioLockRecValue(k: number): number | null { return anyStepHeld() ? null : recVal.get(k) ?? null; }
 
 /** A touch let go: the next recording touch starts from the clip again. */
-export function audioLockRecRelease(k: number): void { recVal.delete(k); }
+export function audioLockRecRelease(k: number): void {
+    recVal.delete(k);
+    /* From here the engine's answer counts again (Undo, Delete), once it has one. */
+    if (seqState.stepAutoMode && k in KNOBS) seqState.heldAudioTurns.delete(KNOBS[k].lane);
+}
 
 /** Delete + knob `k`: clear the selected clip's locks on it. */
 export function audioLockClear(t: number, k: number): void {

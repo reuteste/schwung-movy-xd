@@ -15,6 +15,7 @@
  * pattern's, as on a drum track. */
 
 import { seqCmd } from './engine.js';
+import { noteLocalWrite } from './local-writes.js';
 import { seqState } from './state.js';
 
 export type AudioClipSettings = { gain: number; cents: number; reverse: boolean; oneshot: boolean; steps: boolean;
@@ -88,11 +89,10 @@ export function audioSetField(t: number, f: 1 | 2 | 3, v: number, nowMs = Date.n
     let next = { ...clip, oneshot: v === 1, steps, hits: v === HITS_MODE, slices: SLICES };
     if (steps && !clip.steps) {
         next = { ...next, slStart: audioRegionStart(), slLen: seqState.lenSteps, offset: 0 };
-        seqState.loopStart = 0;
+        mirrorRegion(0, seqState.lenSteps);
     } else if (!steps && clip.steps && clip.slLen > 0) {
         next = { ...next, offset: clip.slStart % STEPS_PER_BAR };
-        seqState.loopStart = clip.slStart - next.offset;
-        seqState.lenSteps = clip.slLen;
+        mirrorRegion(clip.slStart - next.offset, clip.slLen);
     }
     audioWriteField(t, 3, v, next, nowMs);
 }
@@ -113,13 +113,21 @@ export function audioSetRegion(t: number, start: number, want: number, takeSteps
     const bar = start - (start % STEPS_PER_BAR);
     if (waits || bar !== seqState.loopStart) {
         seqCmd('loop ' + t + ' ' + bar + ' ' + Math.max(STEPS_PER_BAR, len));
-        if (!waits) { seqState.loopStart = bar; seqState.lenSteps = Math.max(STEPS_PER_BAR, len); }   // optimistic, as loop-mode.ts
+        if (!waits) mirrorRegion(bar, Math.max(STEPS_PER_BAR, len));
     }
     if (waits || start % STEPS_PER_BAR !== clip.offset) audioWriteField(t, 4, start % STEPS_PER_BAR, { ...clip, offset: start % STEPS_PER_BAR }, nowMs);
     if (waits || len !== seqState.lenSteps) {
         seqCmd('clen ' + t + ' ' + len);
-        if (!waits) seqState.lenSteps = len;
+        if (!waits) mirrorRegion(seqState.loopStart, len);
     }
+}
+
+/** The loop as the engine will have it, held until a status that knows: the
+ *  next turn of START or LEN goes on from here. */
+function mirrorRegion(start: number, len: number): void {
+    seqState.loopStart = start;
+    seqState.lenSteps = len;
+    noteLocalWrite('len');
 }
 
 /* `ahs=`: a HITS clip's slice starts, in steps of the take (X15). Cleared

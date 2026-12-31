@@ -3,7 +3,7 @@
 //! A STEPS clip (clip.rs `AudioClip::steps`) cuts its slice region
 //! (`sl_start`, `sl_len`, steps of the take) into 16 equal slices. Its notes
 //! are ordinary clip notes: pitch `SLICE_PITCH + n` plays slice n, velocity
-//! sets the level and length the gate. The scheduler hands them here instead
+//! sets the level. The scheduler hands them here instead
 //! of sending MIDI (`audio_step_note`); a pad plays one at once (`ahit`), and
 //! a held rate pad repeats the held slices on the clock (`anr`).
 //!
@@ -11,11 +11,13 @@
 //! sampler: a note plays its whole region, transposed by its pitch from C3
 //! (`ROOT`, 48) like tape, and a pad plays one at once.
 //!
-//! One voice per track: a new slice cuts the last. A hit plays from its
-//! slice's start until its gate, the slice's end or SIZE (ms), whichever
-//! comes first. With LOOP on, only the gate ends it, or the pad let go: until
-//! then it goes round its slice, or the part SIZE leaves of it. A step's hit
-//! goes round only while its clip plays, so Stop or another clip ends it.
+//! One voice per track: a new slice cuts the last. A slice plays to its end or
+//! for SIZE (ms), whichever comes first, from a pad and from a step alike: a
+//! note's length does not cut it. A ONE-SHOT note and a repeated slice end
+//! with their gate too. With LOOP on, only the gate ends a hit, or the pad let
+//! go: until then it goes round its slice, or the part SIZE leaves of it, on
+//! a step once at least. A step's hit sounds only while its clip plays: Stop
+//! or another clip ends it.
 //! Hits keep their own clock (`now`, ticks at the tempo), which runs while the
 //! transport is stopped too, so a pad sounds either way. `audio_position`
 //! reports a hit with where in its block it started (`jumped`) and ended
@@ -39,8 +41,10 @@ const MAX_HELD: usize = 4;
 #[derive(Debug, Clone, Copy)]
 struct Hit {
     slot: usize,
-    /// The slice (STEPS) or the pitch (ONE-SHOT).
+    /// The slice (STEPS) or the pitch (ONE-SHOT), and which of them it is:
+    /// a hit ends when its clip's MODE turns one into the other.
     note: u8,
+    steps: bool,
     /// Its step's audio locks (R5 H, audio_locks.rs), taken when it starts.
     locks: super::audio_locks::AudioLocks,
     /// When it started, on the hit clock.
@@ -50,8 +54,8 @@ struct Hit {
     gain: f32,
     /// A pad's (or a note repeat's), not a step's.
     pad: bool,
-    /// It plays out, whatever LOOP says by now: a slice's pad was let go with
-    /// LOOP off, or the clip whose step it is stopped.
+    /// It plays out, whatever LOOP says by now: its slice's pad was let go with
+    /// LOOP off.
     once: bool,
 }
 
@@ -60,6 +64,8 @@ struct Hit {
 struct NoteRepeat {
     rate: u32,
     slices: [u8; MAX_HELD],
+    /// They are slices, not pitches (as `Hit::steps`).
+    steps: bool,
     n: usize,
     next: usize,
     vel: u8,
@@ -127,8 +133,8 @@ impl Engine {
         s.now += frames as f64 * tpf;
         s.clock_end = self.master_tick as f64 + fired as f64 + self.clock.tick_fraction();
         for (h, t) in s.hits.iter_mut().zip(&self.tracks) {
-            if let Some(h) = h.as_mut().filter(|h| !h.pad) {
-                h.once |= !self.playing || t.playing_slot != Some(h.slot);
+            if h.is_some_and(|h| !h.pad && (!self.playing || t.playing_slot != Some(h.slot))) {
+                *h = None;   // for good: Play does not bring it back
             }
         }
     }
@@ -151,8 +157,9 @@ impl Engine {
         }
         let locks = super::audio_locks::AudioLocks::at(&c.locks, step);
         let k = c.scale_den.max(1) as f64 / c.scale_num.max(1) as f64;
+        let steps = c.audio.steps;
         let at = self.steps_tick_time(self.master_tick as f64);
-        self.audio.steps.hits[t] = Some(Hit { slot, note, locks, at, gate: Some(gate.max(1) as f64 * k), gain: vel_gain(vel), pad: false, once: false });
+        self.audio.steps.hits[t] = Some(Hit { slot, note, steps, locks, at, gate: Some(gate.max(1) as f64 * k), gain: vel_gain(vel), pad: false, once: false });
     }
 
     /// `ahit <t> <note> <vel>`: a pad plays a slice (STEPS) or a pitch
@@ -171,7 +178,7 @@ impl Engine {
         let n = if oneshot { Some(note as u8) } else { (note < self.audio_slice_count(t, slot) as i64).then_some(note as u8) };
         let Some(n) = n else { return };
         let now = self.audio.steps.now;
-        self.audio.steps.hits[t] = Some(Hit { slot, note: n, locks: Default::default(), at: now, gate: None, gain: vel_gain(vel.clamp(1, 127) as u8), pad: true, once: false });
+        self.audio.steps.hits[t] = Some(Hit { slot, note: n, steps: !oneshot, locks: Default::default(), at: now, gate: None, gain: vel_gain(vel.clamp(1, 127) as u8), pad: true, once: false });
     }
 
     /// The pad that plays `note` is let go: a ONE-SHOT key and a slice going
@@ -197,6 +204,7 @@ impl Engine {
         if t >= NUM_TRACKS {
             return;
         }
+        let steps = self.tracks[t].active().audio.steps;
         let r = &mut self.audio.steps.repeats[t];
         let mut held = [0u8; MAX_HELD];
         let mut n = 0;
@@ -206,7 +214,7 @@ impl Engine {
         }
         let rate = if n == 0 { 0 } else { rate.clamp(0, 4 * PPQN as i64) as u32 };
         let next = if held[..n] == r.slices[..r.n.min(n)] && r.n == n { r.next } else { 0 };
-        *r = NoteRepeat { rate, slices: held, n, next, vel: vel.clamp(1, 127) as u8, rec: r.rec };
+        *r = NoteRepeat { rate, slices: held, steps, n, next, vel: vel.clamp(1, 127) as u8, rec: r.rec };
     }
 
     /// Before tick `master_tick` is serviced: the note repeats due on it.
@@ -224,11 +232,11 @@ impl Engine {
             let note = r.slices[r.next % r.n];
             let slot = self.tracks[t].active_clip;
             let steps = self.tracks[t].clips[slot].audio.steps;
-            if steps && note >= self.audio_slice_count(t, slot) {
+            if steps != r.steps || (steps && note >= self.audio_slice_count(t, slot)) {
                 continue;
             }
             let at = self.steps_tick_time(self.master_tick as f64 + 1.0);
-            self.audio.steps.hits[t] = Some(Hit { slot, note, locks: Default::default(), at, gate: Some(r.rate as f64), gain: vel_gain(r.vel), pad: true, once: false });
+            self.audio.steps.hits[t] = Some(Hit { slot, note, steps, locks: Default::default(), at, gate: Some(r.rate as f64), gain: vel_gain(r.vel), pad: true, once: false });
             let rr = &mut self.audio.steps.repeats[t];
             rr.next = (r.next + 1) % r.n;
             if self.recording && self.rec_track == t && self.count_in_left == 0 {
@@ -248,7 +256,11 @@ impl Engine {
     pub(super) fn audio_step_play(&self, t: usize) -> Option<AudioPlay> {
         let h = self.audio.steps.hits.get(t).copied().flatten()?;
         let c = self.tracks[t].clips.get(h.slot)?;
-        if !(c.audio.steps || c.audio.oneshot) || c.audio_take == 0 || !c.exists() {
+        if !(c.audio.steps || c.audio.oneshot) || c.audio.steps != h.steps || c.audio_take == 0 || !c.exists() {
+            return None;
+        }
+        // At once, or a clip just launched would wait for the old one's slice.
+        if !h.pad && (!self.playing || self.tracks[t].playing_slot != Some(h.slot)) {
             return None;
         }
         let s = &self.audio.steps;
@@ -264,15 +276,22 @@ impl Engine {
         };
         let cut = a.size_ms().map_or(f64::MAX, |ms| ms as f64 / 1000.0 * self.ticks_per_second());
         let looped = a.looped && !h.once;
+        /* What goes round: the start of the slice, as long as SIZE lets it
+         * sound; backwards that is its end. */
+        let part = if looped { (cut * speed).max(MIN_LOOP * self.ticks_per_second()).min(size) } else { size };
         let gate = h.gate.unwrap_or(f64::MAX);
-        let end = h.at + if looped { gate } else { gate.min(size / speed).min(cut) };
+        let end = h.at + match (looped, a.steps && !h.pad) {
+            // A slice on a step plays out like one tapped on a pad, and goes
+            // round once at least.
+            (false, true) => (size / speed).min(cut),
+            (true, true) => gate.max(part / speed),
+            (true, false) => gate,
+            (false, false) => gate.min(size / speed).min(cut),
+        };
         if end <= s.prev {
             return None;
         }
         let e = (s.now - h.at).max(0.0) * speed;
-        /* What goes round: the start of the slice, as long as SIZE lets it
-         * sound; backwards that is its end. */
-        let part = if looped { (cut * speed).max(MIN_LOOP * self.ticks_per_second()).min(size) } else { size };
         let w0 = if a.reverse { s0 + size - part } else { s0 };
         Some(AudioPlay {
             take: c.audio_take,

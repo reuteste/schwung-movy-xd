@@ -75,6 +75,7 @@ export function resetHeldInput(notifyEngine: boolean): void {
     seqState.stepAutoMode = false;
     seqState.heldLocks.clear();
     seqState.heldAudioLocks.clear();
+    seqState.heldAudioTurns.clear();
     seqState.holdStep = -1;
     seqState.holdNotes = [];
     seqState.holdLen = 0;

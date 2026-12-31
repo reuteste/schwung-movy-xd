@@ -238,6 +238,12 @@ node browser-test/logic.mjs
 # 1b. Local (always) — full init/tick/MIDI loop → setLED (drum grid, multi-step)
 node browser-test/app-loop.mjs
 
+# 1c. Local (always) — an AUDIO track end to end: the real UI on the whole
+#     engine (movy-dsp's example `ui_rig`), played and listened to. The parts are
+#     browser-test/audio/*.mjs, kit.mjs their shared kit; a new check goes in
+#     the part it belongs to. ~15 s after the first build.
+node browser-test/audio-track.mjs
+
 # 2. Local (always) — framebuffer pixel-diff vs baselines (pure node, no browser)
 node browser-test/screenshot.mjs
 

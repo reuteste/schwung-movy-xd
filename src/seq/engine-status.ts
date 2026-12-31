@@ -120,8 +120,9 @@ export function parseStatus(s: string, served = Infinity): void {
             noteReportedTrack(seqState.reportedTrack);
         }
         else if (key === 'step') seqState.curStep = Number(val) || 0;
-        else if (key === 'len') seqState.lenSteps = Number(val) || 0;
-        else if (key === 'lstart') seqState.loopStart = Number(val) || 0;
+        else if (key === 'len' || key === 'lstart') {
+            if (!localWritePending('len', served)) seqState[key === 'len' ? 'lenSteps' : 'loopStart'] = Number(val) || 0;
+        }
         else if (key === 'csc') {
             const [n, d] = val.split('/').map(Number);
             seqState.clipScaleIdx = rationalToIdx(n || 1, d || 1);
@@ -237,6 +238,7 @@ export function parseStatus(s: string, served = Infinity): void {
         else if (key === 'alanes') seqState.autoAssigned = parseInt(val, 16) || 0;
         else if (key === 'aauto') seqState.autoActive = parseInt(val, 16) || 0;
         else if (key === 'hauto') {
+            if (localWritePending('hauto', served)) continue;
             seqState.heldLocks.clear();
             seqState.heldAudioLocks.clear();
             seqState.holdBend = -1;

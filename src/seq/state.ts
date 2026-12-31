@@ -140,6 +140,10 @@ export interface SeqUiState {
     autoActive: number;              // bitmask of lanes with locks (from `aauto`)
     heldLocks: Map<number, number>;  // lane -> value at the held step (from `hauto`)
     heldAudioLocks: Map<number, number>;
+    /* What knobs wrote on the steps held down, by lane: the engine names no
+     * locks before it knows which step is held (step-edit.ts STEP_AUTO_MS), and
+     * none at all for several. */
+    heldAudioTurns: Map<number, number>;
     holdBend: number;        // the held step's BEND lock, 0..127 (64 = centre), -1 = none (X8, step-bend.ts)  // the same for an audio clip's lanes (R5 H, audio-locks.ts)
     stepAutoMode: boolean;           // a step held long enough → record knob turns as automation
 }
@@ -231,6 +235,7 @@ function defaults(): SeqUiState {
         autoActive: 0,
         heldLocks: new Map(),
         heldAudioLocks: new Map(),
+        heldAudioTurns: new Map(),
         holdBend: -1,
         stepAutoMode: false,
     };

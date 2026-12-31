@@ -26,10 +26,11 @@ import { undoableEdit } from '../undo/edit.js';
 import { audioTakeSteps } from './audio-clip-page.js';
 import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, audioSetField, audioSetRegion, MODES } from './audio-clip-state.js';
 import { FN_LONGER, FN_REVERSE, FN_SHORTER, FN_WHOLE, fnOf, laneOf, modeOf, sliceOf } from './audio-pad-grid.js';
-import { audioJumpHeld, audioJumpPadEvent, resetAudioJumpPads } from './audio-jump-pads.js';
-import { audioStepsHolds, audioStepsPadColor, audioStepsPadEvent, resetAudioStepsPads } from './audio-steps-pads.js';
+import { audioJumpHeld, audioJumpPadEvent, audioJumpPlace, resetAudioJumpPads } from './audio-jump-pads.js';
+import { audioStepsHolds, audioStepsPadColor, audioStepsPadEvent, resetAudioStepsPads, SLICE_PITCH } from './audio-steps-pads.js';
 import { audioTakePos, setAudioRepeat } from './audio-view.js';
 import { C_LIGHTGREY, C_WHITE, trackColor, trackColorDim } from './colors.js';
+import { deleteActive, deletePad, markDeleteActed } from './edit-ops.js';
 import { seqCmd } from './engine.js';
 import { seqState } from './state.js';
 
@@ -99,6 +100,17 @@ export function audioPadEvent(i: number, on: boolean, vel = 100): boolean {
     pressed.set(i, t);
     const take = audioTakeSteps(t);
     const { steps, oneshot } = audioClipSettings();
+    /* Delete + a pad is the pad's gesture, never the clip's delete: a slice,
+     * key or jump place loses its notes, any other pad does nothing (one past
+     * a HITS clip's last slice too). */
+    if (deleteActive()) {
+        markDeleteActed();
+        if (!(steps || oneshot) || slice < 0) {
+            const place = steps || oneshot ? -1 : audioJumpPlace(i);
+            if (place >= 0) deletePad(SLICE_PITCH + place);
+            return true;
+        }
+    }
     if ((steps || oneshot) && take > 0 && audioStepsPadEvent(t, i, on, vel)) return true;
     if (!steps && !oneshot && take > 0 && audioJumpPadEvent(t, i, on, vel)) return true;
     if (take <= 0) return true;

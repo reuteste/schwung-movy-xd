@@ -88,6 +88,16 @@ fn a_step_goes_round_for_as_long_as_its_note() {
     assert!((note_steps("aset 1 106 5 0 1", 5) - 5.0).abs() < 0.1, "another step's lock is not its own");
 }
 
+/// LOOP on must not make a slice shorter than off.
+#[test]
+fn a_step_goes_round_once_at_least() {
+    // Four bars: a slice is four steps long.
+    assert!((note_steps("aclip 1 9 64;aclip 1 17 0", 1) - 4.0).abs() < 0.1, "off: the whole slice");
+    assert!((note_steps("aclip 1 9 64", 1) - 4.0).abs() < 0.1, "on, a note of one step: the same");
+    assert!((note_steps("aclip 1 9 64", 6) - 6.0).abs() < 0.1, "a longer note: as long as it");
+    assert!((note_steps("aclip 1 9 64;aclip 1 11 19", 1) - 1.0).abs() < 0.1, "a short SIZE stutters for the note");
+}
+
 #[test]
 fn stop_or_another_clip_ends_a_long_note() {
     let long = || {

@@ -38,8 +38,8 @@ const selected: number[] = new Array(TRACK_COUNT).fill(0);
  *  with the jump (Rec) rather than through seqNotePadPlayed. */
 const held = new Map<number, { place: number; vel: number; rec: boolean }>();
 
-/** Place of pad `i`: 0-15 the slices, 16-23 the lane pads (eighths). */
-function placeOf(i: number): number {
+/** Place of pad `i`: 0-15 the slices, 16-23 the lane pads (eighths), or -1. */
+export function audioJumpPlace(i: number): number {
     const s = sliceOf(i);
     if (s >= 0) return s;
     const l = laneOf(i);
@@ -73,7 +73,7 @@ function showRepeat(place: number): void {
 /** A press or release on a LOOP clip's top two rows (when notes are being
  *  entered) or bottom row; false leaves it to audio-pads.ts. */
 export function audioJumpPadEvent(t: number, i: number, on: boolean, vel: number): boolean {
-    const place = placeOf(i);
+    const place = audioJumpPlace(i);
     if (place < 0) return false;
     if (!on) {
         const h = held.get(i);
