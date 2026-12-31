@@ -356,6 +356,38 @@ mod tests {
         assert_eq!(d.index.len(), d.params.len());
     }
 
+    /// docs/gear-files.md: its files load, its chart lines are controls, and the
+    /// errors it explains are the ones that are shown.
+    #[test]
+    fn the_guide_is_right() {
+        let guide = include_str!("../../../../docs/gear-files.md");
+        let files: Vec<&str> = guide.split("```json\n").skip(1).map(|r| r.split("```").next().unwrap()).collect();
+        assert_eq!(files.len(), 3);
+        let all: Vec<Device> = files.iter().map(|f| read(f).unwrap()).collect();
+        assert_eq!((all[0].channel, all[1].channel, all[1].plays, all[1].params.len()), (0, 1, "mono", 5));
+        assert_eq!(sent(&all[2], 0, 0x40), [0xF0, 0x41, 0x10, 0x42, 0x12, 0x40, 0x11, 0x32, 0x40, 0x3D, 0xF7]);
+
+        let part = |head: &str| guide.split(head).nth(1).unwrap().split("\n## ").next().unwrap();
+        let rows = |head: &str| part(head).lines().filter(|l| l.starts_with("| ") && !l.starts_with("| ---")).skip(1).collect::<Vec<_>>();
+        let write: Vec<&str> = rows("\n## From the MIDI chart to the file").iter().map(|l| l.split("| `").nth(1).unwrap().split('`').next().unwrap()).collect();
+        let control = |f: &str| one(&format!(r#"{{"name":"A",{f}}}"#)).unwrap();
+        let bytes: Vec<Vec<u8>> = write.iter().map(|f| { let d = control(f); let max = d.params[0].max; sent(&d, 0, max) }).collect();
+        assert_eq!(bytes, [
+            vec![0xB0, 74, 127], vec![0xB0, 19, 127, 0xB0, 51, 127],
+            vec![0xB0, 99, 0, 0xB0, 98, 15, 0xB0, 6, 1, 0xB0, 38, 36], vec![0xB0, 99, 1, 0xB0, 98, 20, 0xB0, 6, 0, 0xB0, 38, 127],
+            vec![0xB0, 99, 0, 0xB0, 98, 17, 0xB0, 6, 127], vec![0xF0, 0x42, 0x30, 3, 0x41, 0x0F, 127, 0xF7],
+            vec![0xB0, 80, 127], vec![0xB0, 81, 2], vec![0xB0, 82, 127]]);
+
+        let said: Vec<&str> = rows("\n## When something is wrong").iter().map(|l| l.split('`').nth(1).unwrap()).collect();
+        let wrong = ["", r#""max":3"#, r#""cc":1,"max":128"#, r#""cc":1,"max":2,"send":[1,2]"#, r#""syx":"F0 01 F7""#, r#""syx":"F0 80 xx F7""#];
+        assert_eq!(said.len(), wrong.len());
+        assert!(["{", r#"{"name":"A",}"#, "{\"name\":\"A\"} // note"].iter().all(|f| read(f).unwrap_err() == said[0]));
+        for (f, s) in wrong.iter().zip(&said).skip(1) {
+            assert_eq!(one(&format!(r#"{{"name":"A",{f}}}"#)).unwrap_err(), format!("Osc 1 / A: {s}"));
+        }
+        assert!(one(r#"{"name":"A","midi":"By 63 01 By 06 xx","note":1}"#).is_ok());
+    }
+
     #[test]
     fn a_device_that_does_not_fit_one_read_is_refused() {
         let many: Vec<String> = (0..1000).map(|i| format!(r#"{{"name":"CONTROL {i}","cc":1}}"#)).collect();
