@@ -175,10 +175,14 @@ pub struct Clip {
     /// Recorded pressure, named by `Note::press` (press.rs). A note that goes
     /// leaves its curve behind until the next one is recorded.
     pub curves: Vec<Curve>,
+    /// An audio clip's steps in the modes it is not in, by `AudioClip::kind`
+    /// (engine/audio_modes.rs). Of these only the notes, locks, trigs, curves,
+    /// the loop window and how it is cut (`AudioClip::hits`, `sens`) mean anything.
+    pub others: [Option<Box<Clip>>; AudioClip::KINDS],
 }
 
-/// An audio clip's playback settings. The region it plays is the clip's
-/// loop window; these are the rest.
+/// An audio clip's playback settings. The region it plays is a LOOP clip's
+/// loop window, else `sl_start` and `sl_len` (`Clip::region`); these are the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AudioClip {
     /// Gain in half dB, -48..=24 (-24 to +12 dB).
@@ -194,10 +198,11 @@ pub struct AudioClip {
     pub steps: bool,
     /// HITS (R5 I): cut at its recording's hits instead of into 16 equal parts
     /// (engine/audio_hits.rs): a STEPS clip's slices, MODE 3, and the places a
-    /// LOOP clip jumps to. It outlasts a change of MODE.
+    /// LOOP clip jumps to. Like `sens` each of the two has its own.
     pub hits: bool,
-    /// STEPS: the region the slices cut, in steps of the take (0 long: none
-    /// yet, the loop's).
+    /// STEPS and ONE-SHOT: the region the slices cut or the keys play, in steps
+    /// of the take (0 long: none yet, the loop window). The window is then the
+    /// pattern's alone.
     pub sl_start: u16,
     pub sl_len: u16,
     /// Steps into the take past the loop's (bar-aligned) start where the
@@ -278,6 +283,9 @@ impl AudioClip {
 
     pub const RTRG_MAX: i32 = 8;
 
+    /// The modes with steps of their own: LOOP, KEYS, SLICE (however it is cut).
+    pub const KINDS: usize = 3;
+
     /// The longest slice region, in steps.
     pub const SL_MAX: i32 = 4096;
 
@@ -324,6 +332,16 @@ impl AudioClip {
     /// and SLICE for 2 and 3.
     pub fn mode(&self) -> u8 {
         if self.steps { 2 + self.hits as u8 } else { self.oneshot as u8 }
+    }
+
+    /// Which of `Clip::others` this MODE's steps are: 0 LOOP, 1 KEYS, 2 SLICE.
+    pub fn kind(&self) -> usize {
+        self.mode().min(2) as usize
+    }
+
+    /// Notes play hits (slices or keys) instead of moving a loop.
+    pub fn hits_play(&self) -> bool {
+        self.steps || self.oneshot
     }
 
     /// The settings from 11 on, as `set` numbers them.
@@ -408,7 +426,55 @@ impl Clip {
             audio_take: 0,
             audio: AudioClip::default(),
             curves: Vec::new(),
+            others: Default::default(),
         }
+    }
+
+    /// What of its recording an audio clip plays, as (start, length) in steps.
+    pub fn region(&self) -> (u16, u16) {
+        let a = &self.audio;
+        if a.hits_play() && a.sl_len > 0 {
+            (a.sl_start, a.sl_len)
+        } else {
+            (self.loop_start_steps + a.offset as u16, self.length_steps)
+        }
+    }
+
+    /// The steps with all that is on them, and the loop window, as a clip of
+    /// their own; this one is left without any.
+    pub(crate) fn take_steps(&mut self) -> Clip {
+        self.release_pass_flags();
+        Clip {
+            notes: std::mem::take(&mut self.notes),
+            locks: std::mem::take(&mut self.locks),
+            trigs: std::mem::take(&mut self.trigs),
+            curves: std::mem::take(&mut self.curves),
+            length_steps: self.length_steps,
+            loop_start_steps: self.loop_start_steps,
+            audio: AudioClip { hits: self.audio.hits, sens: self.audio.sens, ..AudioClip::default() },
+            ..Clip::new()
+        }
+    }
+
+    /// The steps `take_steps` took, back again.
+    pub(crate) fn put_steps(&mut self, p: Clip) {
+        self.notes = p.notes;
+        self.locks = p.locks;
+        self.trigs = p.trigs;
+        self.curves = p.curves;
+        self.length_steps = p.length_steps;
+        self.loop_start_steps = p.loop_start_steps;
+        (self.audio.hits, self.audio.sens) = (p.audio.hits, p.audio.sens);
+    }
+
+    /// A recording replaces the clip's: its steps go, in every mode, with what
+    /// was locked on them. Other parameters' locks stay, as a synth clip's do.
+    pub(crate) fn clear_audio_steps(&mut self) {
+        self.notes.clear();
+        self.curves.clear();
+        self.trigs.clear();
+        self.locks.retain(|l| !is_audio_lane(l.lane as usize));
+        self.others = Default::default();
     }
 
     /// A clip "exists" once it has a length (created implicitly by the
@@ -441,6 +507,7 @@ impl Clip {
         self.transpose = 0;
         self.audio_take = 0;
         self.audio = AudioClip::default();
+        self.others = Default::default();
     }
 
     /// Resolved trig props for a note at (step, pitch): the most specific row
@@ -565,13 +632,19 @@ impl Clip {
         base
     }
 
+    /// A parameter's lane goes from every mode of an audio clip; a lane of the
+    /// clip's own only from the steps it is in.
     pub fn clear_lane(&mut self, lane: u8) {
         self.locks.retain(|l| l.lane != lane);
+        if !is_clip_lane(lane as usize) {
+            self.others.iter_mut().flatten().for_each(|c| c.clear_lane(lane));
+        }
     }
 
-    /// Any lock on `lane`? Drives lane release: a lane no clip locks is freed.
+    /// Any lock on `lane`, in any mode of an audio clip? Drives lane release: a
+    /// lane no clip locks is freed.
     pub fn has_lock_on_lane(&self, lane: u8) -> bool {
-        self.locks.iter().any(|l| l.lane == lane)
+        self.locks.iter().any(|l| l.lane == lane) || self.others.iter().flatten().any(|c| c.has_lock_on_lane(lane))
     }
 
     /// Remove a single lane's lock at one step (the rest of the lane stays).

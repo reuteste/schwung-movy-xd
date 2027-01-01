@@ -3,7 +3,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as k from './kit.mjs';
-const { check, CC, PAD, MODE, PLAY, SHAPE, seq, listen, pattern } = k;
+const { check, CC, PAD, MODE, KNOB, seq, listen, pattern } = k;
 const ALL = seq(0, 16), HOLD = 8;
 k.boot();
 /** The loudest of the middles of the sixteenths, and how long each sounds. */
@@ -15,62 +15,60 @@ const near = (v, want, by = 0.06) => Math.abs(v / want - 1) < by;
 k.fresh(1); k.openPages();
 listen(1);
 const full = loud(4);
-k.turn(PLAY.gain, -1, 12);
+k.turn(KNOB.gain, -1, 12);
 listen(1);
 check('GAIN 6 dB down is half as loud', near(loud(4) / full, 0.5), true);
-k.turn(PLAY.gain, 1, 12);
-k.turn(PLAY.start, 1, 4); k.turn(PLAY.len, -1, 8);
+k.turn(KNOB.gain, 1, 12);
+k.turn(KNOB.start, 1, 4); k.turn(KNOB.len, -1, 8);
 check('START and LEN', [k.clip.audioRegionStart(), k.clip.audioRegionLen()], [4, 4]);
 check('that part goes round', listen(1), new Array(4).fill([4, 5, 6, 7]).flat());
 
 k.fresh(1, MODE.steps);
 k.tapSlice(6); k.tapStep(0); k.tapSlice(3); k.tapStep(8);
 const on = pattern(1, [[0, 6], [8, 3]]);
-k.turn(PLAY.rate, -1, 3);
+k.turn(KNOB.rate, -1, 3);
 check('RATE -1X on slices: each backwards, on its step', [k.clip.audioClipSettings().reverse, listen(1)], [true, on]);
-k.turn(PLAY.rate, 1, 3);
-k.jog(1);
+k.turn(KNOB.rate, 1, 3);
 listen(1); const whole = ms(0);
-k.turn(SHAPE.size, -1, 10);          // 60 ms: a sixteenth is 125
+k.turn(KNOB.size, -1, 10);          // 60 ms: a sixteenth is 125
 listen(1);
 check('SIZE makes each hit shorter', [ms(0) < whole * 0.8, ms(8) < whole * 0.8, ms(0) > 0], [true, true, true]);
-k.turn(SHAPE.size, 1, 10);
-k.jog(-1); k.turn(PLAY.cut, -1, 107); k.jog(1);
+k.turn(KNOB.size, 1, 10);
+k.turn(KNOB.cut, -1, 107);
 listen(1);
 check('CUT switches a low-pass on, and far down it takes the high slice away', [k.clip.audioClipSettings().fType, loud(0) < full * 0.3], [1, true]);
-k.turn(SHAPE.type, -1, 1);
+k.turn(KNOB.type, -1, 1);
 check('OFF: as it was', listen(1), on);
-k.jog(-1);
 
 /* HOLD: a held slice goes round until it is let go. */
-k.turn(PLAY.rtrg, 1, HOLD);
+k.turn(KNOB.rtrg, 1, HOLD);
 k.clearHeard(); k.note(PAD.slice(5), true); k.run(80);
 check('RTRG at HOLD: a held pad goes on past the end of its slice', k.sliceOfHz(k.pitchOf(k.heard.slice(-60))), 5);
 k.note(PAD.slice(5), false); k.run(20); k.clearHeard(); k.run(10);
 check('and ends when it is let go', k.pitchOf(k.heard), 0);
-k.turn(PLAY.rtrg, -1, HOLD);
+k.turn(KNOB.rtrg, -1, HOLD);
 
 // ── locked on a step ────────────────────────────────────────────────────────
 k.fresh(2, MODE.steps);                // two bars: a slice is longer than its step
 k.tapSlice(6); k.tapStep(2); k.tapStep(10);
-const lock = (page, knob, d, n) => { k.jog(page); k.holding(k.stepKey(2), () => { k.run(10); k.turn(knob, d, n); }); k.jog(-page); };
+const lock = (knob, d, n) => k.holding(k.stepKey(2), () => { k.run(10); k.turn(knob, d, n); });
 listen(2); const before = [loud(2), loud(10)];
-lock(0, PLAY.gain, -1, 12);
+lock(KNOB.gain, -1, 12);
 listen(2);
 check('GAIN locked: half as loud on that step only', [near(loud(2) / before[0], 0.5), near(loud(10) / before[1], 1)], [true, true]);
 k.tapCc(CC.undo);
 for (const [d, n] of [[1, 7], [-1, 5]]) {
-    lock(0, PLAY.pitch, d, n);
+    lock(KNOB.pitch, d, n);
     const there = listen(2, { shift: d * n })[2], here = listen(2)[10];
     check(`PITCH locked ${d * n} half steps: every turn counts`, [there, here], [6, 6]);
     k.tapCc(CC.undo);
 }
 /* At once: the engine does not know yet which step is held. */
 const seven = (keys) => {
+    k.touch(KNOB.pitch);               // its page is on screen
     for (const key of keys) k.note(key, true);
-    k.run(2); k.note(PLAY.pitch, true, 127);
-    for (let i = 0; i < 7; i++) { k.cc(71 + PLAY.pitch, 1); k.run(5); }
-    k.midi(0x90, PLAY.pitch, 0);
+    k.run(2);
+    k.touch(KNOB.pitch, (p) => { for (let i = 0; i < 7; i++) { k.cc(71 + p, 1); k.run(5); } });
     for (const key of keys) k.note(key, false);
     k.run(6);
 };
@@ -80,14 +78,14 @@ for (const [what, keys, on] of [['a step just pressed', [2], [2]], ['two steps h
     check(`PITCH turned with ${what}: every turn counts`, on.map((s) => h[s]), on.map(() => 6));
     k.tapCc(CC.undo);
 }
-lock(1, SHAPE.size, -1, 10);
+lock(KNOB.size, -1, 10);
 listen(2);
 check('SIZE locked: shorter on that step only', [ms(2) < 70, ms(10) > 100], [true, true]);
 k.tapCc(CC.undo);
 listen(2);
 check('Undo takes a lock off', [near(loud(2) / before[0], 1), ms(2) > 100], [true, true]);
-lock(0, PLAY.pitch, 1, 12);
-k.holdingCc(CC.del, () => { k.note(PLAY.pitch, true, 127); k.run(3); k.midi(0x90, PLAY.pitch, 0); });
+lock(KNOB.pitch, 1, 12);
+k.holdingCc(CC.del, () => k.touch(KNOB.pitch));
 check('Delete + a knob clears its locks, not the clip', listen(2), pattern(2, [[2, 6], [10, 6]]));
 
 // ── around the clip ─────────────────────────────────────────────────────────

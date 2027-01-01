@@ -125,6 +125,7 @@ fn same_clip(saved: &Clip, live: &Clip) -> bool {
         && saved.audio_take == live.audio_take
         && saved.audio == live.audio
         && saved.curves == live.curves
+        && saved.others == live.others
         && saved.notes.len() == live.notes.len()
         && saved.notes.iter().zip(&live.notes).all(|(a, b)| same_note(a, b))
 }
@@ -196,6 +197,7 @@ fn clip_bytes(c: &Clip) -> usize {
     use std::mem::size_of;
     size_of::<Clip>() + c.notes.len() * size_of::<Note>() + c.locks.len() * size_of::<Lock>()
         + c.trigs.len() * size_of::<Trig>() + c.curves.len() * size_of::<Curve>()
+        + c.others.iter().flatten().map(|o| clip_bytes(o)).sum::<usize>()
 }
 
 #[cfg(test)]

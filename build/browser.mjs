@@ -248,6 +248,7 @@ await esbuild.build({
         resolve(root, 'src/seq/audio-locks.ts'),
         resolve(root, 'src/seq/audio-occ.ts'),
         resolve(root, 'src/seq/audio-clip-state.ts'),
+        resolve(root, 'src/seq/audio-cuts.ts'),
         resolve(root, 'src/macro/macro-contract.ts'),
         resolve(root, 'src/lfo/assign-mode.ts'),
         resolve(root, 'src/midi/external.ts'),

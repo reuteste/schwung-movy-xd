@@ -2,10 +2,9 @@
 //! recording stays, so that one can go through files with the same settings.
 //!
 //! The settings, the notes with their locks and the speed are kept. The part
-//! that plays (START, LEN; in STEPS and HITS the slice region) is the whole new
-//! file if it was the whole old one, or if the new one is too short for it.
-//! Where the clip's length is that of its pattern (STEPS, HITS, and a ONE-SHOT
-//! with notes) it stays.
+//! that plays (START, LEN) is the whole new file if it was the whole old one, or
+//! if the new one is too short for it. A pattern keeps its length (STEPS, HITS and
+//! ONE-SHOT); only a ONE-SHOT clip without notes gets as long as what it plays.
 
 use super::Engine;
 use crate::clip::{AudioClip, Clip, MAX_STEPS};
@@ -34,16 +33,15 @@ impl Engine {
         }
         let (now, was) = (steps_of(c, ticks), was.map(|w| steps_of(c, w)));
         c.audio_take = take;
-        if c.audio.steps {
-            if !stays(c.audio.sl_start as u32, c.audio.sl_len as u32, was, now) {
-                c.audio.sl_start = 0;
-                c.audio.sl_len = now.min(AudioClip::SL_MAX as u32) as u16;
+        let most = MAX_STEPS as u32;
+        let (start, len) = c.region();
+        let hits = c.audio.hits_play();
+        if !stays(start as u32, len as u32, if hits { was } else { was.map(|w| w.min(most)) }, now) {
+            c.audio.offset = 0;
+            if hits {
+                (c.audio.sl_start, c.audio.sl_len) = (0, now.min(AudioClip::SL_MAX as u32) as u16);
             }
-        } else if !c.audio.oneshot || c.notes.is_empty() {
-            let most = MAX_STEPS as u32;
-            let start = c.loop_start_steps as u32 + c.audio.offset as u32;
-            if !stays(start, c.length_steps as u32, was.map(|w| w.min(most)), now) {
-                c.audio.offset = 0;
+            if !hits || (c.audio.oneshot && c.notes.is_empty()) {
                 c.set_loop(0, now.min(most) as u16);
                 c.set_clip_length(now.min(most) as u16);
             }

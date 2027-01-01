@@ -4,11 +4,12 @@
  * Like a synth's, the pages are opened with a click on the place AUDIO; then
  * the jog turns PLAY and SHAPE. In the chain it moves along the places, with
  * the last page's knobs under the wave. START / LEN are the region
- * (audio-clip-state.ts): the clip's loop window, or what a SLICE clip cuts.
+ * (audio-clip-state.ts): a LOOP clip's loop, or what a SLICE clip cuts and a
+ * KEYS clip's keys play.
  * Shift + turn: PITCH in cents, START / LEN in whole bars, GRAIN is FLUX.
  *
- * With steps held, or while Rec rolls, the knobs of PLAY and SIZE lock those
- * steps instead (audio-locks.ts, R5 H).
+ * With steps held, or while Rec rolls, the knobs a step can have of its own lock
+ * those steps instead (audio-locks.ts, R5 H).
  *
  * A knob whose part is off switches it on: GRAIN turns WARP to TEXTURE, the
  * filter's knobs turn TYPE to LP, wide open, so that nothing jumps.
@@ -21,7 +22,7 @@ import { CHAIN_SLOTS } from '../chain/config.js';
 import { trackIsAudio } from '../track/track-type.js';
 import { beginEdit, CLOSE, endEdit } from '../undo/group.js';
 import { audioWave } from './audio-track.js';
-import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, audioSetField, audioSetRegion, audioSetSlices, audioSlices,
+import { audioClipMode, audioClipSettings, audioRegionLen, audioRegionStart, audioRegionWant, audioSetField, audioSetRegion, audioSetSlices, audioSlices,
          audioWriteField, resetAudioClipState, SIZES_MS, type AudioClipSettings } from './audio-clip-state.js';
 import { CUTOFF, DECAY, ENV, GAIN, GRAIN, idle, LEN, needsFilter, PAGE_NAMES, PAGES, PITCH, RATE, rateFields, rateOf, RATES, RESO, RTIM, RTIMS,
          RTRG, rtrgFields, rtrgOf, RTRGS, SIZE, SLICES, START, TYPE, WARP } from './audio-knobs.js';
@@ -176,8 +177,9 @@ function turnClip(t: number, k: number, delta: number, shift: boolean, takeSteps
         case ENV: number(t, 15, 'env', delta, -100, 100, nowMs); break;
         case DECAY: number(t, 16, 'decay', delta, 0, 100, nowMs); break;
         default: {
-            const step = delta * (shift ? STEPS_PER_BAR : 1), was = audioRegionStart(), len = audioRegionLen();
-            audioSetRegion(t, k === START ? clamp(was + step, 0, takeSteps - 1) : was, k === LEN ? len + step : len, takeSteps, nowMs);
+            const step = delta * (shift ? STEPS_PER_BAR : 1), was = audioRegionStart();
+            if (k === START) audioSetRegion(t, clamp(was + step, 0, takeSteps - 1), audioRegionWant(t), takeSteps, nowMs, false, true);
+            else audioSetRegion(t, was, audioRegionLen() + step, takeSteps, nowMs);
         }
     }
 }

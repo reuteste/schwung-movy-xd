@@ -330,12 +330,15 @@ export function maxBarOffset(): number {
 let lastLoopStart = -1;
 let lastLenSteps = -1;
 
-export function adoptLoopWindow(): void {
+/* `inside`: an audio clip's loop is moved and cut by pads and knobs, not by the
+ * bars on screen, so there the view comes along into it, and not to the empty
+ * bar after it. */
+export function adoptLoopWindow(inside = false): void {
     if (seqState.loopStart === lastLoopStart && seqState.lenSteps === lastLenSteps) return;
     lastLoopStart = seqState.loopStart;
     lastLenSteps = seqState.lenSteps;
     if (seqState.lenSteps === 0) return;   // no clip in the slot → nothing to adopt
-    seqState.barOffset = Math.max(minBarOffset(), Math.min(seqState.barOffset, maxBarOffset()));
+    seqState.barOffset = Math.max(minBarOffset(), Math.min(seqState.barOffset, inside ? loopEndBar() : maxBarOffset()));
 }
 
 /* Make the next poll re-adopt the window unconditionally. Used where the view is

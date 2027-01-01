@@ -16,7 +16,7 @@ use super::Engine;
 use super::audio_steps::{SLICES, SLICE_PITCH};
 
 /// The repeat eighths come after the 16 places.
-const EIGHTHS: u8 = 8;
+pub(super) const EIGHTHS: u8 = 8;
 const PLACES: u8 = SLICES + EIGHTHS;
 use crate::track::NUM_TRACKS;
 

@@ -2,19 +2,20 @@
  * they stand, and the values that are a list (seq-core clip.rs AudioClip).
  *
  * Two pages of eight, the same in every mode, laid out as the knobs lie under
- * the screen: PLAY has what a step can lock, SHAPE what a clip is set to. A
- * knob keeps its place and its job from mode to mode; `idle` says where one
- * has none.
+ * the screen: PLAY has which part of the recording plays and how fast, SHAPE its
+ * level, filter and repeats (the order is from issue 5). A knob keeps its place
+ * and its job from mode to mode; `idle` says where one has none. Which ones a
+ * step can lock: audio-locks.ts.
  *
- *   PLAY    PITCH   START  LEN   RATE      SHAPE   SLICES  SIZE  WARP  GRAIN
- *           RTRG    RTIM   GAIN  CUT               TYPE    RESO  ENV   DEC   */
+ *   PLAY    SLICES  SIZE  PITCH  START     SHAPE   GAIN  TYPE  CUT   RESO
+ *           LEN     RATE  WARP   GRAIN             ENV   DEC   RTRG  RTIM   */
 
 import type { AudioClipSettings } from './audio-clip-state.js';
 
 export const GAIN = 0, PITCH = 1, RATE = 2, START = 4, LEN = 5, WARP = 6, GRAIN = 7, SLICES = 8, SIZE = 9,
              TYPE = 10, CUTOFF = 11, RESO = 12, ENV = 13, DECAY = 14, RTRG = 15, RTIM = 16;
 
-export const PAGES = [[PITCH, START, LEN, RATE, RTRG, RTIM, GAIN, CUTOFF], [SLICES, SIZE, WARP, GRAIN, TYPE, RESO, ENV, DECAY]];
+export const PAGES = [[SLICES, SIZE, PITCH, START, LEN, RATE, WARP, GRAIN], [GAIN, TYPE, CUTOFF, RESO, ENV, DECAY, RTRG, RTIM]];
 export const PAGE_NAMES = ['PLAY', 'SHAPE'];
 
 export const MODE_LOOP = 0, MODE_KEYS = 1, MODE_SLICE = 2;

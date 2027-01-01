@@ -5,10 +5,8 @@ const { check, CC, PAD, MODE, seq, listen, pattern } = k;
 k.boot();
 const NAMES = ['LOOP', 'KEYS', 'SLICE', 'SLICE at the hits'];
 const ALL = seq(0, 16);
-/** Sounds that are neither a slice at its own pitch nor, once the notes are
- *  keys, the recording's start at the pitch of one. */
-const strange = (keys) => k.bySixteenth().filter((x) => Number.isNaN(k.sliceOfHz(x.hz)) && !keys.some((p) => Math.abs(x.hz / (k.sliceHz(0) * 2 ** ((p - 48) / 12)) - 1) < 0.04))
-    .map((x) => `${x.step}:${Math.round(x.hz)} Hz`);
+/** Sounds that are no slice at its own pitch: the other mode's steps do not play. */
+const strange = () => k.bySixteenth().filter((x) => Number.isNaN(k.sliceOfHz(x.hz))).map((x) => `${x.step}:${Math.round(x.hz)} Hz`);
 const silent = () => { k.run(40); return k.heard.slice(-60).every((b) => b.peak < 200); };
 
 for (const from of [0, 1, 2, 3]) for (const to of [0, 1, 2, 3]) {
@@ -28,7 +26,7 @@ for (const from of [0, 1, 2, 3]) for (const to of [0, 1, 2, 3]) {
     k.note(pad, false);
     k.runTo(40);
     check(`${name} while it plays, a pad held: the mode`, k.modeNow(), to);
-    check('  every sound is a slice at its own pitch', strange(to === MODE.oneShot || from === MODE.oneShot ? notes.split(' ').filter(Boolean).map((x) => Number(x.split(':')[1])) : []), []);
+    check('  every sound is a slice at its own pitch', strange(), []);
     k.stop();
     check('  and it stops', silent(), true);
     k.setMode(from);

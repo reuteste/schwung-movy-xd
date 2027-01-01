@@ -71,8 +71,8 @@ const NEW = {
         const show = (k, n, d, ms) => { touch(k); run(6); for (let i = 0; i < n; i++) { turn(k, d); run(8); snap(ms, ['knob' + (k + 1)]); } snap(450, ['knob' + (k + 1)]); untouch(k); run(10); };
         /* what the engine would report once the knobs were turned */
         const is = (size, rtrg, rtim) => st({ acl: `0,0,0,2,0,0,60,20,0,32,-1,16,5,${size},0,100,0,0,40,0,0,${rtrg},${rtim}` });
-        show(4, 3, 1, 250); is(0, 4, 0); show(5, 7, 1, 140); is(0, 4, 7); jog(1); run(300); snap(500, ['jog']);
-        show(1, 10, -1, 120); is(10, 4, 7); jog(-1); run(300); snap(500, ['jog']); show(7, 14, -5, 90); snap(500);
+        jog(1); run(300); snap(500, ['jog']); show(6, 3, 1, 250); is(0, 4, 0); show(7, 7, 1, 140); is(0, 4, 7); jog(-1); run(300); snap(500, ['jog']);
+        show(1, 10, -1, 120); is(10, 4, 7); jog(1); run(300); snap(500, ['jog']); show(2, 14, -5, 90); snap(500);
     },
     types: (h) => {
         const { start, st, occ, tap, CC, run, press, release, jog, snap, fresh } = h;

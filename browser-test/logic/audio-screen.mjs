@@ -19,7 +19,7 @@ const cp = await import('../../dist/esm/seq/audio-clip-page.js');
 const ce = await import('../../dist/esm/seq/audio-cells.js');
 /* The knob under your hand, as the row under the wave shows it. */
 const readout = (now) => { const c = ce.audioCells(false, now).find((x) => x.lit); return c ? c.name + ' ' + c.value : null; };
-const cs = await import('../../dist/esm/seq/audio-clip-state.js');
+const cs = await import('../../dist/esm/seq/audio-cuts.js');
 const fv = await import('../../dist/esm/seq/frozen-view-vm.js');
 const av = await import('../../dist/esm/seq/audio-view.js');
 const se = await import('../../dist/esm/seq/engine.js');
@@ -96,12 +96,12 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         _log('\nTest: while Rec rolls START and LEN are the clip\'s until they are touched');
         cp.resetAudioClipPage();
         cp.audioClipStatus('0,0,0,0,0,0,60,20,0,0,-1', 0);
-        const two = () => fv.buildFrozenViewVM(4, SYNTH, 6).cells.slice(1, 3).map((c) => c.value).join();
+        const two = () => fv.buildFrozenViewVM(4, SYNTH, 6).cells.slice(3, 5).map((c) => c.value).join();   // START, LEN
         ss.recording = true; ss.playing = true;
         eq('as at rest', two(), '1.1.1,1.0.0');
-        cp.audioClipTouch(1, true, Date.now());
+        cp.audioClipTouch(3, true, Date.now());
         eq('START is touched: a part of the step', two(), '0%,1.0.0');
-        cp.audioClipTouch(1, false, Date.now()); cp.resetAudioClipPage();
+        cp.audioClipTouch(3, false, Date.now()); cp.resetAudioClipPage();
         ss.recording = false; ss.playing = false;
 
         _log('\nTest: a held step shows its slice and its locks');
@@ -115,7 +115,7 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         eq('the step row\'s slice', JSON.stringify(vm.hilite), '[16,24]');
         eq('named', vm.name, 'SLICE 3');
         eq('its locks are in the cells, marked', vm.cells.map((c) => c.name + ' ' + c.value + (c.lock ? '*' : '')).join(),
-            'PITCH +3*,START 0%,LEN 100%,RATE -1X*,RTRG OFF,RTIM FULL,GAIN 0.0,CUT OFF');
+            'SLICES 16,SIZE FULL,PITCH +3*,START 0%,LEN 100%,RATE -1X*,WARP OFF,GRAIN 60 MS');
         eq('and PLAY, whatever the page', vm.title, 'PLAY');
         rt.seqHandleMidi([0x80, 16 + 4, 0], false);
         ss.heldAudioLocks.clear();
@@ -132,31 +132,31 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         ss.recording = true; ss.countingIn = false; ss.playing = true;
         ss.posTick = 7 * 24 + 5;   // in step 8
         let n = eng.ops.length;
-        cp.audioClipTouch(0, true, Date.now() + 2000);
-        cp.audioClipTurn(0, 2, false, Date.now() + 2000);
+        cp.audioClipTouch(2, true, Date.now() + 2000);
+        cp.audioClipTurn(2, 2, false, Date.now() + 2000);
         ok('PITCH locks the step playing', since(n).includes('aset 4 101 7 66 1'));
         eq('the readout shows what it wrote', readout(Date.now() + 2000), 'PITCH +2');
         ss.posTick = 9 * 24;
         ss.recording = true; ss.playing = true;
         n = eng.ops.length;
-        cp.audioClipTurn(0, 1, false, Date.now() + 2000);
+        cp.audioClipTurn(2, 1, false, Date.now() + 2000);
         ok('the next turn goes on from there, on the step now', since(n).includes('aset 4 101 9 67 1'));
         ok('the clip itself is not edited', !eng.ops.some((o) => o.startsWith('aclip 4 1 ')));
-        cp.audioClipTouch(0, false, Date.now() + 2000);
+        cp.audioClipTouch(2, false, Date.now() + 2000);
 
         ss.recording = false; ss.playing = false; ss.posTick = 0;
 
         _log('\nTest: a cell is wide enough for what it says');
-        for (const [status, page] of [['0,0,0,0,0,0,60,20,0,0,-1', 0], ['0,0,0,0,0,0,60,20,0,0,-1', 1], ['-47,-2400,1,0,0,2,200,20,0,0,-1,16,5,0,1,113,100,-100,88,1,1,0,10', 0],
-                                       ['-47,1255,1,1,0,2,200,20,0,0,-1,16,5,25,1,113,100,-100,88', 1], ['24,-2355,0,2,0,1,60,20,0,64,-1,16,5,0,3,72,20,0,40,0,-1,8,6', 0],
-                                       ['0,0,0,3,0,0,60,20,0,64,-1,3,5,1,3,72,100,100,50', 1], ['0,-1255,1,0,0,0,60,20,0,0,-1,16,5,0,2,127,20,0,40,0,-1', 0]]) {
-            cp.resetAudioClipPage();
-            for (let i = 0; i < page; i++) cp.audioClipJog(1);
+        for (const status of ['0,0,0,0,0,0,60,20,0,0,-1', '-47,-2400,1,0,0,2,200,20,0,0,-1,16,5,0,1,113,100,-100,88,1,1,0,10',
+                              '-47,1255,1,1,0,2,200,20,0,0,-1,16,5,25,1,113,100,-100,88', '24,-2355,0,2,0,1,60,20,0,64,-1,16,5,0,3,72,20,0,40,0,-1,8,6',
+                              '0,0,0,3,0,0,60,20,0,64,-1,3,5,1,3,72,100,100,50', '0,-1255,1,0,0,0,60,20,0,0,-1,16,5,0,2,127,20,0,40,0,-1']) for (const page of [-1, 1]) {
+            cp.audioClipJog(page);
             cp.audioClipStatus(status, 0);
             const cells = ce.audioCells(false);
             const wide = cells.filter((c) => Math.max(fontWidth(c.name), fontWidth(c.value)) > 128 / 4 - 2);
             eq(cp.audioPageName() + ' ' + cells.map((c) => c.value).join(' '), wide.map((c) => c.value).join(), '');
         }
+        cp.audioClipJog(-1);
         eq('an empty clip: nothing to turn', ce.audioCells(true).map((c) => c.value).join(''), '--------');
 
         _log('\nTest: Delete + a knob with nothing on it does nothing');
@@ -170,10 +170,9 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         _log('\nTest: a release after the page changed ends its own knob');
         cp.resetAudioClipPage();
         cp.audioClipStatus('0,0,0,2,0,0,60,20,0,64,-1,16', 0);   // SLICE
-        cp.audioClipJog(1);
         cp.audioClipTouch(0, true, 60_000);
         ok('SLICES is read out', (readout(60_000) ?? '').startsWith('SLICES'));
-        cp.audioClipJog(-1);
+        cp.audioClipJog(1);
         cp.audioClipTouch(0, false, 60_100);
         eq('the readout lets go of it', readout(70_000), null);
 
@@ -201,7 +200,6 @@ const LANE = (l) => (1 - (l >> 2)) * 8 + 4 + (l & 3);
         _log('\nTest: the slice count follows a turn of SLICES at once');
         cp.audioClipStatus('0,0,0,3,0,0,60,20,0,64,-1,16,5', T0 + 6000);
         cp.resetAudioClipPage();
-        cp.audioClipJog(1);
         cp.audioClipTouch(0, true, 150_000);
         cp.audioClipTurn(0, 1, false, 150_000);
         cp.audioClipStatus('0,0,0,3,0,0,60,20,0,64,-1,9,6', 150_100);

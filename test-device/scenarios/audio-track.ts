@@ -11,7 +11,8 @@
  *   T4 every turn of a knob counts: a lock on a step just pressed, LEN on the clip
  *   T5 every mode while it plays, a pad held across the change, RTRG at its
  *      fastest with each WARP, and a LOOP clip cut short by SIZE: it sounds, no
- *      block comes late, and it is quiet after a stop
+ *      block comes late, and it is quiet after a stop. What was put on steps
+ *      in SLICE is in no other mode, and there when one comes back
  *   T6 Delete + a pad leaves a LOOP clip
  *   T7 closed and opened again: the notes, the settings and the sound
  */
@@ -201,7 +202,7 @@ scenario('audio-track', async (t) => {
         { expected: '~250 ms, still on in the step after', actual: `${longest.join(' and ')} ms, ${said || 'silence'}` });
 
     // ── T4 ───────────────────────────────────────────────────────────────────
-    const PITCH = 0, LEN = 2, PITCH_LANE = 101, ZERO = 64;
+    const PITCH = 2, LEN = 4, PITCH_LANE = 101, ZERO = 64;
     let lock = '';
     await dev.hold(stepKey(4), async () => {
         await dev.knobHold(PITCH, async () => { for (let i = 0; i < 7; i++) { await dev.tap.knob(PITCH, 1); await t.tx.frames(5); } });
@@ -218,6 +219,10 @@ scenario('audio-track', async (t) => {
         { expected: `PITCH ${PITCH_LANE}:${ZERO + 7}, 24 steps`, actual: `${lock || 'no lock'}, ${len} steps` });
 
     // ── T5 ───────────────────────────────────────────────────────────────────
+    /* KEYS has none of SLICE's steps, and without any it plays once a launch. */
+    await mode(1);
+    const keys = stepsOf(await field('occ')).join();
+    await t.tx.engineSet('cmd', 'ltog 0 2 60 100;ltog 0 14 60 100');
     await mode(2);
     const late = async (): Promise<number> => (await t.tx.hostBus!.state()).late_frames;
     const from = await late();
@@ -243,13 +248,19 @@ scenario('audio-track', async (t) => {
     await t.tx.engineSet('cmd', 'aclip 0 17 0;aclip 0 20 0;aclip 0 11 13;aclip 0 21 1');
     if (await peak(1600, 200) < 200) quiet.push('LOOP with SIZE');
     await t.tx.engineSet('cmd', 'aclip 0 5 0;aclip 0 11 0;aclip 0 21 0');
+    const own = [keys, stepsOf(await field('aocc')).join()];
+    await mode(1);
+    own.push(stepsOf(await field('occ')).join());      // no lane is picked there: all its notes
     await mode(2);
+    own.push(stepsOf(await field('aocc')).join(), await field('len'));
     const more = await late() - from;
     await dev.tap.cc(CC_PLAY);
     await t.tx.frames(1500);
     const after = await peak(200);
     t.check('modes', 'each mode sounds, no block comes late, and a stop is quiet', quiet.length === 0 && more === 0 && after < 30,
         { expected: 'no silent mode, 0 late, peak < 30 after', actual: `silent: ${quiet.join() || 'none'}, ${more} late, peak ${after} after` });
+    t.check('own-steps', 'each mode has steps and a length of its own', own.join(' | ') === ' |  | 2,14 | 20,28 | 32',
+        { expected: 'none in KEYS at first and in LOOP, then 2,14 in KEYS, 20,28 of 32 in SLICE', actual: own.join(' | ') });
 
     // ── T6 ───────────────────────────────────────────────────────────────────
     await mode(0);

@@ -51,15 +51,32 @@ function broken(last, had) {
     if (seqState.lenSteps !== len) return ['the length on the screen is the clip\'s', `${seqState.lenSteps} for ${len}`];
     if (last === 'Delete + pad' && had && !len) return ['Delete + pad leaves the clip', 'it is gone'];
     if (len && seqState.barOffset > Math.ceil((first + len) / 16)) return ['the bar shown is one of the clip', `bar ${seqState.barOffset + 1} of ${len} steps`];
+    const slices = Number(k.field('acl').split(',')[11]);
     const lane = m === MODE.oneShot ? -1 : m === MODE.loop ? audioJumpLane(0) : audioStepsLane(0);
     if (seqState.watchLane !== lane) return ['the row edits the pad picked last', `${seqState.watchLane} for ${lane}`];
     if (len && !seqState.playing && !seqState.loopMode) for (let i = 0; i < 16; i++) {
         const s = seqState.barOffset * 16 + i, on = notes.filter((x) => x[0] === s).map((x) => x[1]);
         if (s < first || s >= first + len) continue;
-        const { C_WHITE, C_LIGHTGREY } = k.colors, lit = k.leds[k.stepKey(i)];
-        const want = !on.length ? null : lane < 0 || on.includes(lane) ? C_WHITE : C_LIGHTGREY;
+        const { C_WHITE, C_LIGHTGREY, C_DARKGREY } = k.colors, lit = k.leds[k.stepKey(i)];
+        const plays = (p) => m === MODE.oneShot || p - 36 < slices || (m === MODE.loop && p >= 52 && p < 60);
+        const want = !on.length ? null : !on.some(plays) ? C_DARKGREY : lane < 0 || on.includes(lane) ? C_WHITE : C_LIGHTGREY;
         if (want ? lit !== want : lit === C_WHITE || lit === C_LIGHTGREY) return ['a step is lit as it is set', `step ${s + 1}: colour ${lit}, notes ${on.join() || 'none'}, row ${lane}`];
     }
+    return null;
+}
+
+const now = () => { const slot = seqState.session[0].selected, m = k.modeNow(); return { slot, kind: Math.min(m, 2), notes: k.notes(0, slot), len: Number(k.field('len')) }; };
+/** Issue 5: a mode has its own steps, and only a LOOP clip's length is that of
+ *  the part that plays. */
+function mixed(name, was, left) {
+    const at = now();
+    if (at.slot !== was.slot || /Undo|Redo/.test(name)) { left.clear(); return null; }
+    if (at.kind !== was.kind) {
+        left.set(was.kind, was);
+        const then = left.get(at.kind);
+        if (then && then.notes !== at.notes) return ['a mode has its steps back', `${at.notes} for ${then.notes}`];
+        if (then && at.kind > 0 && then.len !== at.len) return ['a pattern has its length back', `${at.len} for ${then.len}`];
+    } else if (at.kind > 0 && at.len !== was.len && /knob|length|mode/.test(name)) return ['knobs and pads leave the pattern as long as it is', `${at.len} for ${was.len}`];
     return null;
 }
 
@@ -72,7 +89,8 @@ for (let n = from; n <= to; n++) {
     k.engineSet('cmd', 'clipsel 0 0;clipdel 0 0;clipdel 0 1;clipdel 0 2;uclr'); k.run(20);
     resetUndoState(); resetUndoGroups();   // Undo stays within this player's moves
     k.fresh([1, 2, 4, 8][rnd(4)]);
-    let had = seqState.lenSteps, recorded = false;
+    let had = seqState.lenSteps, recorded = false, was = now();
+    const left = new Map();            // what each mode's steps were when it was left
     for (let i = 0; i < moves && !fail; i++) {
         let r = rnd(all);
         const [, name, hands] = MOVES.find((m) => (r -= m[0]) < 0);
@@ -80,6 +98,8 @@ for (let n = from; n <= to; n++) {
         /* A report is a few ticks behind: broken is what stays so. */
         try { hands(); k.run(8); fail = broken(name, had); if (fail) { k.run(30); fail = broken(name, had); } } catch (e) { fail = ['no exception', e.stack.split('\n').slice(0, 3).join(' ')]; }
         had = seqState.lenSteps;
+        if (!fail && !recorded) fail = mixed(name, was, left);
+        was = now();
         if (!fail && !recorded) {
             const steps = k.notes(0, seqState.session[0].selected).split(' ').filter(Boolean).map((x) => x.split(':')[0]);
             if (new Set(steps).size !== steps.length) fail = ['a step holds one note', k.notes(0, seqState.session[0].selected)];

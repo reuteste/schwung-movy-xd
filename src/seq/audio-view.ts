@@ -8,7 +8,8 @@
 
 import { seqState } from './state.js';
 import { audioWave } from './audio-track.js';
-import { audioClipSettings, audioRegionLen, audioRegionStart, audioSliceStart } from './audio-clip-state.js';
+import { audioClipSettings, audioRegionLen, audioRegionStart } from './audio-clip-state.js';
+import { audioSliceStart } from './audio-cuts.js';
 
 const TICKS_PER_STEP = 24; // mirror of seq-core
 
@@ -57,7 +58,7 @@ export function audioTakePos(track: number): number {
     if (c.steps) return c.sounding < 0 || c.slLen <= 0 ? -1 : audioSliceStart(c.sounding);
     if (!st || st.playing < 0 || st.playing !== st.selected) return -1;
     const steps = takeSteps(track, st.selected);
-    const len = seqState.lenSteps * TICKS_PER_STEP;
+    const len = (c.oneshot ? audioRegionLen() : seqState.lenSteps) * TICKS_PER_STEP;   // KEYS: its part, not the pattern
     if (steps <= 0 || len <= 0) return -1;
     const a = audioClipSettings();
     // Tape: the take runs at the pitch's speed. WARP: at the clip's. RATE moves both.

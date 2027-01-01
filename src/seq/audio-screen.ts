@@ -2,7 +2,7 @@
  * X15): where each slice starts, and the span of what you press.
  *
  *   marks      where each slice of a SLICE clip starts, and the hits a LOOP
- *              clip jumps to (audio-clip-state.ts `audioCuts`).
+ *              clip jumps to (audio-cuts.ts).
  *   highlight  the span of the pad held last: a slice, a jump place or an
  *              eighth, or a LOOP clip's region pad. With no pad held and a
  *              step held on a SLICE clip: the slice the step row
@@ -11,7 +11,8 @@
  * All of it in steps of the take; frozen-view-vm.ts turns them into columns. */
 
 import { appState } from '../app/state.js';
-import { audioClipSettings, audioCuts, audioHitStarts, audioRegionLen, audioRegionStart, audioTakePart } from './audio-clip-state.js';
+import { audioClipSettings, audioRegionLen, audioRegionStart } from './audio-clip-state.js';
+import { audioCuts, audioHitStarts, audioTakePart } from './audio-cuts.js';
 import { audioRegionHeldSlice } from './audio-pads.js';
 import { audioJumpHeldPlace } from './audio-jump-pads.js';
 import { audioHeldSlice, audioSelectedSlice } from './audio-steps-pads.js';

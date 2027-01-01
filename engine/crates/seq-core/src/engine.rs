@@ -40,6 +40,7 @@ mod loop_window_tests;
 mod press_tests;
 mod audio_jump;
 mod audio_locks;
+mod audio_modes;
 mod audio_quant;
 mod audio_replace;
 mod audio_retrig;
@@ -627,7 +628,8 @@ impl Engine {
     pub fn copy_clip(&mut self, track: usize, slot: usize) {
         if track < NUM_TRACKS && slot < CLIPS_PER_TRACK {
             let c = self.tracks[track].clips[slot].clone();
-            self.clip_labels = self.labels_of(track, &c.locks);
+            let all: Vec<Lock> = c.others.iter().flatten().flat_map(|o| &o.locks).chain(&c.locks).copied().collect();
+            self.clip_labels = self.labels_of(track, &all);
             self.clip_clipboard = Some(c);
         }
     }

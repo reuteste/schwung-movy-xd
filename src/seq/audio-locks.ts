@@ -1,5 +1,5 @@
 /* audio-locks.ts — what a step of an audio clip can have of its own (R5 H):
- * every knob of PLAY, and SIZE.
+ * SIZE, PITCH, START, LEN and RATE of PLAY, GAIN, CUT, RTRG and RTIM of SHAPE.
  *
  * Hold one or more steps and turn one of these knobs: the value is locked on
  * those steps (`aset … quiet`), on lanes past the synth lanes that the engine

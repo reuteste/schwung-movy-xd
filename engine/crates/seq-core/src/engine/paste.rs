@@ -51,7 +51,9 @@ impl Engine {
         }
         if let Some(mut c) = self.clip_clipboard.clone() {
             if map.is_some() {
-                c.locks = c.locks.iter().filter_map(|l| mapped(map, *l)).collect();
+                for c in std::iter::once(&mut c.locks).chain(c.others.iter_mut().flatten().map(|o| &mut o.locks)) {
+                    *c = c.iter().filter_map(|l| mapped(map, *l)).collect();
+                }
             }
             self.tracks[track].clips[slot] = c;
             self.tracks[track].active_clip = slot;

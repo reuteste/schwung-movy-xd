@@ -104,6 +104,7 @@ const load = (p) => import(join(ESM, p));
 export const { appState } = await load('app/state.js');
 export const { seqState } = await load('seq/state.js');
 export const clip = await load('seq/audio-clip-state.js');
+export const cuts = await load('seq/audio-cuts.js');
 export const page = await load('seq/audio-clip-page.js');
 export const types = await load('track/track-type.js');
 export const colors = await load('seq/colors.js');
@@ -178,9 +179,10 @@ export const PAD = { slice: (n) => 68 + (n >> 2) * 8 + (n & 3), lane: (n) => 68 
 /* What a clip's notes do: the engine's four, SLICE being two of them. */
 export const MODE = { loop: 0, oneShot: 1, steps: 2, hits: 3 };
 export const modeNow = () => { const c = clip.audioClipSettings(); return c.steps ? 2 + c.hits : +c.oneshot; };
-/** The knobs by name, on the page they stand on. */
-export const PLAY = { pitch: 0, start: 1, len: 2, rate: 3, rtrg: 4, rtim: 5, gain: 6, cut: 7 };
-export const SHAPE = { slices: 0, size: 1, warp: 2, grain: 3, type: 4, reso: 5, env: 6, dec: 7 };
+/** The knobs by name: 10 and up on the page PLAY, 20 and up on SHAPE. `turn`,
+ *  `touch` and `locking` turn to the page; 0-7 is a knob whatever the page. */
+export const KNOB = { slices: 10, size: 11, pitch: 12, start: 13, len: 14, rate: 15, warp: 16, grain: 17,
+                      gain: 20, type: 21, cut: 22, reso: 23, env: 24, dec: 25, rtrg: 26, rtim: 27 };
 export const stepKey = (n) => 16 + n;
 export function tapCc(n, t = 3) { cc(n, 127); run(t); cc(n, 0); run(4); }
 export function tapNote(n, t = 5) { note(n, true); run(t); note(n, false); run(4); }
@@ -195,11 +197,25 @@ export function setMode(m) {
     if (modeNow() < 2) press(m);
     if (modeNow() !== m) press(3);
 }
+/** Where knob `k` stands under the hand, its page on screen. */
+function place(k) {
+    if (k < 10) return k;
+    const want = Math.floor(k / 10) - 1, open = page.audioPagesOpen();
+    if (page.audioClipPage() !== want) {
+        if (!open) openPages();
+        jog(want - page.audioClipPage());
+        if (!open) tapCc(CC.back);
+    }
+    return k % 10;
+}
 /** Knob `k`: `n` detents of `d`, touched as a hand would. */
-export function turn(k, d, n = 1) {
-    note(k, true, 127); run(2);
-    for (let i = 0; i < n; i++) { cc(71 + k, d > 0 ? d : 128 + d); run(1); }
-    midi(0x90, k, 0); run(4);
+export function turn(k, d, n = 1) { touch(k, (p) => { for (let i = 0; i < n; i++) { cc(71 + p, d > 0 ? d : 128 + d); run(1); } }); }
+/** Knob `k` touched, and let go after `body`. */
+export function touch(k, body = () => run(1)) {
+    const p = place(k);
+    note(p, true, 127); run(2);
+    body(p);
+    midi(0x90, p, 0); run(4);
 }
 /** Open the clip's pages, on PLAY; Back closes them. */
 export function openPages() { cc(3, 127); run(2); cc(3, 0); run(6); }

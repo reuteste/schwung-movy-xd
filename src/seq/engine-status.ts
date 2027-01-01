@@ -6,9 +6,9 @@
  * snapshot (seq/engine.ts), published after every render, rather than from a
  * poll. */
 
-import { audioOccFromHex, resetAudioOcc } from './audio-occ.js';
+import { audioOccFromHex, audioSilentFromHex, resetAudioOcc } from './audio-occ.js';
 import { clipLightsField, resetClipLights } from './clip-lights.js';
-import { audioHitStartsFromHex, audioTakeHitsFromHex, resetAudioHitStarts } from './audio-clip-state.js';
+import { audioHitStartsFromHex, audioTakeHitsFromHex, resetAudioHitStarts } from './audio-cuts.js';
 import { mlog } from '../log.js';
 import { AUTO_LANES } from './constants.js';
 
@@ -20,6 +20,7 @@ import { noteProbeGen } from './probe-bridge.js';
 import { markUiStateDirty } from './ui-dirty.js';
 import { localWritePending } from './local-writes.js';
 import { noteReportedTrack } from './watch.js';
+import { trackIsAudio } from '../track/track-type.js';
 import { requestLabelSync } from './label-sync.js';
 import { freezeStatusField } from './freeze.js';
 import { stemsStatusField } from './stems.js';
@@ -85,7 +86,7 @@ export const READ_ON_CHANGE: Readonly<Record<string, string>> = {
 export function parseStatus(s: string, served = Infinity): void {
     seqState.engineOk = true;
     audioStatusBegin();
-    resetAudioOcc();   // a status without `aocc=` shows no other lanes
+    resetAudioOcc();   // a status without `aocc=` shows no other lanes, without `asil=` no silent steps
     resetAudioHitStarts();
     /* Cleared each poll rather than only overwritten: an engine that predates
      * the fields sends none of them, and last poll's numbers standing in for
@@ -219,6 +220,7 @@ export function parseStatus(s: string, served = Infinity): void {
         else if (key === 'song') songFromStr(val);
         else if (key === 'occ') occFromHex(val);
         else if (key === 'aocc') audioOccFromHex(val);
+        else if (key === 'asil') audioSilentFromHex(val);
         else if (key === 'ahs') audioHitStartsFromHex(val);
         else if (key === 'aht') audioTakeHitsFromHex(val);
         else if (key === 'legs') legsFromStr(val);
@@ -252,7 +254,7 @@ export function parseStatus(s: string, served = Infinity): void {
         }
     }
     was.length = fields.length;   // a longer one's tail says nothing about the next
-    adoptLoopWindow();   // a window the UI has not seen before takes the view with it
+    adoptLoopWindow(trackIsAudio(seqState.reportedTrack));   // a window the UI has not seen before takes the view with it
     if (lastEnginePlay !== seqState.playing) {
         mlog('seq: play=' + (seqState.playing ? 1 : 0));
         lastEnginePlay = seqState.playing;

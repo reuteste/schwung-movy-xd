@@ -9,7 +9,8 @@
  *
  *   left 4×4       the 16 places. They stay audio-pads.ts's region edits
  *                  except while notes are entered (a step held, step
- *                  recording, Rec rolling), when a press is a jump.
+ *                  recording, Rec rolling), when a press is a jump and their
+ *                  lights are those of the places.
  *   lane pads      hold: loop that eighth of the region, then slip back
  *                  (the right block's bottom two rows, audio-pad-grid.ts).
  *
@@ -19,7 +20,8 @@
  * jump, so it is recorded on the 1/16 the jump plays from, as long as it. */
 
 import { TRACK_COUNT } from '../track/ref.js';
-import { audioCuts, audioRegionLen, audioRegionStart } from './audio-clip-state.js';
+import { audioRegionLen, audioRegionStart } from './audio-clip-state.js';
+import { audioCuts } from './audio-cuts.js';
 import { setAudioRepeat } from './audio-view.js';
 import { PAD_MIN } from './constants.js';
 import { seqCmd } from './engine.js';
@@ -50,8 +52,23 @@ export function audioJumpPlace(i: number): number {
 const entering = (): boolean => anyStepHeld() || stepRecActive() || (seqState.recording && !seqState.countingIn);
 const rolling = (): boolean => seqState.recording && !seqState.countingIn && seqState.playing;
 
+/** How many places the region has: 16, or its hits. */
+const places = (): number => Math.max(1, audioCuts().length - 1);
+
+/** The selected place, or the last one when SLICES left fewer. */
+const placeNow = (t: number): number => (selected[t] < PLACES ? Math.min(selected[t], places() - 1) : selected[t]);
+
 /** The step row's lane on a LOOP clip: the selected place's note. */
-export function audioJumpLane(t: number): number { return SLICE_PITCH + selected[t]; }
+export function audioJumpLane(t: number): number { return SLICE_PITCH + placeNow(t); }
+
+/** What the 16 pads are while notes are entered, places of the region and not
+ *  parts of the recording: 'none' past the last, the 'selected' one, or a
+ *  'place'. Null while they are region pads. */
+export function audioJumpPadRole(t: number, i: number): 'none' | 'held' | 'selected' | 'place' | null {
+    const p = sliceOf(i);
+    if (p < 0 || !entering()) return null;
+    return p >= places() ? 'none' : held.has(i) ? 'held' : p === placeNow(t) ? 'selected' : 'place';
+}
 
 /** Pad `i` is held (its colour). */
 export function audioJumpHeld(i: number): boolean { return held.has(i); }
@@ -94,7 +111,7 @@ export function audioJumpPadEvent(t: number, i: number, on: boolean, vel: number
     }
     const enter = entering();
     if (place < PLACES && !enter) return false;
-    if (place < PLACES && place >= audioCuts().length - 1) return true;
+    if (place < PLACES && place >= places()) return true;
     const pitch = SLICE_PITCH + place;
     const rec = rolling() && !anyStepHeld();
     held.set(i, { place, vel, rec });

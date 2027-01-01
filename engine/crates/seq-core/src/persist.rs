@@ -22,6 +22,10 @@
 //! where a curve is its spacing's shift and two hex digits per point, `note`
 //! the note's place in the `cl` line and `curve` the curve's in this one, both
 //! from 0. Omitted when the clip has none.
+//! An audio clip's `at` line has its recording and settings. Its steps in the
+//! modes it is not in have `cl`, `pr`, `lk` and `tg` lines of their own after it,
+//! with the mode before the tag: `0:cl` LOOP, `1:cl` KEYS, `2:cl` SLICE. And
+//! `0:sl <track> <slot> <hits> <sens>` if that one is cut at the hits.
 //! Unknown lines are ignored so the format can grow.
 
 use crate::clip::{Clip, MAX_NOTES};
@@ -84,8 +88,58 @@ fn write_set(s: &mut String, snap: &Snap) -> std::fmt::Result {
 }
 
 fn write_clip(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Result {
+    write_notes(s, "", ti, ci, c)?;
+    /* An audio take, only when there is one: a Set with no audio
+     * track is byte-identical to before. */
+    if c.exists() && c.audio_take != 0 {
+        let a = c.audio;
+        write!(s, "at {} {} {}", ti, ci, c.audio_take)?;
+        let plain = crate::clip::AudioClip::default();
+        /* Written out whole when it has what a version before 0.46.0 did not
+         * hear (`from_before_retrig`) or does not know; else as it did. */
+        let whole = a.late_fields() != plain.late_fields() || a.warp > 0 || a.oneshot || c.locks.iter().any(|l| OLD_IDLE.contains(&l.lane));
+        if a != plain || whole {
+            write!(s, " {} {} {} {} {} {} {} {}", a.gain, a.cents, a.reverse as u8, a.mode(), a.offset, a.warp, a.grain, a.flux)?;
+            if a.sl_len > 0 || a.sens != 5 || whole {
+                write!(s, " {} {}", a.sl_start, a.sl_len)?;
+            }
+            if a.sens != 5 || whole {
+                write!(s, " {}", a.sens)?;
+            }
+            if whole {
+                for v in a.late_fields() {
+                    write!(s, " {v}")?;
+                }
+            }
+            /* A ONE-SHOT clip's part is its own since 0.46.1. */
+            if a.oneshot {
+                s.push_str(" 1");
+            }
+        }
+        s.push('\n');
+    }
+    write_locks(s, "", ti, ci, c)?;
+    /* Its steps in the other modes (`others`). A version before 0.46.1 skips
+     * these lines. */
+    for (kind, o) in c.others.iter().enumerate().filter(|(k, _)| c.audio_take != 0 && *k != c.audio.kind()) {
+        if let Some(o) = o {
+            let of = format!("{kind}:");
+            write_notes(s, &of, ti, ci, o)?;
+            write_locks(s, &of, ti, ci, o)?;
+            let plain = crate::clip::AudioClip::default();
+            if o.audio != plain {
+                writeln!(s, "{of}sl {ti} {ci} {} {}", o.audio.hits as u8, o.audio.sens)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A clip's loop window, notes, clip params and pressure; `of` goes before
+/// each tag.
+fn write_notes(s: &mut String, of: &str, ti: usize, ci: usize, c: &Clip) -> std::fmt::Result {
     if c.exists() {
-        write!(s, "cl {} {} {} {} ", ti, ci, c.length_steps, c.loop_start_steps)?;
+        write!(s, "{of}cl {} {} {} {} ", ti, ci, c.length_steps, c.loop_start_steps)?;
         for (i, n) in c.notes.iter().enumerate() {
             let sep = if i > 0 { ";" } else { "" };
             write!(s, "{sep}{}:{}:{}:{}:{}", n.tick, n.gate, n.pitch, n.vel, n.step)?;
@@ -93,36 +147,18 @@ fn write_clip(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Resul
         s.push('\n');
         // Clip params on their own line (after `cl`, since load_clip
         // recreates the clip): omitted-on-legacy → defaults.
-        writeln!(s, "cp {} {} {} {} {} {}", ti, ci, c.scale_num, c.scale_den, c.transpose, c.quant)?;
-        write_press(s, ti, ci, c)?;
-        /* An audio take, only when there is one: a Set with no audio
-         * track is byte-identical to before. */
-        if c.audio_take != 0 {
-            let a = c.audio;
-            write!(s, "at {} {} {}", ti, ci, c.audio_take)?;
-            let plain = crate::clip::AudioClip::default();
-            /* Written out whole when it has what a version before 0.46.0 did not
-             * hear (`from_before_retrig`) or does not know; else as it did. */
-            let whole = a.late_fields() != plain.late_fields() || a.warp > 0 || c.locks.iter().any(|l| OLD_IDLE.contains(&l.lane));
-            if a != plain || whole {
-                write!(s, " {} {} {} {} {} {} {} {}", a.gain, a.cents, a.reverse as u8, a.mode(), a.offset, a.warp, a.grain, a.flux)?;
-                if a.sl_len > 0 || a.sens != 5 || whole {
-                    write!(s, " {} {}", a.sl_start, a.sl_len)?;
-                }
-                if a.sens != 5 || whole {
-                    write!(s, " {}", a.sens)?;
-                }
-                if whole {
-                    for v in a.late_fields() {
-                        write!(s, " {v}")?;
-                    }
-                }
-            }
-            s.push('\n');
+        if of.is_empty() {
+            writeln!(s, "cp {} {} {} {} {} {}", ti, ci, c.scale_num, c.scale_den, c.transpose, c.quant)?;
         }
+        write_press(s, of, ti, ci, c)?;
     }
+    Ok(())
+}
+
+/// A clip's locks and trigs, as `write_notes`.
+fn write_locks(s: &mut String, of: &str, ti: usize, ci: usize, c: &Clip) -> std::fmt::Result {
     if !c.locks.is_empty() {
-        write!(s, "lk {ti} {ci} ")?;
+        write!(s, "{of}lk {ti} {ci} ")?;
         for (i, l) in c.locks.iter().enumerate() {
             let sep = if i > 0 { ";" } else { "" };
             write!(s, "{sep}{}:{}:{}", l.lane, l.step, l.val)?;
@@ -130,7 +166,7 @@ fn write_clip(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Resul
         s.push('\n');
     }
     if !c.trigs.is_empty() {
-        write!(s, "tg {ti} {ci} ")?;
+        write!(s, "{of}tg {ti} {ci} ")?;
         for (i, tr) in c.trigs.iter().enumerate() {
             // step:lane:prob:a:b:inv[:leg[:roll]]  (lane = pitch or -1 for
             // melodic). `leg` and `roll` are written only when set, so a Set
@@ -151,14 +187,14 @@ fn write_clip(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Resul
     Ok(())
 }
 
-fn write_press(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Result {
+fn write_press(s: &mut String, of: &str, ti: usize, ci: usize, c: &Clip) -> std::fmt::Result {
     if !c.notes.iter().any(|n| n.press > 0) {
         return Ok(());
     }
     /* Numbered as they are written: a curve no note names stays behind. */
     let mut at = vec![usize::MAX; c.curves.len() + 1];
     let (mut n, mut pairs) = (0, String::new());
-    write!(s, "pr {ti} {ci} ")?;
+    write!(s, "{of}pr {ti} {ci} ")?;
     for (i, note) in c.notes.iter().enumerate() {
         let Some(curve) = c.curve(note) else { continue };
         let seen = &mut at[note.press as usize];
@@ -175,10 +211,19 @@ fn write_press(s: &mut String, ti: usize, ci: usize, c: &Clip) -> std::fmt::Resu
     writeln!(s, " {pairs}")
 }
 
-fn load_press<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) -> Option<()> {
+/// The clip a line is about, by its `<track> <slot>`; with `kind` its steps in
+/// that mode (`Clip::others`).
+fn clip_of<'a, 'e>(engine: &'e mut Engine, kind: Option<usize>, it: &mut impl Iterator<Item = &'a str>) -> Option<&'e mut Clip> {
     let track: usize = it.next()?.parse().ok()?;
     let slot: usize = it.next()?.parse().ok()?;
     let clip = engine.tracks.get_mut(track)?.clips.get_mut(slot)?;
+    match kind {
+        Some(k) => Some(clip.others.get_mut(k)?.get_or_insert_with(|| Box::new(Clip::new()))),
+        None => Some(clip),
+    }
+}
+
+fn load_press<'a>(clip: &mut Clip, it: &mut impl Iterator<Item = &'a str>) -> Option<()> {
     let curve = |tok: &str| {
         let hex = tok.get(1..)?.as_bytes();
         let points: Option<Vec<u8>> = hex.chunks(2)
@@ -205,7 +250,7 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
     if lines.next().map(str::trim) != Some(FORMAT_TAG) {
         return false;
     }
-    let mut old_audio = Vec::new();
+    let (mut old_audio, mut old_keys) = (Vec::new(), Vec::new());
     // Reset all clips before applying.
     for t in &mut engine.tracks {
         for c in &mut t.clips {
@@ -231,7 +276,13 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
     engine.rec_len_bars = 0;
     for line in lines {
         let mut it = line.split_whitespace();
-        match it.next() {
+        let tag = it.next();
+        // `<mode>:<tag>`: an audio clip's steps in a mode it is not in.
+        let (kind, tag) = match tag.and_then(|x| x.split_once(':')) {
+            Some((k, tag)) => (k.parse::<usize>().ok().or(Some(usize::MAX)), Some(tag)),
+            None => (None, tag),
+        };
+        match tag.filter(|x| kind.is_none() || matches!(*x, "cl" | "pr" | "lk" | "tg" | "sl")) {
             Some("bpm") => {
                 if let Some(v) = it.next().and_then(|x| x.parse::<u32>().ok()) {
                     engine.clock.set_bpm_x100(v);
@@ -288,11 +339,15 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
                     }
                 }
             }
-            Some("cl") => load_clip(engine, &mut it),
+            Some("cl") => {
+                if let Some(c) = clip_of(engine, kind, &mut it) {
+                    load_clip(c, &mut it);
+                }
+            }
             Some("at") => {
                 // at <track> <slot> <take> [gain cents reverse mode offset warp grain flux
-                // sl_start sl_len sens size type cutoff reso env decay loop rate rtrg rtim hits] — an audio clip's
-                // recording and how it plays. Before 0.46.0 it stopped at any of them.
+                // sl_start sl_len sens size type cutoff reso env decay loop rate rtrg rtim hits part] — an audio clip's
+                // recording and how it plays. Before 0.46.0 it stopped at any of them, before 0.46.1 at `hits`.
                 let n: Vec<i64> = it.filter_map(|x| x.parse().ok()).collect();
                 if let [track, slot, take, ref rest @ ..] = n[..] {
                     let (t, s) = (track as usize, slot as usize);
@@ -304,6 +359,9 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
                         }
                         for (f, v) in rest.iter().take(crate::clip::AudioClip::FIELDS).enumerate() {
                             c.audio.set(f as i32, (*v).clamp(-10_000, 10_000) as i32);
+                        }
+                        if c.audio.oneshot && rest.len() <= crate::clip::AudioClip::FIELDS {
+                            old_keys.push((t, s));
                         }
                         engine.audio.saw_take(take as u32);
                     }
@@ -348,15 +406,40 @@ pub fn load(engine: &mut Engine, data: &str) -> bool {
                 }
             }
             Some("pr") => {
-                load_press(engine, &mut it);
+                if let Some(c) = clip_of(engine, kind, &mut it) {
+                    load_press(c, &mut it);
+                }
             }
-            Some("lk") => load_locks(engine, &mut it),
-            Some("tg") => load_trigs(engine, &mut it),
+            Some("sl") if kind.is_some() => {
+                if let Some(c) = clip_of(engine, kind, &mut it) {
+                    let v: Vec<i32> = it.filter_map(|x| x.parse().ok()).collect();
+                    if let [hits, sens] = v[..] {
+                        c.audio.set(21, hits);
+                        c.audio.set(10, sens);
+                    }
+                }
+            }
+            Some("lk") => {
+                if let Some(c) = clip_of(engine, kind, &mut it) {
+                    load_locks(c, &mut it);
+                }
+            }
+            Some("tg") => {
+                if let Some(c) = clip_of(engine, kind, &mut it) {
+                    load_trigs(c, &mut it);
+                }
+            }
             _ => {}
         }
     }
     for (t, s) in old_audio {
         from_before_retrig(&mut engine.tracks[t].clips[s]);
+    }
+    /* Before 0.46.1 a ONE-SHOT clip played its loop window. */
+    for (t, s) in old_keys {
+        let c = &mut engine.tracks[t].clips[s];
+        (c.audio.sl_start, c.audio.sl_len) = (c.loop_start_steps + c.audio.offset as u16, c.length_steps);
+        c.audio.offset = 0;
     }
     settle_selection(engine);
     // Slots that stayed empty must carry the current default so the next clip
@@ -397,15 +480,7 @@ pub(crate) fn settle_selection(engine: &mut Engine) {
     }
 }
 
-fn load_locks<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) {
-    let track = it.next().and_then(|x| x.parse::<usize>().ok());
-    let slot = it.next().and_then(|x| x.parse::<usize>().ok());
-    let (Some(track), Some(slot)) = (track, slot) else {
-        return;
-    };
-    if track >= engine.tracks.len() || slot >= 8 {
-        return;
-    }
+fn load_locks<'a>(clip: &mut Clip, it: &mut impl Iterator<Item = &'a str>) {
     if let Some(locks) = it.next() {
         for tok in locks.split(';') {
             let p: Vec<&str> = tok.split(':').collect();
@@ -417,7 +492,7 @@ fn load_locks<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) {
                      * folded lane 9 into lane 1 with `& 7`, merging two
                      * params' locks into one lane. */
                     if (lane as usize) < LANES || crate::clip::is_clip_lane(lane as usize) {
-                        engine.tracks[track].clips[slot].set_lock(lane, step, val.min(127));
+                        clip.set_lock(lane, step, val.min(127));
                     }
                 }
             }
@@ -425,15 +500,7 @@ fn load_locks<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) {
     }
 }
 
-fn load_trigs<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) {
-    let track = it.next().and_then(|x| x.parse::<usize>().ok());
-    let slot = it.next().and_then(|x| x.parse::<usize>().ok());
-    let (Some(track), Some(slot)) = (track, slot) else {
-        return;
-    };
-    if track >= engine.tracks.len() || slot >= 8 {
-        return;
-    }
+fn load_trigs<'a>(c: &mut Clip, it: &mut impl Iterator<Item = &'a str>) {
     if let Some(list) = it.next() {
         for tok in list.split(';') {
             let p: Vec<&str> = tok.split(':').collect();
@@ -449,7 +516,6 @@ fn load_trigs<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) {
                 p[5].parse::<u8>().ok(),
             ) {
                 let lane = if (0..128).contains(&lane_raw) { Some(lane_raw as u8) } else { None };
-                let c = &mut engine.tracks[track].clips[slot];
                 c.set_trig_prob(step, step, lane, prob.min(100));
                 c.set_trig_cond(step, step, lane, a.max(1), b.max(1));
                 c.set_trig_invert(step, step, lane, inv != 0);
@@ -464,18 +530,12 @@ fn load_trigs<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) {
     }
 }
 
-fn load_clip<'a>(engine: &mut Engine, it: &mut impl Iterator<Item = &'a str>) {
-    let track = it.next().and_then(|x| x.parse::<usize>().ok());
-    let slot = it.next().and_then(|x| x.parse::<usize>().ok());
+fn load_clip<'a>(clip: &mut Clip, it: &mut impl Iterator<Item = &'a str>) {
     let len = it.next().and_then(|x| x.parse::<u16>().ok());
     let lstart = it.next().and_then(|x| x.parse::<u16>().ok());
-    let (Some(track), Some(slot), Some(len), Some(lstart)) = (track, slot, len, lstart) else {
+    let (Some(len), Some(lstart)) = (len, lstart) else {
         return;
     };
-    if track >= engine.tracks.len() || slot >= 8 {
-        return;
-    }
-    let clip = &mut engine.tracks[track].clips[slot];
     *clip = Clip::new();
     if let Some(notes) = it.next() {
         for tok in notes.split(';') {

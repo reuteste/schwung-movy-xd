@@ -59,11 +59,14 @@ export function audioStepsHolds(i: number): boolean {
     return lane >= 0 && heldRates.includes(lane);
 }
 
-/** The selected slice of track `t` (the step row's lane). */
-export function audioSelectedSlice(t: number): number { return selected[t] ?? 0; }
+/** The selected slice of track `t` (the step row's lane). A clip cut at its
+ *  hits can have fewer by now: then its last one, so that a step tapped plays. */
+export function audioSelectedSlice(t: number): number {
+    return Math.min(selected[t] ?? 0, Math.max(0, audioClipSettings().slices - 1));
+}
 
 /** The step row's lane on a SLICE clip: the selected slice's note. */
-export function audioStepsLane(t: number): number { return SLICE_PITCH + selected[t]; }
+export function audioStepsLane(t: number): number { return SLICE_PITCH + audioSelectedSlice(t); }
 
 /** The held rate and slices to the engine, or let go. */
 function sendRepeat(t: number): void {
@@ -120,7 +123,7 @@ export function audioStepsPadColor(t: number, i: number): number {
     if (slice >= 0) {
         if (slice >= audioClipSettings().slices) return 0;   // HITS: past the last slice
         if (slice === audioClipSettings().sounding) return C_WHITE;
-        return slice === selected[t] ? trackColor(t) : trackColorDim(t);
+        return slice === audioSelectedSlice(t) ? trackColor(t) : trackColorDim(t);
     }
     const lane = laneOf(i);
     return lane < 0 ? 0 : heldRates.includes(lane) ? C_WHITE : RATE_COLOR[lane >> 2];

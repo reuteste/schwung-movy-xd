@@ -51,14 +51,13 @@ pub struct AudioPlay {
     pub once: bool,
 }
 
-/// A playing audio clip's launch: which slot, the pass a one-shot plays in,
-/// and the master tick its loop counts from — so a region change (the pads,
-/// START / LENGTH) keeps the clip on the beat it would have been on.
+/// A playing audio clip's launch: which slot, and the master tick its loop
+/// counts from — so a region change (the pads, START / LENGTH) keeps the clip on
+/// the beat it would have been on.
 #[derive(Debug, Default, Clone, Copy)]
 struct Shot {
     slot: Option<usize>,
     last_cycle: u32,
-    cycle: u32,
     /// Master tick (fractional, for a clip scale) where the loop began.
     anchor: f64,
     /// The loop window last seen, in steps: a change keeps the phase.
@@ -83,7 +82,7 @@ pub struct AudioTracks {
     rec: Option<(usize, usize, u32)>,
     /// Rec was pressed again: the take ends where its bar does.
     pub(super) stop_at_wrap: bool,
-    /// Per track: where its clip was launched (a one-shot plays that pass).
+    /// Per track: where its clip was launched (a one-shot plays once from there).
     shots: [Shot; NUM_TRACKS],
     /// Per track: a held pad's slice repeat.
     repeats: [Option<Repeat>; NUM_TRACKS],
@@ -152,7 +151,7 @@ impl Engine {
     /// a clip that may have a recording: `audio_load_clip` (audio_replace.rs).
     pub fn audio_set_clip(&mut self, t: usize, slot: usize, take: u32, ticks: u32) {
         let Some(c) = self.tracks.get_mut(t).and_then(|k| k.clips.get_mut(slot)) else { return };
-        c.notes.clear();
+        c.clear_audio_steps();
         c.scale_num = 1;
         c.scale_den = 1;
         c.set_loop(0, (ticks / crate::TICKS_PER_STEP).max(1) as u16);
@@ -167,8 +166,19 @@ impl Engine {
         self.audio.stop_at_wrap = false;
         let bars = if self.rec_len_bars > 0 { self.rec_len_bars as u16 } else { 1 };
         let c = self.tracks[t].active_mut();
-        c.notes.clear();
+        c.clear_audio_steps();
+        /* All of the new take plays, however long it gets. */
+        (c.audio.offset, c.audio.sl_start, c.audio.sl_len) = (0, 0, 0);
         c.set_loop(0, bars * crate::STEPS_PER_BAR as u16);
+    }
+
+    /// The take in clip `slot` of `t` is done: what KEYS and SLICE play of it is
+    /// all of it, apart from the pattern from here on.
+    fn audio_take_done(&mut self, t: usize, slot: usize) {
+        let c = &mut self.tracks[t].clips[slot];
+        if c.audio.hits_play() {
+            (c.audio.sl_start, c.audio.sl_len) = c.region();
+        }
     }
 
     /// Once per block, after the ticks: a take starts when recording rolls on
@@ -186,7 +196,8 @@ impl Engine {
                 self.audio.rec = Some((t, slot, take));
                 self.dirty = true;
             }
-            (Some(_), false) => {
+            (Some((t, slot, _)), false) => {
+                self.audio_take_done(t, slot);
                 self.audio.rec = None;
                 self.audio.stop_at_wrap = false;
             }
@@ -227,7 +238,7 @@ impl Engine {
         let start = c.loop_start_ticks();
         let len = c.length_ticks() as f64;
         let win = (c.loop_start_steps, c.length_steps);
-        let exact = tr.pos_tick as f64 - start as f64 + tr.scale_acc as f64 / den;
+        let exact = tr.pos_tick as f64 - start as f64 + (tr.scale_acc as f64 + self.clock.tick_fraction() * num) / den;
         let anchor_now = self.master_tick as f64 + self.clock.tick_fraction() - exact * den / num;
         let recording = self.audio.rec.is_some_and(|(rt, _, _)| rt == t) || self.count_in_left > 0;
         let s = self.audio.shots[t];
@@ -235,7 +246,7 @@ impl Engine {
         let mut anchor = s.anchor;
         let mut relaunch = fresh;
         if !fresh && win != s.win {
-            let rel = self.audio_elapsed(t, anchor).rem_euclid(len);
+            let rel = (self.audio_elapsed(t, anchor) + 1e-6).rem_euclid(len);
             let tr = &mut self.tracks[t];
             tr.pos_tick = start + rel.floor() as u32;
             tr.scale_acc = 0;
@@ -249,11 +260,19 @@ impl Engine {
             self.audio.jumps[t] = None;
             self.audio.step_locks[t] = None;
         }
-        let s = &mut self.audio.shots[t];
-        if relaunch {
-            s.cycle = cycle;
-        }
-        *s = Shot { slot, last_cycle: cycle, anchor, win, ..*s };
+        self.audio.shots[t] = Shot { slot, last_cycle: cycle, anchor, win };
+    }
+
+    /// Where the count since the launch of clip `slot` began; None when it is not
+    /// the one that plays, or has only just been launched.
+    pub(super) fn audio_anchor(&self, t: usize, slot: usize) -> Option<f64> {
+        let s = &self.audio.shots[t];
+        (self.playing && self.tracks[t].playing_slot == Some(slot) && s.slot == Some(slot)).then_some(s.anchor)
+    }
+
+    /// Track `t`'s playhead is right for loop window `win` already.
+    pub(super) fn audio_window_seen(&mut self, t: usize, win: (u16, u16)) {
+        self.audio.shots[t].win = win;
     }
 
     /// `arep <t> <start> <len>` (steps of the take): while a pad is held the
@@ -278,7 +297,8 @@ impl Engine {
     /// how many a STEPS clip has, 16 but on a HITS clip), then on a clip cut
     /// at its hits ` ahs=<4 hex a slice>`, and on a LOOP clip ` aht=`, the
     /// same for its whole take (audio_hit_starts), then ` aocc=<64 hex>`,
-    /// every event's steps, while the step row shows one lane.
+    /// every event's steps, while the step row shows one lane, and while any
+    /// step plays nothing ` asil=<64 hex>`, those (`audio_silent_steps`).
     pub(super) fn audio_clip_status(&self) -> String {
         if !self.audio.is_audio(self.watch_track) {
             return String::new();
@@ -301,10 +321,15 @@ impl Engine {
         }
         /* The step row edits one lane (a slice, a jump place): every event,
          * so the others show too. */
-        match self.watch_lane {
-            Some(_) => s + " aocc=" + &self.tracks[w].active().occupancy_hex_lane(None),
-            None => s,
+        if self.watch_lane.is_some() {
+            s.push_str(" aocc=");
+            s.push_str(&self.tracks[w].active().occupancy_hex_lane(None));
         }
+        if let Some(steps) = self.audio_silent_steps(w) {
+            s.push_str(" asil=");
+            s.push_str(&steps);
+        }
+        s
     }
 
     /// Rec pressed while an audio take rolls: it runs on to the end of its
@@ -402,8 +427,11 @@ impl Engine {
         let until = |p: AudioPlay, over: f64| (over * k < block).then_some(AudioPlay { ends: (over >= 0.0).then_some(over * k), ..p });
         let start = start + a.offset as f64 * STEP;
         if a.oneshot {
-            let s = &self.audio.shots[t];
-            if s.slot != Some(slot) || track.cycle != s.cycle {
+            /* Once since the launch, by its own part's length: the pattern may
+             * be shorter or longer. */
+            let (start, len) = { let (s, l) = c.region(); (s as f64 * STEP, l.max(1) as f64 * STEP) };
+            let rel = self.audio_elapsed(t, self.audio_anchor(t, slot)?).max(0.0);
+            if rel >= len {
                 return None;
             }
             let Some(el) = a.strikes(len / run).map(|r| r.at(rel).since) else {

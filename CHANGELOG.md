@@ -14,6 +14,27 @@ far. Earlier work is summarised in the timeline below for context.
 
 ## [Unreleased]
 
+### Changed
+
+- **Each mode of an audio clip has its own steps.** `LOOP`, `KEYS` and `SLICE` keep their own steps, locks, length and
+  `SLICES`. A change of mode no longer shows or plays the steps of the other mode as something else, and when you
+  come back everything is as you left it. Older Sets keep their steps in the mode they were saved in
+  ([issue 5](https://github.com/reuteste/schwung-movy-xd/issues/5)).
+- **`START`, `LEN`, `÷2`, `×2` and `ALL` leave the steps alone in `SLICE` and `KEYS`.** They change the part of the recording,
+  not the length of the pattern. That one you set with **Loop**, as on other tracks.
+- **New order of the knobs of an audio track.** `PLAY`: `SLICES`, `SIZE`, `PITCH`, `START`, `LEN`, `RATE`, `WARP`, `GRAIN`.
+  `SHAPE`: `GAIN`, `TYPE`, `CUT`, `RESO`, `ENV`, `DEC`, `RTRG`, `RTIM`.
+- **Steps without a slice stay silent.** With `SLICES` at `HITS` there can be fewer slices than your steps use. Such a step
+  played the last slice. Now it is silent and its light is dark, until there are enough slices again.
+
+### Fixed
+
+- In `LOOP`, the pads on the left show the places of the part while you hold a step, which is what they set then.
+- `START` and the pads on the left keep `LEN`. Moved close to the end of the recording the part gets shorter, and it has
+  its length back as soon as there is room again. It stayed short before.
+- A loop made shorter no longer leaves a bar on the steps that is outside of it.
+- A `KEYS` clip without notes starts on the beat, not up to one tick late.
+
 ## [0.46.0] — 2026-12-31
 
 ### Added

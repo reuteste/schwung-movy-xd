@@ -5,11 +5,12 @@
  *   magenta      a note that slides        red         the playhead while recording
  *   light grey   another note than the pad held down, another slice of an
  *                audio clip, or the length of the step held down
- *   purple       locks and no note
+ *   purple       locks and no note         dark grey   a note of an audio clip whose
+ *                                                      slice is not there any more
  *   track, dim   empty, inside the loop    dark        outside it */
 
 import { C_BLACK, C_DARKGREY, C_GREEN, C_GREEN_DARK, C_LIGHTGREY, C_LOCK, C_REC_RED, C_SLIDE, C_TIE, C_WHITE, trackColorDim } from './colors.js';
-import { audioOccOther } from './audio-occ.js';
+import { audioOccOther, audioStepSilent } from './audio-occ.js';
 import { stepHasLock, stepOfOtherNote } from './clip-lights.js';
 import { LEG_SLIDE, occHasStep, seqState, stepInLoop, stepLeg } from './state.js';
 
@@ -39,10 +40,12 @@ export function stepColor(step: number, track: number): number {
     const span = lengthSpanColor(step, seqState.holdStep, seqState.holdLen, track);
     if (span >= 0) return span;
     const note = occHasStep(step), other = audioOccOther(track, step);
+    const silent = (note || other) && audioStepSilent(track, step);
     if (seqState.playing && step === seqState.curStep) {
         if (seqState.recording) return C_REC_RED;
-        return note || other ? C_GREEN : C_GREEN_DARK;
+        return (note || other) && !silent ? C_GREEN : C_GREEN_DARK;
     }
+    if (silent) return C_DARKGREY;
     if (note) {
         if (stepOfOtherNote(step)) return C_LIGHTGREY;
         const leg = stepLeg(step);

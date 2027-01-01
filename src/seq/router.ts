@@ -33,7 +33,7 @@ import { appState } from '../app/state.js';
 import { watchedTrack } from './watch.js';
 import { trackIsAudio } from '../track/track-type.js';
 import { undoableEdit } from '../undo/edit.js';
-import { audioClipSettings, audioSetField } from './audio-clip-state.js';
+import { audioClipSettings, audioSetMode } from './audio-clip-state.js';
 import { audioTakeSteps } from './audio-clip-page.js';
 
 /* The sequencer's public input surface stays on this module: these are its
@@ -111,7 +111,7 @@ export function seqHandleMidi(data: number[], shiftHeld: boolean): boolean {
     if (d1 === CC_SAMPLE) {
         const t = watchedTrack();
         if (d2 > 0 && trackIsAudio(t)) {
-            if (audioClipSettings().steps && !seqState.recording) undoableEdit('LOOP', 'T' + (t + 1), () => audioSetField(t, 3, 0));
+            if (audioClipSettings().steps && !seqState.recording) undoableEdit('LOOP', 'T' + (t + 1), () => audioSetMode(t, 0));
             recToggle(t, true);
         }
         return true;

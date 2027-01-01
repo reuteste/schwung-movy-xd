@@ -75,10 +75,10 @@ fn a_part_stays_where_it_fits() {
 fn a_one_shot_with_notes_keeps_the_length_of_its_pattern() {
     let mut e = clip(2, "aclip 1 3 1;ltog 1 4 48 100");
     e.audio_load_clip(1, 0, 6, BAR, Some(2 * BAR));
-    assert_eq!((part(&e), e.tracks[1].clips[0].notes.len()), ((0, 32, 0, 0, 0), 1));
+    assert_eq!((part(&e), e.tracks[1].clips[0].notes.len()), ((0, 32, 0, 0, 16), 1));
     let mut e = clip(2, "aclip 1 3 1");
     e.audio_load_clip(1, 0, 6, BAR, Some(2 * BAR));
-    assert_eq!((part(&e), e.tracks[1].clips[0].audio.oneshot), ((0, 16, 0, 0, 0), true));
+    assert_eq!((part(&e), e.tracks[1].clips[0].audio.oneshot), ((0, 16, 0, 0, 16), true));
 }
 
 /// At 2X a clip takes two of its steps for one of the file.

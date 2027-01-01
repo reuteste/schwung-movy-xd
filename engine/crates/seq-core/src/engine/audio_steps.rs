@@ -273,7 +273,8 @@ impl Engine {
         let a = h.locks.apply(c.audio);
         let k = c.scale_den.max(1) as f64 / c.scale_num.max(1) as f64;
         let tps = TICKS_PER_STEP as f64 * k;
-        let (r0, rl) = if a.steps && a.sl_len > 0 { (a.sl_start as f64, a.sl_len as f64) } else { (c.loop_start_steps as f64 + a.offset as f64, c.length_steps.max(1) as f64) };
+        let (r0, rl) = c.region();
+        let (r0, rl) = (r0 as f64, rl.max(1) as f64);
         // A key's pitch; with WARP on it moves the sound, not how long it is.
         let key = if a.steps { 1.0 } else { ((h.note as f64 - ROOT as f64) / 12.0).exp2() };
         let (speed, voice) = if a.warp > 0 { (a.run(), a.voice() * key) } else { (a.speed() * key, a.speed() * key) };
@@ -348,29 +349,6 @@ impl Engine {
         match self.audio.steps.hits.get(t).copied().flatten() {
             Some(h) if self.audio_step_play(t).is_some_and(|p| p.ends.is_none()) => h.note as i32,
             _ => -1,
-        }
-    }
-
-    /// MODE changes (`aclip <t> 3 <v>`). Into STEPS the region becomes the
-    /// slice region and the pattern starts at the top, as long as the region
-    /// was; out of it the slice region becomes the loop's region again.
-    pub(crate) fn audio_set_mode(&mut self, t: usize, v: i32) {
-        let c = self.tracks[t].active_mut();
-        let was = c.audio.steps;
-        c.audio.set(3, v);
-        let bar = crate::STEPS_PER_BAR as u16;
-        if c.audio.steps && !was {
-            c.audio.sl_start = c.loop_start_steps + c.audio.offset as u16;
-            c.audio.sl_len = c.length_steps.max(1);
-            c.audio.offset = 0;
-            let len = c.length_steps.max(1);
-            c.set_loop(0, len);
-            c.set_clip_length(len);
-        } else if was && !c.audio.steps && c.audio.sl_len > 0 {
-            let (s, l) = (c.audio.sl_start, c.audio.sl_len);
-            c.set_loop(s - s % bar, l);
-            c.set_clip_length(l);
-            c.audio.offset = (s % bar) as u8;
         }
     }
 }

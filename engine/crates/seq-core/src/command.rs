@@ -287,7 +287,8 @@ fn apply_op(engine: &mut Engine, op: &str, out: &mut Vec<OutEvent>) {
         // tmono <track> <0|1> — the track's TYPE is MONO (R4): one note at a
         // time. The UI owns TYPE and re-sends it after an engine reload.
         // aclip <track> <field> <value> — the active clip's audio settings
-        // (clip.rs AudioClip::set: 0 gain, 1 cents, 2 reverse, 3 one-shot).
+        // (clip.rs AudioClip::set: 0 gain, 1 cents, 2 reverse, 3 MODE, which
+        // takes the steps with it: engine/audio_modes.rs).
         "aclip" => {
             if let (Some(t), Some(f), Some(v)) = (next(), next(), next()) {
                 if (t as usize) < NUM_TRACKS {

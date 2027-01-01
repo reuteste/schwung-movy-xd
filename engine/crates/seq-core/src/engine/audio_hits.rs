@@ -15,23 +15,14 @@
 //! it on its first tick.
 
 use super::Engine;
-use super::audio_steps::SLICES;
+use super::audio_jump::EIGHTHS;
+use super::audio_steps::{SLICES, SLICE_PITCH};
 use crate::clip::Clip;
 use crate::track::{CLIPS_PER_TRACK, NUM_TRACKS};
 use crate::TICKS_PER_STEP;
 
 /// A 1/32, in steps.
 const NEAR: f32 = 0.5;
-
-/// What of its take a clip cuts, as (start, length) in steps: a STEPS clip's
-/// slice region, a LOOP clip's window.
-fn region(c: &Clip) -> (u16, u16) {
-    if c.audio.steps {
-        (c.audio.sl_start, c.audio.sl_len)
-    } else {
-        (c.loop_start_steps + c.audio.offset as u16, c.length_steps)
-    }
-}
 
 /// A HITS clip's slices.
 #[derive(Debug, Clone, Copy, Default)]
@@ -66,7 +57,7 @@ impl HitSlices {
     }
 
     fn fits(&self, c: &Clip) -> bool {
-        self.n > 0 && (self.key.0, (self.key.1, self.key.2)) == (c.audio_take, region(c))
+        self.n > 0 && (self.key.0, (self.key.1, self.key.2)) == (c.audio_take, c.region())
     }
 }
 
@@ -85,7 +76,7 @@ impl Engine {
             return None;
         }
         let c = self.tracks[t].clips.get(slot)?;
-        (!c.audio.oneshot && c.audio.hits && c.audio_take != 0 && region(c).1 > 0).then_some((c.audio_take, c.audio.sens))
+        (!c.audio.oneshot && c.audio.hits && c.audio_take != 0 && c.region().1 > 0).then_some((c.audio_take, c.audio.sens))
     }
 
     /// Take `take`'s hits for track `t`'s HITS clip `slot`; `key` changes when
@@ -95,7 +86,7 @@ impl Engine {
             return;
         }
         let c = &self.tracks[t].clips[slot];
-        let (start, len) = region(c);
+        let (start, len) = c.region();
         let k = (take, start, len, key);
         /* The pads of a LOOP clip pick its part from the whole recording. */
         if slot == self.tracks[t].active_clip && !c.audio.steps && self.audio.take_hits[t].key != (take, 0, u16::MAX, key) {
@@ -138,7 +129,7 @@ impl Engine {
     /// Place `n` of track `t`'s LOOP clip `slot`, in steps from its region's
     /// start: a sixteenth part of it, or a hit. None past the last hit.
     pub(super) fn audio_place(&self, t: usize, slot: usize, n: u8) -> Option<f64> {
-        let (r0, rl) = region(&self.tracks[t].clips[slot]);
+        let (r0, rl) = self.tracks[t].clips[slot].region();
         self.audio_slice(t, slot, n, r0 as f64, rl as f64).map(|(s, _)| s - r0 as f64)
     }
 
@@ -160,6 +151,29 @@ impl Engine {
         };
         let all = &self.audio.take_hits[t];
         Some((hex(h), if c.audio.steps || all.key.0 != c.audio_take { String::new() } else { hex(all) }))
+    }
+
+    /// The selected clip's steps whose notes play nothing: cut at the hits, it
+    /// has fewer slices or places than the steps were made with. 64 hex digits
+    /// as `occ=`, or None when every step plays.
+    pub(super) fn audio_silent_steps(&self, t: usize) -> Option<String> {
+        let c = self.tracks[t].active();
+        if c.audio.oneshot || c.audio_take == 0 || c.notes.is_empty() {
+            return None;
+        }
+        let n = self.audio_slice_count(t, self.tracks[t].active_clip);
+        // A LOOP clip's eighths come after the 16 places (audio_jump.rs).
+        let plays = |p: u8| p.checked_sub(SLICE_PITCH).is_some_and(|i| i < n || (!c.audio.steps && (SLICES..SLICES + EIGHTHS).contains(&i)));
+        let (mut any, mut heard) = ([0u8; 32], [0u8; 32]);
+        for x in c.notes.iter().filter(|x| x.step < 256) {
+            let bit = 0x80 >> (x.step % 8);
+            any[x.step as usize / 8] |= bit;
+            if plays(x.pitch) {
+                heard[x.step as usize / 8] |= bit;
+            }
+        }
+        any.iter_mut().zip(heard).for_each(|(a, h)| *a &= !h);
+        any.iter().any(|b| *b != 0).then(|| crate::clip::steps_hex(&any))
     }
 
     /// How many slices track `t`'s clip `slot` has: 16, or a HITS clip's.
