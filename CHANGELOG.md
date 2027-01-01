@@ -14,6 +14,8 @@ far. Earlier work is summarised in the timeline below for context.
 
 ## [Unreleased]
 
+## [0.46.1] — 2027-01-01
+
 ### Changed
 
 - **Each mode of an audio clip has its own steps.** `LOOP`, `KEYS` and `SLICE` keep their own steps, locks, length and
